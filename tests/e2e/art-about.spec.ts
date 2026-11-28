@@ -59,6 +59,10 @@ test.describe("about and credits", () => {
       "Not affiliated with, endorsed, sponsored, or approved by Wizards of the Coast",
     );
     await expect(page.getByTestId("about-draft")).toHaveCount(0);
+    await expect(page.getByTestId("about-company").getByRole("link")).toHaveAttribute(
+      "href",
+      "https://www.skwirls.com",
+    );
     await expect(page.getByTestId("about-privacy")).toHaveAttribute("href", "/privacy");
     await expect(page.getByTestId("about-terms")).toHaveAttribute("href", "/terms");
     await expectNoSeriousA11yViolations(page);

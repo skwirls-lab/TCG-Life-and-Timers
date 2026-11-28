@@ -71,6 +71,8 @@
   "art.images.quotaFull": "Cloud limit reached: new images stay on this device only.",
   "art.images.private": "Your images are private to you and never shared.",
   "art.about.title": "About",
+  "art.about.company": "Made by Skwirls Ventures LLC ·",
+  "art.about.companySite": "www.skwirls.com",
   "art.about.version": "Version {version}",
   "art.about.app": "TCGTempo",
   "art.about.scryfallTitle": "Card data and images",

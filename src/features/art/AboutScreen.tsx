@@ -72,6 +72,17 @@ export function AboutScreen() {
           <p className="text-fg-muted" data-testid="about-version">
             {t("art.about.version", { version })}
           </p>
+          <p className="text-sm text-fg-muted" data-testid="about-company">
+            {t("art.about.company")}{" "}
+            <a
+              href="https://www.skwirls.com"
+              target="_blank"
+              rel="noopener"
+              className="font-medium text-accent underline"
+            >
+              {t("art.about.companySite")}
+            </a>
+          </p>
         </section>
 
         <Section title={t("art.about.scryfallTitle")} testId="about-scryfall">
