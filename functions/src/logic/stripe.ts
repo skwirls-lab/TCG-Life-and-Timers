@@ -21,6 +21,8 @@ export interface StripeSubscription {
   status: string;
   customer: string;
   priceIds: string[];
+  /** The Stripe products of the subscription's items (prod_…); decides whether it is TCGTempo's. */
+  productIds: string[];
   metadata: Record<string, string>;
   /** Billing interval of the recurring price: "month" | "year" | "week" | "day"; null if unknown. */
   interval?: string | null;
@@ -60,6 +62,8 @@ export interface StripePrice {
   active: boolean;
   /** true for recurring (subscription) prices, false for one-time prices */
   recurring: boolean;
+  /** The product this price belongs to (prod_…). */
+  product: string | null;
 }
 
 export interface CheckoutSessionParams {
@@ -154,6 +158,7 @@ export function mapSubscription(s: Stripe.Subscription): StripeSubscription {
     status: s.status,
     customer: idOf(s.customer) ?? "",
     priceIds: items.map((i) => i.price.id),
+    productIds: items.map((i) => idOf(i.price.product)).filter((x): x is string => !!x),
     metadata: stringMap(s.metadata),
     interval: items.find((i) => i.price.recurring)?.price.recurring?.interval ?? null,
     currentPeriodEnd: ends.length ? Math.max(...ends) : null,
@@ -221,7 +226,12 @@ export function stripeSdkPort(secretKey: string, config: Stripe.StripeConfig = {
     async retrievePrice(id) {
       try {
         const p = await stripe.prices.retrieve(id);
-        return { id: p.id, active: p.active, recurring: p.type === "recurring" };
+        return {
+          id: p.id,
+          active: p.active,
+          recurring: p.type === "recurring",
+          product: idOf(p.product),
+        };
       } catch (err) {
         if (isMissing(err)) return null;
         throw err;

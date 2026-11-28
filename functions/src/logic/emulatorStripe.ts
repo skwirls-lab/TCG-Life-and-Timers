@@ -12,6 +12,9 @@
  */
 import type { StripePayment, StripePort, StripeSubscription } from "./stripe";
 
+/** The simulated TCGTempo product every emulator price belongs to. */
+const EMULATOR_PRODUCT = "prod_emulator_tcgtempo";
+
 interface Snap {
   exists: boolean;
   data(): Record<string, unknown> | undefined;
@@ -58,7 +61,7 @@ export function emulatorStripe(fs: EmulatorFirestore): StripePort {
       await ref(id).delete();
     },
     async retrievePrice(id) {
-      return { id, active: true, recurring: !/lifetime/i.test(id) };
+      return { id, active: true, recurring: !/lifetime/i.test(id), product: EMULATOR_PRODUCT };
     },
     async createCheckoutSession(p) {
       const s = await read(p.customer);
@@ -72,6 +75,7 @@ export function emulatorStripe(fs: EmulatorFirestore): StripePort {
           status: "active",
           customer: p.customer,
           priceIds: [p.priceId],
+          productIds: [EMULATOR_PRODUCT],
           metadata: { firebaseUID: p.uid },
           interval: yearly ? "year" : "month",
           currentPeriodEnd: Date.now() + (yearly ? 365 : 30) * day,

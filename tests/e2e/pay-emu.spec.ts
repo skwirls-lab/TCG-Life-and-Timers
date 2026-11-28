@@ -75,6 +75,8 @@ async function seedStripeSubscription(uid: string): Promise<string> {
                 status: str("active"),
                 customer: str(customerId),
                 priceIds: { arrayValue: { values: [str("price_e2eMonthly")] } },
+                // the emulator's TCGTempo product (only that product's subscriptions grant Pro)
+                productIds: { arrayValue: { values: [str("prod_emulator_tcgtempo")] } },
                 metadata: { mapValue: { fields: { firebaseUID: str(uid) } } },
               },
             },

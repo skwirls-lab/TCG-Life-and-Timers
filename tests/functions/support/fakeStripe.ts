@@ -37,11 +37,26 @@ export function fakeStripe(): FakeStripe {
     subscriptions: new Map(),
     payments: new Map(),
     prices: new Map([
-      ["price_monthly", { id: "price_monthly", active: true, recurring: true }],
-      ["price_yearly", { id: "price_yearly", active: true, recurring: true }],
-      ["price_lifetime", { id: "price_lifetime", active: true, recurring: false }],
-      ["price_oneoff", { id: "price_oneoff", active: true, recurring: false }],
-      ["price_archived", { id: "price_archived", active: false, recurring: true }],
+      [
+        "price_monthly",
+        { id: "price_monthly", active: true, recurring: true, product: "prod_tcgtempo" },
+      ],
+      [
+        "price_yearly",
+        { id: "price_yearly", active: true, recurring: true, product: "prod_tcgtempo" },
+      ],
+      [
+        "price_lifetime",
+        { id: "price_lifetime", active: true, recurring: false, product: "prod_tcgtempo" },
+      ],
+      [
+        "price_oneoff",
+        { id: "price_oneoff", active: true, recurring: false, product: "prod_tcgtempo" },
+      ],
+      [
+        "price_archived",
+        { id: "price_archived", active: false, recurring: true, product: "prod_tcgtempo" },
+      ],
     ]),
     charges: new Map(),
     sessions: [],
@@ -53,6 +68,7 @@ export function fakeStripe(): FakeStripe {
         status,
         customer,
         priceIds: ["price_monthly"],
+        productIds: ["prod_tcgtempo"],
         metadata: uid ? { firebaseUID: uid } : {},
       });
       return id;

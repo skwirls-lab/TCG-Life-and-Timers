@@ -163,7 +163,7 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
     ],
     "GET /v1/prices/price_m": () => [
       200,
-      { id: "price_m", object: "price", active: true, type: "recurring" },
+      { id: "price_m", object: "price", active: true, type: "recurring", product: "prod_tcg" },
     ],
     "POST /v1/checkout/sessions": () => [
       200,
@@ -190,7 +190,11 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
                 {
                   id: "si_1",
                   current_period_end: 1_800_000_000,
-                  price: { id: "price_m", recurring: { interval: "month", interval_count: 1 } },
+                  price: {
+                    id: "price_m",
+                    product: "prod_tcg",
+                    recurring: { interval: "month", interval_count: 1 },
+                  },
                 },
               ],
             },
@@ -280,6 +284,7 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
       id: "price_m",
       active: true,
       recurring: true,
+      product: "prod_tcg",
     });
     expect(await port.listSubscriptions("cus_1")).toEqual([
       {
@@ -287,6 +292,7 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
         status: "past_due",
         customer: "cus_1",
         priceIds: ["price_m"],
+        productIds: ["prod_tcg"],
         metadata: { firebaseUID: "u1" },
         interval: "month",
         currentPeriodEnd: 1_800_000_000_000,

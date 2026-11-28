@@ -213,35 +213,51 @@ export function paymentLike(p: StripePayment): PaymentLike {
   };
 }
 
+/** TCGTempo's Stripe product ids, derived from the configured price ids (cached for an hour). */
+const productCache = new Map<string, { at: number; ids: ReadonlySet<string> }>();
+const PRODUCT_CACHE_MS = 60 * 60 * 1000;
+
 /**
- * Is this subscription TCGTempo's? The Stripe account is shared with the owner's other products,
- * so a customer could in principle also hold a subscription to something else. Count only
- * subscriptions our checkout created for this user (metadata.firebaseUID), or, for ones made by
- * hand in the dashboard without that tag, ones on a TCGTempo price.
+ * The Stripe account is shared with the owner's other products, so a subscription counts toward
+ * TCGTempo Pro only when it is for the TCGTempo product. The product ids are looked up from the
+ * allowlisted price ids, so adding a new price to the same product needs no other setting.
  */
-export function isOurSubscription(
-  s: StripeSubscription,
-  uid: string,
-  priceIds: ReadonlySet<string>,
-): boolean {
-  const tagged = s.metadata.firebaseUID;
-  if (tagged) return tagged === uid;
-  return s.priceIds.some((id) => priceIds.has(id));
+export async function tcgtempoProductIds(deps: BillingDeps): Promise<ReadonlySet<string>> {
+  const prices = [...deps.config.priceIds, ...deps.config.lifetimePriceIds].sort();
+  const key = prices.join(",");
+  const now = deps.now();
+  const hit = productCache.get(key);
+  if (hit && now - hit.at < PRODUCT_CACHE_MS) return hit.ids;
+  const found = await Promise.all(prices.map((id) => deps.stripe.retrievePrice(id)));
+  const ids = new Set(found.map((p) => p?.product).filter((x): x is string => !!x));
+  // Never compute "nobody is Pro" from a misconfiguration: fail (the webhook retries) instead.
+  if (ids.size === 0) throw new Error("No Stripe product found for the configured price ids");
+  productCache.set(key, { at: now, ids });
+  return ids;
+}
+
+/** For tests: forget the cached product ids. */
+export function clearProductCache(): void {
+  productCache.clear();
+}
+
+export function isOurSubscription(s: StripeSubscription, products: ReadonlySet<string>): boolean {
+  return s.productIds.some((id) => products.has(id));
 }
 
 export async function loadPurchases(
   deps: BillingDeps,
   customerId: string,
-  uid: string,
 ): Promise<PurchaseState & { raw: StripeSubscription[] }> {
-  const [allSubs, payments] = await Promise.all([
+  const [allSubs, payments, products] = await Promise.all([
     deps.stripe.listSubscriptions(customerId),
     // One-time payments matter only when a lifetime price is configured (none is sold today).
     deps.config.lifetimePriceIds.size > 0
       ? deps.stripe.listPayments(customerId)
       : Promise.resolve([]),
+    tcgtempoProductIds(deps),
   ]);
-  const subs = allSubs.filter((s) => isOurSubscription(s, uid, deps.config.priceIds));
+  const subs = allSubs.filter((s) => isOurSubscription(s, products));
   return {
     raw: subs,
     subscriptions: subs.map((s) => ({
@@ -272,9 +288,7 @@ export async function syncFromStripe(
     uid,
     async () => {
       const customerId = await mappedCustomer(deps, uid);
-      return customerId
-        ? loadPurchases(deps, customerId, uid)
-        : { subscriptions: [], payments: [] };
+      return customerId ? loadPurchases(deps, customerId) : { subscriptions: [], payments: [] };
     },
   );
   if (r.written && !r.userDeleted) await deps.onEntitlementsChanged?.(uid);
@@ -314,7 +328,7 @@ export async function createCheckoutSession(
   const origin = resolveOrigin(deps.config, field(input, "returnOrigin"));
   const customer = await getOrCreateCustomer(deps, caller);
 
-  const current = await loadPurchases(deps, customer, caller.uid);
+  const current = await loadPurchases(deps, customer);
   const lifetimeOwned = current.payments.some((p) => isLifetimePayment(p, lifetimePriceIds));
   if (lifetimeOwned || current.raw.some((s) => LIVE_SUB.has(s.status))) {
     // Make sure the app sees it too (e.g. a missed webhook), then send them to the portal.

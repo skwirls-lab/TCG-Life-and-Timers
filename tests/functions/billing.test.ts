@@ -19,6 +19,7 @@ import {
   type BillingConfig,
   type BillingDeps,
   type Caller,
+  clearProductCache,
 } from "../../functions/src/logic/billing";
 import { signWebhookPayload } from "../../functions/src/logic/stripe";
 import { fakeStripe, type FakeStripe } from "./support/fakeStripe";
@@ -674,24 +675,36 @@ describe("refreshEntitlements (Restore purchases)", () => {
   });
 
   // @req PAY-003
-  it("shared Stripe account: only TCGTempo subscriptions count toward Pro", async () => {
+  it("shared Stripe account: only subscriptions to the TCGTempo product count toward Pro", async () => {
+    clearProductCache();
     await linkCustomer("cus_1");
-    const put = (id: string, priceIds: string[], metadata: Record<string, string>) =>
-      stripe.subscriptions.set(id, { id, status: "active", customer: "cus_1", priceIds, metadata });
-    // Another product of the same Stripe account, untagged → ignored.
-    put("sub_other", ["price_other_product"], {});
-    // Tagged for a different user (another project or a mix-up) → ignored even on our price.
-    put("sub_wrong_uid", ["price_monthly"], { firebaseUID: "someone-else" });
+    const put = (id: string, productIds: string[], priceIds: string[], uid?: string) =>
+      stripe.subscriptions.set(id, {
+        id,
+        status: "active",
+        customer: "cus_1",
+        priceIds,
+        productIds,
+        metadata: uid ? { firebaseUID: uid } : {},
+      });
+    // Another app of the same Stripe account: same price amount, tagged with this very user id,
+    // but a different product → never counts.
+    put("sub_other_app", ["prod_other_app"], ["price_other_app"], caller().uid);
     expect(await refreshEntitlements(deps, caller())).toEqual({ pro: false, source: "none" });
-    // Made by hand in the dashboard on a TCGTempo price, untagged → counts.
+    // The TCGTempo product (made by hand in the dashboard, untagged) → counts.
     clock += REFRESH_INTERVAL_MS;
-    put("sub_manual", ["price_yearly"], {});
+    put("sub_ours", ["prod_tcgtempo"], ["price_yearly"]);
     expect(await refreshEntitlements(deps, caller())).toMatchObject({ pro: true });
-    // Our checkout's own tagged subscription → counts.
-    stripe.subscriptions.delete("sub_manual");
-    clock += REFRESH_INTERVAL_MS;
-    put("sub_ours", ["price_monthly"], { firebaseUID: caller().uid });
-    expect(await refreshEntitlements(deps, caller())).toMatchObject({ pro: true });
+  });
+
+  it("derives the product from the configured prices, and never revokes on a misconfiguration", async () => {
+    clearProductCache();
+    deps.config = config({ priceIds: new Set(["price_missing"]) });
+    await linkCustomer("cus_1");
+    stripe.addSubscription("cus_1", "active", "sub_1", caller().uid);
+    await expect(refreshEntitlements(deps, caller())).rejects.toThrow(/No Stripe product/);
+    expect(await entitlement()).toBeUndefined();
+    clearProductCache();
   });
 
   // @req PAY-004
