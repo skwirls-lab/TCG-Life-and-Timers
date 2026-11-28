@@ -116,12 +116,6 @@ export function AboutScreen() {
         </Section>
 
         <Section title={t("art.about.legalTitle")} testId="about-disclaimer">
-          <p
-            className="text-xs font-semibold uppercase tracking-wide text-warning"
-            data-testid="about-draft"
-          >
-            {t("art.about.draft")}
-          </p>
           <p className="text-sm">{t("art.about.disclaimer")}</p>
           <p className="text-sm">{t("art.about.fanContent")}</p>
         </Section>
