@@ -213,17 +213,35 @@ export function paymentLike(p: StripePayment): PaymentLike {
   };
 }
 
+/**
+ * Is this subscription TCGTempo's? The Stripe account is shared with the owner's other products,
+ * so a customer could in principle also hold a subscription to something else. Count only
+ * subscriptions our checkout created for this user (metadata.firebaseUID), or, for ones made by
+ * hand in the dashboard without that tag, ones on a TCGTempo price.
+ */
+export function isOurSubscription(
+  s: StripeSubscription,
+  uid: string,
+  priceIds: ReadonlySet<string>,
+): boolean {
+  const tagged = s.metadata.firebaseUID;
+  if (tagged) return tagged === uid;
+  return s.priceIds.some((id) => priceIds.has(id));
+}
+
 export async function loadPurchases(
   deps: BillingDeps,
   customerId: string,
+  uid: string,
 ): Promise<PurchaseState & { raw: StripeSubscription[] }> {
-  const [subs, payments] = await Promise.all([
+  const [allSubs, payments] = await Promise.all([
     deps.stripe.listSubscriptions(customerId),
     // One-time payments matter only when a lifetime price is configured (none is sold today).
     deps.config.lifetimePriceIds.size > 0
       ? deps.stripe.listPayments(customerId)
       : Promise.resolve([]),
   ]);
+  const subs = allSubs.filter((s) => isOurSubscription(s, uid, deps.config.priceIds));
   return {
     raw: subs,
     subscriptions: subs.map((s) => ({
@@ -254,7 +272,9 @@ export async function syncFromStripe(
     uid,
     async () => {
       const customerId = await mappedCustomer(deps, uid);
-      return customerId ? loadPurchases(deps, customerId) : { subscriptions: [], payments: [] };
+      return customerId
+        ? loadPurchases(deps, customerId, uid)
+        : { subscriptions: [], payments: [] };
     },
   );
   if (r.written && !r.userDeleted) await deps.onEntitlementsChanged?.(uid);
@@ -294,7 +314,7 @@ export async function createCheckoutSession(
   const origin = resolveOrigin(deps.config, field(input, "returnOrigin"));
   const customer = await getOrCreateCustomer(deps, caller);
 
-  const current = await loadPurchases(deps, customer);
+  const current = await loadPurchases(deps, customer, caller.uid);
   const lifetimeOwned = current.payments.some((p) => isLifetimePayment(p, lifetimePriceIds));
   if (lifetimeOwned || current.raw.some((s) => LIVE_SUB.has(s.status))) {
     // Make sure the app sees it too (e.g. a missed webhook), then send them to the portal.

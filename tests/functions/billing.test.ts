@@ -673,6 +673,27 @@ describe("refreshEntitlements (Restore purchases)", () => {
     });
   });
 
+  // @req PAY-003
+  it("shared Stripe account: only TCGTempo subscriptions count toward Pro", async () => {
+    await linkCustomer("cus_1");
+    const put = (id: string, priceIds: string[], metadata: Record<string, string>) =>
+      stripe.subscriptions.set(id, { id, status: "active", customer: "cus_1", priceIds, metadata });
+    // Another product of the same Stripe account, untagged → ignored.
+    put("sub_other", ["price_other_product"], {});
+    // Tagged for a different user (another project or a mix-up) → ignored even on our price.
+    put("sub_wrong_uid", ["price_monthly"], { firebaseUID: "someone-else" });
+    expect(await refreshEntitlements(deps, caller())).toEqual({ pro: false, source: "none" });
+    // Made by hand in the dashboard on a TCGTempo price, untagged → counts.
+    clock += REFRESH_INTERVAL_MS;
+    put("sub_manual", ["price_yearly"], {});
+    expect(await refreshEntitlements(deps, caller())).toMatchObject({ pro: true });
+    // Our checkout's own tagged subscription → counts.
+    stripe.subscriptions.delete("sub_manual");
+    clock += REFRESH_INTERVAL_MS;
+    put("sub_ours", ["price_monthly"], { firebaseUID: caller().uid });
+    expect(await refreshEntitlements(deps, caller())).toMatchObject({ pro: true });
+  });
+
   // @req PAY-004
   it("works for an anonymous caller too (no purchase → not Pro)", async () => {
     await auth.deleteUser("anon-user").catch(() => undefined);
