@@ -6,7 +6,7 @@
     <title>TCGTempo: life &amp; timers for any card game</title>
     <meta
       name="description"
-      content="A free life counter and multiplayer chess clock for Magic, Pokémon, Yu-Gi-Oh!, Lorcana and more. Commander damage, a Respond button, stats, and it works offline."
+      content="A free life counter with a priority-aware chess clock: time spent responding is charged to the responder. Commander damage, stats per player and deck, one-tap presets, 17 game types. Works offline."
     />
     <meta name="color-scheme" content="dark light" />
     <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)" />
@@ -20,7 +20,7 @@
     <meta property="og:title" content="TCGTempo: life &amp; timers for any card game" />
     <meta
       property="og:description"
-      content="A free life counter and multiplayer chess clock for your card game table. Works offline, installs like an app."
+      content="The life counter with a chess clock that knows who has priority. Stats for every player and deck, one-tap presets, 17 game types. Free, and it works offline."
     />
     <meta property="og:url" content="https://tcgtempo.app/" />
     <meta property="og:image" content="https://tcgtempo.app/img/og.png" />
@@ -28,13 +28,13 @@
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="A four-player Commander game in TCGTempo with life totals and a running chess clock"
+      content="A four-player Commander game in TCGTempo with life totals, commander damage and a running chess clock"
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="TCGTempo: life &amp; timers for any card game" />
     <meta
       name="twitter:description"
-      content="A free life counter and multiplayer chess clock for your card game table."
+      content="The life counter with a chess clock that knows who has priority."
     />
     <meta name="twitter:image" content="https://tcgtempo.app/img/og.png" />
     <link
@@ -58,7 +58,7 @@
         </a>
         <nav aria-label="Main">
           <ul class="nav">
-            <li class="nav-extra"><a href="#features">Features</a></li>
+            <li class="nav-extra"><a href="#clock">The clock</a></li>
             <li class="nav-extra"><a href="#pro">Free &amp; Pro</a></li>
             <li><a href="#install">Install</a></li>
             <li>
@@ -73,10 +73,13 @@
       <section class="hero" aria-labelledby="hero-title">
         <div class="wrap hero-grid">
           <div class="hero-copy">
-            <h1 id="hero-title">TCGTempo: life &amp; timers for any card game</h1>
+            <p class="eyebrow">Life counter &amp; chess clock</p>
+            <h1 id="hero-title">The life counter that knows who has priority</h1>
             <p class="lead">
-              Track life, commander damage and every counter, and keep the game moving with a fair
-              chess clock for up to eight players. Free, no ads, and it works offline.
+              Respond on someone else's turn and their clock pauses while yours runs: time spent
+              responding is charged to the responder, not the active player. Plus stats for every
+              player and deck, one-tap presets for your pod, and 17 game types across 10 card games,
+              not just Magic.
             </p>
             <div class="cta">
               <a class="btn" href="https://play.tcgtempo.app/" data-app="/" data-testid="open-app"
@@ -85,18 +88,380 @@
               <a class="btn btn-ghost" href="#install">How to install</a>
             </div>
             <p class="small">
-              Runs in your browser on any phone, tablet or computer. No sign-up needed.
+              Free, no ads, works offline. Runs in your browser on any phone, tablet or computer,
+              with no sign-up.
             </p>
           </div>
-          <figure class="phone hero-phone">
+          <figure class="phone hero-phone glow">
             <img
               src="/img/board-1x.webp"
               srcset="/img/board-1x.webp 360w, /img/board.webp 720w"
               sizes="(min-width: 768px) 320px, 280px"
               width="360"
               height="740"
-              alt="A four-player Commander game: four life totals, commander damage, and the active player's clock counting down"
+              alt="A four-player Commander game around the table: four life totals, commander damage in each tile's mini-grid, poison counters, the monarch's crown, and the active player's clock counting down"
               fetchpriority="high"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="highlights" aria-labelledby="why-title">
+        <div class="wrap">
+          <h2 id="why-title" class="sr-only">Why TCGTempo</h2>
+          <ul class="tiles">
+            <li>
+              <a class="tile" href="#clock">
+                <span class="icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="24"
+                    height="24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <circle cx="12" cy="13" r="8" />
+                    <path d="M12 9v4l2.5 2.5M9 2h6" />
+                  </svg>
+                </span>
+                <span class="tile-title">A priority-aware clock</span>
+                <span class="tile-text">Response time is charged to the responder.</span>
+              </a>
+            </li>
+            <li>
+              <a class="tile" href="#stats">
+                <span class="icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="24"
+                    height="24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M4 20V10M10 20V4M16 20v-7M22 20H2" />
+                  </svg>
+                </span>
+                <span class="tile-title">Stats per player and deck</span>
+                <span class="tile-text">Win rates, turn order and head-to-head.</span>
+              </a>
+            </li>
+            <li>
+              <a class="tile" href="#presets">
+                <span class="icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="24"
+                    height="24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+                  </svg>
+                </span>
+                <span class="tile-title">One-tap presets</span>
+                <span class="tile-text">Your pod, decks and house rules, saved.</span>
+              </a>
+            </li>
+            <li>
+              <a class="tile" href="#games">
+                <span class="icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="24"
+                    height="24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <rect x="3" y="5" width="11" height="15" rx="2" />
+                    <path d="M17 4.5 20.5 6a2 2 0 0 1 1 2.6L17 19" />
+                  </svg>
+                </span>
+                <span class="tile-title">17 game types</span>
+                <span class="tile-text">10 card games, plus your own.</span>
+              </a>
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="clock" class="feature band" aria-labelledby="clock-title">
+        <div class="wrap">
+          <div class="split reverse">
+            <div>
+              <p class="eyebrow">The clock</p>
+              <h2 id="clock-title">A chess clock that knows who has priority</h2>
+              <p class="lead">
+                Tap <strong>Respond</strong> on someone else's turn: their clock pauses and yours
+                runs until you pass back. Time spent responding is charged to the responder, never
+                to the player whose turn it is.
+              </p>
+              <ul class="ticks">
+                <li>
+                  Clocks for 2 to 8 players, one per seat, passed around the table with the turn.
+                </li>
+                <li>
+                  Bank, bank with increment, bank with delay, time per turn, and per turn with a
+                  reserve bank.
+                </li>
+                <li>
+                  <strong>Free time</strong> at the start of each turn before your bank starts to
+                  drain, and optionally when you respond.
+                </li>
+                <li>
+                  A <strong>declare-blockers window</strong>: Attack starts a short countdown for
+                  the defenders, and the attacker's clock waits.
+                </li>
+                <li>
+                  Extra or less time for any seat (handicap), a match timer with extra turns, and
+                  low-time warnings.
+                </li>
+                <li>
+                  What happens at 0:00 is up to you: lose, a grace period, a flag, or more time.
+                </li>
+              </ul>
+            </div>
+            <figure class="phone glow">
+              <img
+                src="/img/respond-1x.webp"
+                srcset="/img/respond-1x.webp 360w, /img/respond.webp 720w"
+                sizes="(min-width: 768px) 300px, 260px"
+                width="360"
+                height="740"
+                loading="lazy"
+                decoding="async"
+                alt="A duel mid-response: on Ana's turn, Ben has tapped Respond. Ben's clock runs and reads Responding 24:48; Ana's tile shows a banner, Ben 0:12, while her own clock waits"
+              />
+            </figure>
+          </div>
+
+          <div class="clock-extra">
+            <figure class="diagram" data-testid="priority-diagram">
+              <svg
+                class="priority"
+                viewBox="0 0 236 352"
+                role="img"
+                aria-labelledby="pd-title pd-desc"
+              >
+                <title id="pd-title">How Respond moves the clock</title>
+                <desc id="pd-desc">
+                  Step 1, Ana's turn: Ana's clock runs, Ben's waits. Step 2, Ben taps Respond: Ana's
+                  clock pauses at 23:52 and Ben's runs. Step 3, Ben passes back: Ana's clock resumes
+                  from 23:52, and the time Ben spent came off his own clock.
+                </desc>
+                <defs>
+                  <g id="pd-clock">
+                    <circle
+                      cx="0"
+                      cy="0"
+                      r="6.5"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                    />
+                    <path
+                      d="M0 -3.5V0l2.5 2"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.8"
+                      stroke-linecap="round"
+                    />
+                  </g>
+                  <g id="pd-pause">
+                    <rect x="-4" y="-5" width="2.8" height="10" rx="1" fill="currentColor" />
+                    <rect x="1.2" y="-5" width="2.8" height="10" rx="1" fill="currentColor" />
+                  </g>
+                </defs>
+                <path class="pd-line" d="M18 22V262" />
+
+                <g class="pd-step" transform="translate(0 22)">
+                  <circle class="pd-dot" cx="18" cy="0" r="13" />
+                  <text class="pd-num" x="18" y="4.5" text-anchor="middle">1</text>
+                  <text class="pd-title" x="42" y="5">Ana's turn</text>
+                  <text class="pd-sub" x="42" y="24">Her clock runs</text>
+                  <g class="pd-clockbox pd-run" transform="translate(42 36)">
+                    <rect width="88" height="52" rx="12" />
+                    <use href="#pd-clock" x="16" y="16" />
+                    <text x="29" y="20.5">Ana</text>
+                    <text class="pd-time" x="44" y="42" text-anchor="middle">24:30</text>
+                  </g>
+                  <g class="pd-clockbox pd-idle" transform="translate(138 36)">
+                    <rect width="88" height="52" rx="12" />
+                    <use href="#pd-clock" x="16" y="16" />
+                    <text x="29" y="20.5">Ben</text>
+                    <text class="pd-time" x="44" y="42" text-anchor="middle">25:00</text>
+                  </g>
+                </g>
+
+                <g class="pd-step" transform="translate(0 142)">
+                  <circle class="pd-dot pd-dot-resp" cx="18" cy="0" r="13" />
+                  <text class="pd-num" x="18" y="4.5" text-anchor="middle">2</text>
+                  <text class="pd-title" x="42" y="5">Ben taps Respond</text>
+                  <text class="pd-sub" x="42" y="24">Ana's clock pauses, Ben's runs</text>
+                  <g class="pd-clockbox pd-idle" transform="translate(42 36)">
+                    <rect width="88" height="52" rx="12" />
+                    <use href="#pd-pause" x="16" y="16" />
+                    <text x="29" y="20.5">Ana</text>
+                    <text class="pd-time" x="44" y="42" text-anchor="middle">23:52</text>
+                  </g>
+                  <g class="pd-clockbox pd-resp" transform="translate(138 36)">
+                    <rect width="88" height="52" rx="12" />
+                    <use href="#pd-clock" x="16" y="16" />
+                    <text x="29" y="20.5">Ben</text>
+                    <text class="pd-time" x="44" y="42" text-anchor="middle">24:48</text>
+                  </g>
+                </g>
+
+                <g class="pd-step" transform="translate(0 262)">
+                  <circle class="pd-dot" cx="18" cy="0" r="13" />
+                  <text class="pd-num" x="18" y="4.5" text-anchor="middle">3</text>
+                  <text class="pd-title" x="42" y="5">Ben passes back</text>
+                  <text class="pd-sub" x="42" y="24">Ana's resumes from 23:52</text>
+                  <g class="pd-clockbox pd-run" transform="translate(42 36)">
+                    <rect width="88" height="52" rx="12" />
+                    <use href="#pd-clock" x="16" y="16" />
+                    <text x="29" y="20.5">Ana</text>
+                    <text class="pd-time" x="44" y="42" text-anchor="middle">23:52</text>
+                  </g>
+                  <g class="pd-clockbox pd-idle" transform="translate(138 36)">
+                    <rect width="88" height="52" rx="12" />
+                    <use href="#pd-clock" x="16" y="16" />
+                    <text x="29" y="20.5">Ben</text>
+                    <text class="pd-time" x="44" y="42" text-anchor="middle">24:48</text>
+                  </g>
+                </g>
+              </svg>
+              <figcaption>
+                Ben's 12 seconds of thinking came off Ben's clock. Ana didn't lose a second.
+              </figcaption>
+            </figure>
+            <figure class="shot-card">
+              <img
+                src="/img/blockers-1x.webp"
+                srcset="/img/blockers-1x.webp 360w, /img/blockers.webp 720w"
+                sizes="(min-width: 768px) 320px, calc(100vw - 48px)"
+                width="360"
+                height="370"
+                loading="lazy"
+                decoding="async"
+                alt="Ben's half of the duel after Ana attacks: a 0:21 declare-blockers countdown with Done and Respond buttons"
+              />
+              <figcaption>
+                Ana attacks: Ben gets a short blockers countdown, and Ana's clock waits.
+              </figcaption>
+            </figure>
+          </div>
+        </div>
+      </section>
+
+      <section id="life" class="feature" aria-labelledby="life-title">
+        <div class="wrap split">
+          <div>
+            <p class="eyebrow">Life and counters</p>
+            <h2 id="life-title">Commander damage from every opponent, at a glance</h2>
+            <p class="lead">
+              Each tile's mini-grid shows the commander damage you've taken from every opponent,
+              with partners counted separately. Tap it to open your menu and adjust any of it.
+            </p>
+            <ul class="ticks">
+              <li>
+                <strong>Commander damage</strong> per opponent and per partner, plus commander tax.
+              </li>
+              <li>Poison, energy, experience, storm and more, each where the game needs it.</li>
+              <li>
+                <strong>Monarch and initiative</strong>: only one player holds each, and handing it
+                over is one tap.
+              </li>
+              <li>Day and night, the City's Blessing and other game-wide markers.</li>
+              <li>
+                Quick tools always close at hand: dice, a coin flip, and picking a random player.
+              </li>
+            </ul>
+          </div>
+          <figure class="phone glow">
+            <img
+              src="/img/counters-1x.webp"
+              srcset="/img/counters-1x.webp 360w, /img/counters.webp 720w"
+              sizes="(min-width: 768px) 300px, 260px"
+              width="360"
+              height="740"
+              loading="lazy"
+              decoding="async"
+              alt="Dee's menu open on the Commander damage tab: 5 from Ana, 7 and 4 from Ben's two partners Rowan and Will (11 in total), and 3 from Cy, over a board with filled-in mini-grids and 4 poison"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section id="stats" class="feature band" aria-labelledby="profiles-title">
+        <div class="wrap split reverse">
+          <div>
+            <p class="eyebrow">Profiles, decks and stats</p>
+            <h2 id="profiles-title">Stats for every player and deck</h2>
+            <p class="lead">
+              Every finished game is saved, so you can see who wins, with which deck, from which
+              seat, and who beats whom head to head.
+            </p>
+            <ul class="ticks">
+              <li>
+                Win rates per player for everyone; with Pro, full player and deck pages: by turn
+                position, game type and deck, plus head-to-head records and insights.
+              </li>
+              <li>Player profiles with their decks, ready to drop into a seat.</li>
+              <li>
+                Pick commanders by name with suggestions from Scryfall, and give a profile or deck
+                its own card-art background.
+              </li>
+              <li>Each game's history: who won, how long it took, life over time.</li>
+            </ul>
+          </div>
+          <figure class="phone glow">
+            <img
+              src="/img/stats-1x.webp"
+              srcset="/img/stats-1x.webp 360w, /img/stats.webp 720w"
+              sizes="(min-width: 768px) 300px, 260px"
+              width="360"
+              height="740"
+              loading="lazy"
+              decoding="async"
+              alt="Ben's player page: 26 games, 30% wins; win rate by turn position (57% going first), by game type (Commander 25%, Constructed 43%) and by deck (Krenko 20%)"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section id="presets" class="feature" aria-labelledby="presets-title">
+        <div class="wrap split">
+          <div>
+            <p class="eyebrow">Presets</p>
+            <h2 id="presets-title">Your pod in one tap</h2>
+            <p class="lead">
+              Save your group's exact setup once: the game type, house rules, clock settings, who
+              sits where and which decks they play. Next game night, tap the preset and you're
+              playing.
+            </p>
+          </div>
+          <figure class="phone glow">
+            <img
+              src="/img/presets-1x.webp"
+              srcset="/img/presets-1x.webp 360w, /img/presets.webp 720w"
+              sizes="(min-width: 768px) 300px, 260px"
+              width="360"
+              height="740"
+              loading="lazy"
+              decoding="async"
+              alt="The start screen with two presets, Friday Commander and Lunch duel, above the New game button"
             />
           </figure>
         </div>
@@ -104,10 +469,11 @@
 
       <section id="games" class="band" aria-labelledby="games-title">
         <div class="wrap">
+          <p class="eyebrow">Game types</p>
           <h2 id="games-title">Built for the games you play</h2>
           <p class="lead">
-            Each game type comes set up with the right starting life, counters and rules for losing,
-            so you can pick it and start.
+            17 ready-made game types across 10 card games, each with the right starting life,
+            counters and rules for losing, so you can pick one and start.
           </p>
           <ul class="chips" aria-label="Supported games">
             <li>Magic: The Gathering: Commander, Brawl, Oathbreaker, Constructed, Limited</li>
@@ -130,146 +496,9 @@
         </div>
       </section>
 
-      <section id="features" class="feature" aria-labelledby="life-title">
-        <div class="wrap split">
-          <div>
-            <h2 id="life-title">Life and every counter that matters</h2>
-            <ul class="ticks">
-              <li>
-                <strong>Commander damage</strong> tracked per opponent, with partners counted
-                separately, plus commander tax.
-              </li>
-              <li>Poison, energy, experience, storm and more, each where the game needs it.</li>
-              <li>
-                <strong>Monarch and initiative</strong>: only one player holds each, and handing it
-                over is one tap.
-              </li>
-              <li>Day and night, the City's Blessing and other game-wide markers.</li>
-              <li>
-                Quick tools always close at hand: dice, a coin flip, and picking a random player.
-              </li>
-            </ul>
-          </div>
-          <figure class="phone wide">
-            <img
-              src="/img/board-landscape-1x.webp"
-              srcset="/img/board-landscape-1x.webp 740w, /img/board-landscape.webp 1480w"
-              sizes="(min-width: 768px) 460px, calc(100vw - 48px)"
-              width="740"
-              height="360"
-              loading="lazy"
-              decoding="async"
-              alt="The same game on a phone held sideways, each player's tile facing them around the table"
-            />
-          </figure>
-        </div>
-      </section>
-
-      <section id="clock" class="feature band" aria-labelledby="clock-title">
-        <div class="wrap split reverse">
-          <div>
-            <h2 id="clock-title">A chess clock that understands card games</h2>
-            <p>
-              Clocks for 2 to 8 players, one per seat, that pass around the table with the turn.
-            </p>
-            <ul class="ticks">
-              <li>
-                <strong>Respond</strong> when someone casts a spell on another player's turn: your
-                clock runs while you think, and the active player's clock waits. Time spent
-                responding is charged to the responder, not to the player whose turn it is.
-              </li>
-              <li>
-                Bank, bank with increment, bank with delay, time per turn, and per turn with a
-                reserve bank.
-              </li>
-              <li>
-                <strong>Free time</strong> at the start of each turn before your bank starts to
-                drain, and optionally when you respond.
-              </li>
-              <li>A declare-blockers window, so defenders get their own short countdown.</li>
-              <li>
-                Extra or less time for any seat (handicap), a match timer with extra turns, and
-                low-time warnings.
-              </li>
-              <li>
-                What happens at 0:00 is up to you: lose, a grace period, a flag, or more time.
-              </li>
-            </ul>
-          </div>
-          <figure class="phone">
-            <img
-              src="/img/respond-1x.webp"
-              srcset="/img/respond-1x.webp 360w, /img/respond.webp 720w"
-              sizes="(min-width: 768px) 300px, 260px"
-              width="360"
-              height="740"
-              loading="lazy"
-              decoding="async"
-              alt="Ben responds: his clock runs and shows Responding, while every other player sees a banner with Ben's name and how long he has taken"
-            />
-          </figure>
-        </div>
-      </section>
-
-      <section class="feature" aria-labelledby="profiles-title">
-        <div class="wrap split">
-          <div>
-            <h2 id="profiles-title">Profiles, decks and stats</h2>
-            <ul class="ticks">
-              <li>Player profiles with their decks, ready to drop into a seat.</li>
-              <li>
-                Pick commanders by name with suggestions from Scryfall, and give a profile or deck
-                its own card-art background.
-              </li>
-              <li>
-                Every finished game is saved to your history: who won, how long it took, life over
-                time.
-              </li>
-              <li>Win rates per player and per deck, insights, and head-to-head records.</li>
-            </ul>
-          </div>
-          <figure class="phone">
-            <img
-              src="/img/stats-1x.webp"
-              srcset="/img/stats-1x.webp 360w, /img/stats.webp 720w"
-              sizes="(min-width: 768px) 300px, 260px"
-              width="360"
-              height="740"
-              loading="lazy"
-              decoding="async"
-              alt="Game history, Players tab: each player's games, wins and win rate"
-            />
-          </figure>
-        </div>
-      </section>
-
-      <section class="feature band" aria-labelledby="presets-title">
-        <div class="wrap split reverse">
-          <div>
-            <h2 id="presets-title">Presets: your pod in one tap</h2>
-            <p>
-              Save your group's exact setup once: the game type, house rules, clock settings, who
-              sits where and which decks they play. Next game night, tap the preset and you're
-              playing.
-            </p>
-          </div>
-          <figure class="phone">
-            <img
-              src="/img/presets-1x.webp"
-              srcset="/img/presets-1x.webp 360w, /img/presets.webp 720w"
-              sizes="(min-width: 768px) 300px, 260px"
-              width="360"
-              height="740"
-              loading="lazy"
-              decoding="async"
-              alt="The start screen with two presets, Friday Commander and Lunch duel, above the New game button"
-            />
-          </figure>
-        </div>
-      </section>
-
       <section class="feature" aria-labelledby="offline-title">
         <div class="wrap narrow">
+          <p class="eyebrow">Offline and sync</p>
           <h2 id="offline-title">Works offline. Syncs when you want it to.</h2>
           <ul class="ticks">
             <li>
@@ -286,6 +515,7 @@
 
       <section id="pro" class="band" aria-labelledby="pro-title">
         <div class="wrap">
+          <p class="eyebrow">Pricing</p>
           <h2 id="pro-title">Free, with an optional Pro</h2>
           <p class="lead">
             Everything you need to play is free, and every clock is free. Pro adds room to grow and
@@ -301,59 +531,59 @@
                 <tr>
                   <th scope="col">Feature</th>
                   <th scope="col">Free</th>
-                  <th scope="col">Pro</th>
+                  <th scope="col" class="pro">Pro</th>
                 </tr>
               </thead>
               <tbody>
                 <tr>
                   <th scope="row">All game types, life, counters and tools</th>
-                  <td>Included</td>
-                  <td>Included</td>
+                  <td><span class="yes">Included</span></td>
+                  <td class="pro"><span class="yes">Included</span></td>
                 </tr>
                 <tr>
                   <th scope="row">Every clock mode, Respond, blockers window, match timer</th>
-                  <td>Included</td>
-                  <td>Included</td>
+                  <td><span class="yes">Included</span></td>
+                  <td class="pro"><span class="yes">Included</span></td>
                 </tr>
                 <tr>
                   <th scope="row">Players in a game</th>
                   <td>1 to 6</td>
-                  <td>Up to 8</td>
+                  <td class="pro">Up to 8</td>
                 </tr>
                 <tr>
                   <th scope="row">Custom game types</th>
                   <td>1</td>
-                  <td>Unlimited, with share links</td>
+                  <td class="pro">Unlimited, with share links</td>
                 </tr>
                 <tr>
                   <th scope="row">Presets</th>
                   <td>1</td>
-                  <td>Unlimited</td>
+                  <td class="pro">Unlimited</td>
                 </tr>
                 <tr>
                   <th scope="row">Player profiles and decks</th>
                   <td>4 profiles, 1 deck each</td>
-                  <td>Unlimited</td>
+                  <td class="pro">Unlimited</td>
                 </tr>
                 <tr>
                   <th scope="row">Past games you can view</th>
                   <td>The latest 5 (all are kept)</td>
-                  <td>All, with filters and export</td>
+                  <td class="pro">All, with filters and export</td>
                 </tr>
                 <tr>
                   <th scope="row">Stats</th>
                   <td>Win rates per player, summary</td>
-                  <td>Plus player pages, head-to-head, decks, full insights</td>
+                  <td class="pro">Plus player pages, head-to-head, decks, full insights</td>
                 </tr>
                 <tr>
                   <th scope="row">Sync with Google sign-in</th>
                   <td>Settings, profiles, decks, presets, game types</td>
-                  <td>Plus your game history</td>
+                  <td class="pro">Plus your game history</td>
                 </tr>
                 <tr>
                   <th scope="row">Your own images, synced</th>
                   <td>5</td>
-                  <td>200</td>
+                  <td class="pro">200</td>
                 </tr>
               </tbody>
             </table>
@@ -367,6 +597,7 @@
 
       <section id="install" aria-labelledby="install-title">
         <div class="wrap">
+          <p class="eyebrow">Install</p>
           <h2 id="install-title">How to install</h2>
           <p class="lead">
             TCGTempo is a web app: install it from your browser in a few seconds. No app store
@@ -375,7 +606,7 @@
           <div class="steps">
             <section class="card" aria-labelledby="ios-title">
               <h3 id="ios-title">iPhone and iPad</h3>
-              <ol>
+              <ol class="numbered">
                 <li>
                   Open
                   <a href="https://play.tcgtempo.app/" data-app="/">the app</a> in
@@ -394,7 +625,7 @@
             </section>
             <section class="card" aria-labelledby="android-title">
               <h3 id="android-title">Android</h3>
-              <ol>
+              <ol class="numbered">
                 <li>
                   Open
                   <a href="https://play.tcgtempo.app/" data-app="/">the app</a> in
@@ -435,7 +666,7 @@
           Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of
           Wizards of the Coast. ©Wizards of the Coast LLC.
         </p>
-        <p class="small">© 2026 Skwirls Ventures LLC</p>
+        <p class="small">© 2026 <a href="https://www.skwirls.com/">Skwirls Ventures LLC</a></p>
       </div>
     </footer>
   </body>

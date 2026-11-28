@@ -116,6 +116,69 @@ test("Open the app points at the configured app URL", async ({ page }) => {
   );
 });
 
+test("each section shows its own screenshot, and the Respond diagram renders", async ({ page }) => {
+  await page.goto("/");
+  const shots = await page.locator("main img").evaluateAll((imgs) =>
+    imgs.map((el) => {
+      const img = el as HTMLImageElement;
+      return {
+        src: img.getAttribute("src")!,
+        alt: img.alt,
+        section: img.closest("section")?.getAttribute("aria-labelledby") ?? "",
+      };
+    }),
+  );
+  // Hero, clock (respond + blockers), life, stats, presets.
+  expect(shots.length).toBeGreaterThanOrEqual(6);
+  expect(new Set(shots.map((s) => s.src)).size, "distinct files").toBe(shots.length);
+  expect(new Set(shots.map((s) => s.alt)).size, "distinct alt text").toBe(shots.length);
+  for (const s of shots) expect(s.alt.length, s.src).toBeGreaterThan(20);
+  const bySection = Object.fromEntries(shots.map((s) => [s.section, s.src]));
+  expect(bySection["hero-title"]).toContain("board");
+  expect(bySection["life-title"]).toContain("counters");
+  expect(bySection["profiles-title"]).toContain("stats");
+  expect(bySection["presets-title"]).toContain("presets");
+  expect(shots.filter((s) => s.section === "clock-title").map((s) => s.src)).toEqual([
+    "/img/respond-1x.webp",
+    "/img/blockers-1x.webp",
+  ]);
+  // Every screenshot actually decodes (scroll each lazy one into view first).
+  for (const s of shots) {
+    const img = page.locator(`main img[src="${s.src}"]`);
+    await img.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => img.evaluate((el) => (el as HTMLImageElement).naturalWidth), { message: s.src })
+      .toBeGreaterThan(0);
+  }
+
+  // The Respond / priority diagram: an accessible SVG with its three steps, drawn at a real size.
+  const diagram = page.getByTestId("priority-diagram");
+  const svg = diagram.getByRole("img", { name: "How Respond moves the clock" });
+  await svg.scrollIntoViewIfNeeded();
+  await expect(svg).toBeVisible();
+  const box = (await svg.boundingBox())!;
+  expect(box.width).toBeGreaterThan(250);
+  expect(box.height).toBeGreaterThan(200);
+  for (const step of ["Ana's turn", "Ben taps Respond", "Ben passes back"]) {
+    await expect(diagram.locator("text", { hasText: step })).toBeVisible();
+  }
+  // Running clocks are filled with the accent (Ana) and the Respond colour (Ben).
+  const fills = await diagram
+    .locator(".pd-run rect, .pd-resp rect")
+    .evaluateAll((els) => els.map((el) => getComputedStyle(el).fill));
+  expect(fills).toHaveLength(3);
+  expect(new Set(fills).size).toBe(2);
+});
+
+test("the footer links the company name to its website", async ({ page }) => {
+  for (const path of ["/", "/privacy", "/terms", "/nope"]) {
+    await page.goto(path);
+    const link = page.locator("footer").getByRole("link", { name: "Skwirls Ventures LLC" });
+    await expect(link, path).toHaveAttribute("href", "https://www.skwirls.com/");
+    await expect(link, path).toBeVisible();
+  }
+});
+
 test("the install section has numbered steps for iPhone and Android", async ({ page }) => {
   await page.goto("/");
   const install = page.locator("#install");
