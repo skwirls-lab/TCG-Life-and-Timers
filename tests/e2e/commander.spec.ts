@@ -98,3 +98,33 @@ test.describe("commander damage", () => {
     expect(cause).toEqual({ counter: "mtg.cmdDamage", source: "Conner", index: 0 });
   });
 });
+
+// @req CMD-002
+test("long partner names fit on a narrow phone: short name shown, full name for screen readers", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await gotoHarness(page);
+  await page.evaluate(() => {
+    const g = window.__tcg!.getState().session!.game;
+    window.__tcg!.dispatch({
+      type: "SEAT_SET_COMMANDERS",
+      seatId: g.seats[1]!.id,
+      commanders: ["Rowan, Scholar of Sparks", "Will, Scholar of Frost"],
+    });
+  });
+  await openSeatMenu(page, JP, "commander");
+  // The partner seat takes a full row; each half shows the short name without clipping.
+  await expect(page.getByTestId("cmd-cell-1-0-name")).toHaveText("Rowan");
+  await expect(page.getByTestId("cmd-cell-1-1-name")).toHaveText("Will");
+  for (const id of ["cmd-cell-1-0-name", "cmd-cell-1-1-name"]) {
+    const fits = await page
+      .getByTestId(id)
+      .evaluate((el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight + 1);
+    expect(fits, id).toBe(true);
+  }
+  await expect(page.getByTestId("cmd-cell-1-0")).toContainText("Rowan, Scholar of Sparks"); // sr-only
+  const row = await page.getByTestId("cmd-seat-1").boundingBox();
+  const grid = await page.getByTestId("cmd-grid").boundingBox();
+  expect(row!.width).toBeGreaterThan(grid!.width * 0.9);
+});

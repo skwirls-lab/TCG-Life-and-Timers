@@ -34,6 +34,15 @@ function commanderLabel(seat: Seat, i: number): string {
 }
 
 /**
+ * A partner's short name for the split cell: the part before the first comma ("Rowan, Scholar of
+ * Sparks" → "Rowan"). Names without a comma are kept whole (the label wraps to two lines).
+ */
+export function shortCommanderName(name: string): string {
+  const head = name.split(",")[0]?.trim();
+  return head || name.trim();
+}
+
+/**
  * Commander damage tab (SEAT-002, CMD-001..005): one tile per seat at the table (art/color
  * thumbnail + name; own tile = "me" for self-inflicted damage). Partner sources are split into
  * two halves. Tap = +1 received from that commander, hold = options (−1, set, reset).
@@ -111,7 +120,11 @@ export function CommanderTab({ game, seatId }: Props) {
             <div
               key={g.seat.id}
               data-testid={`cmd-seat-${g.index}`}
-              className="relative overflow-hidden rounded-2xl"
+              className={cn(
+                "relative overflow-hidden rounded-2xl",
+                // Partners get a full row so each half has room for its name.
+                g.cells.length > 1 && "col-span-2",
+              )}
               style={artToCss(g.seat.art, g.seat.color)}
             >
               <div className="flex items-center gap-2 bg-black/70 px-3 py-1.5 text-white">
@@ -127,8 +140,9 @@ export function CommanderTab({ game, seatId }: Props) {
               <div className="flex">
                 {g.cells.map((c) => {
                   const level = cellLevel(c.value, threshold);
-                  const label =
+                  const fullLabel =
                     g.cells.length > 1 ? commanderLabel(g.seat, c.sourceIndex) : undefined;
+                  const label = fullLabel && shortCommanderName(fullLabel);
                   const who = self ? t("seat.commander.me") : g.seat.name;
                   return (
                     <TapHoldButton
@@ -144,9 +158,20 @@ export function CommanderTab({ game, seatId }: Props) {
                         level === "lethal" && "bg-danger/90",
                       )}
                     >
-                      <span className="sr-only">{t("seat.commander.cellLabel", { who })}</span>
+                      <span className="sr-only">
+                        {t("seat.commander.cellLabel", {
+                          who: fullLabel ? `${who} · ${fullLabel}` : who,
+                        })}
+                      </span>
                       {label && (
-                        <span className="w-full truncate text-center text-xs">{label}</span>
+                        <span
+                          aria-hidden
+                          title={fullLabel}
+                          data-testid={`cmd-cell-${g.index}-${c.sourceIndex}-name`}
+                          className="line-clamp-2 w-full break-words text-center text-sm leading-tight"
+                        >
+                          {label}
+                        </span>
                       )}
                       <span className="flex items-center gap-1 text-3xl font-semibold tabular">
                         {/* A11Y-004: near-lethal / lethal is not shown by colour alone. */}
