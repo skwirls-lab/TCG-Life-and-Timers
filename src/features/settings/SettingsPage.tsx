@@ -6,6 +6,7 @@
 import { useState } from "react";
 import { Button, PageShell, SectionHeader, Sheet } from "@/components/ui";
 import { usePageBoot } from "@/features/app-effects/usePageBoot";
+import { InstallGuide } from "@/features/install/InstallGuide";
 import { SettingsProCard } from "@/features/paywall/SettingsProCard";
 import { PresetList } from "@/features/setup/PresetList";
 import { t } from "@/lib/i18n";
@@ -45,10 +46,12 @@ export function SettingsPage() {
   const [sub, setSub] = useState<SubPageId | null>(null);
 
   const [cacheSheet, setCacheSheet] = useState(false);
+  const [installGuide, setInstallGuide] = useState(false);
   const runAction = (action: ActionId) => {
     if (action === "saveDefaults") void model.saveDefaults();
     else if (action === "restoreDefaults") void model.restoreDefaults();
     else if (action === "clearImageCache") setCacheSheet(true);
+    else if (action === "install") setInstallGuide(true);
     else if (action === "share") {
       // SET-040 (A-11e): Web Share, else copy the link.
       void shareApp({
@@ -107,6 +110,7 @@ export function SettingsPage() {
       })}
 
       <ImageCacheSheet open={cacheSheet} onClose={() => setCacheSheet(false)} />
+      <InstallGuide open={installGuide} onClose={() => setInstallGuide(false)} />
       <Sheet
         open={presetPicker}
         onClose={() => setPresetPicker(false)}

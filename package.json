@@ -15,7 +15,7 @@
     "test:rules": "firebase emulators:exec --only firestore,storage,auth --project demo-tcg-life \"vitest run -c vitest.rules.config.ts\"",
     "test:functions": "firebase emulators:exec --only firestore,storage,auth --project demo-tcg-life \"vitest run -c vitest.functions.config.ts\"",
     "test:sync": "firebase emulators:exec --only firestore,auth,storage --project demo-tcg-life \"vitest run -c vitest.sync.config.ts\"",
-    "test:e2e": "npm run build:test && playwright test --grep-invert @emu",
+    "test:e2e": "npm run build:test && playwright test --grep-invert @emu && npm run test:site",
     "test:e2e:emu": "npm --prefix functions run build && npm run build:emu && E2E_SERVER=emu firebase emulators:exec --only firestore,storage,auth,functions --project demo-tcg-life \"playwright test --grep @emu\"",
     "check:bundle": "tsx scripts/check-bundle.ts",
     "check:presets": "tsx scripts/check-presets.ts",
@@ -31,6 +31,10 @@
     "build:emu": "tsx scripts/build.ts emu",
     "start:emu": "tsx scripts/serve-hosting.ts --dir out-emu --emulators",
     "test:e2e:only": "playwright test --grep-invert @emu",
+    "start:site": "tsx scripts/serve-hosting.ts --target site",
+    "test:site": "playwright test -c playwright.site.config.ts",
+    "lhci:site": "bash scripts/lhci.sh --config=lighthouserc.site.json",
+    "site:shots": "tsx scripts/site-shots.ts",
     "test:acceptance": "bash scripts/acceptance.sh"
   },
   "dependencies": {

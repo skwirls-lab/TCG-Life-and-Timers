@@ -148,3 +148,39 @@ export function serviceWorkerHeaders(): HeaderEntry[] {
     { key: "Service-Worker-Allowed", value: "/" },
   ];
 }
+
+/**
+ * The marketing site (`site/`, Firebase Hosting target `site`): hand-written static pages with no
+ * inline scripts or styles and no third-party requests, so the policy is self-only and far
+ * stricter than the app's.
+ */
+export function siteCspDirectives(): CspDirectives {
+  return {
+    "default-src": ["'none'"],
+    "script-src": ["'self'"],
+    "style-src": ["'self'"],
+    "img-src": ["'self'", "data:"],
+    "font-src": ["'self'"],
+    "connect-src": ["'self'"],
+    "manifest-src": ["'self'"],
+    "object-src": ["'none'"],
+    "base-uri": ["'none'"],
+    "form-action": ["'none'"],
+    "frame-ancestors": ["'none'"],
+  };
+}
+
+export function siteSecurityHeaders(): HeaderEntry[] {
+  return [
+    { key: "Content-Security-Policy", value: serializeCsp(siteCspDirectives()) },
+    { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "X-Frame-Options", value: "DENY" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+    {
+      key: "Permissions-Policy",
+      value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()",
+    },
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
+  ];
+}

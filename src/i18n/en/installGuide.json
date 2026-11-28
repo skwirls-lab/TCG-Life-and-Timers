@@ -1,0 +1,22 @@
+{
+  "installGuide.entry": "Install TCGTempo",
+  "installGuide.title": "Install TCGTempo",
+  "installGuide.intro": "Add TCGTempo to your home screen. It opens full screen, like any other app, and works offline.",
+  "installGuide.oneTap": "Install",
+  "installGuide.oneTapHint": "Your browser can install TCGTempo right away.",
+  "installGuide.orManual": "Or do it from the browser menu:",
+  "installGuide.iosSafari.step1": "Tap the Share button in Safari's toolbar (the square with an arrow pointing up).",
+  "installGuide.iosSafari.step2": "Scroll down and tap “Add to Home Screen”.",
+  "installGuide.iosSafari.step3": "Tap “Add”. Open TCGTempo from your home screen from now on.",
+  "installGuide.iosOther.note": "On iPhone and iPad, only Safari can add TCGTempo to the home screen.",
+  "installGuide.iosOther.step1": "Open this page in Safari: copy the address, or use your browser's “Open in Safari” option.",
+  "installGuide.iosOther.step2": "In Safari, tap the Share button, then “Add to Home Screen”.",
+  "installGuide.iosOther.step3": "Tap “Add”.",
+  "installGuide.android.step1": "Open Chrome's menu ⋮ (top right).",
+  "installGuide.android.step2": "Tap “Install app” or “Add to Home screen”.",
+  "installGuide.android.step3": "Confirm with “Install”. TCGTempo opens from your home screen and app drawer.",
+  "installGuide.desktop.step1": "Click the install icon at the right end of the address bar (a screen with a down arrow).",
+  "installGuide.desktop.step2": "Click “Install”. No icon? Open the browser menu and choose “Install TCGTempo” or “Cast, save and share → Install page as app”.",
+  "installGuide.done": "Done",
+  "installGuide.installed": "TCGTempo is installed. Open it from your home screen or app list."
+}

@@ -11,7 +11,9 @@
  *
  * The production export drops the dev-only `/dev/*` harness pages (they render the not-found page
  * outside test builds) so Hosting answers them with a real 404; it also refuses to build when
- * firebase.json's hosting headers have drifted from src/lib/security/headers.ts.
+ * firebase.json's hosting targets (`app` and the marketing `site`) have drifted from
+ * src/lib/security/headers.ts / scripts/gen-hosting-config.ts. The site needs no build: Hosting
+ * deploys `site/` as-is.
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync } from "node:fs";

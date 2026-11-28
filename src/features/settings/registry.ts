@@ -806,14 +806,14 @@ const BASE_ROWS: SettingDef[] = [
     },
   ),
   {
+    // Opens the install guide sheet (src/features/install/InstallGuide.tsx).
     id: "install",
     scope: "app",
-    section: "F",
-    control: { kind: "info" },
+    section: "H",
+    control: { kind: "action", action: "install" },
     titleKey: "shell.settings.install.title",
     subtitleKey: "shell.settings.install.subtitle",
     visibleIf: (_p, _g, ctx) => !ctx.env.standalone,
-    get: () => "",
   },
 
   // ---- G. Account and data (app; FIREBASE / PAY lanes fill these in) ----------------------

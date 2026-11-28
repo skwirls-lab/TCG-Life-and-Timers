@@ -51,12 +51,15 @@ jobs:
         run: npx playwright install --with-deps chromium webkit
       # The e2e and Lighthouse runs serve the exports (out-test/, out-emu/, out/) with the Firebase
       # Hosting emulator and firebase.json's headers and rewrites (scripts/serve-hosting.ts).
+      # Also runs the marketing-site checks (npm run test:site, Hosting target `site`).
       - name: E2E (G-E2E, includes real WebKit)
         run: npm run test:e2e
       - name: E2E with emulators (G-E2E-EMU)
         run: npm run test:e2e:emu
       - name: Lighthouse (G-LH)
         run: npm run lhci
+      - name: Lighthouse, marketing site (site/, 95+ on every category)
+        run: npm run lhci:site
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
