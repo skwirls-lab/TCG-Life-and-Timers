@@ -13,6 +13,7 @@ import { AppMark } from "@/components/brand/AppMark";
 import { Button } from "@/components/ui";
 import type { NewGameConfig } from "@/engine";
 import { usePageBoot } from "@/features/app-effects/usePageBoot";
+import { LauncherInstallEntry } from "@/features/install/InstallGuide";
 import { LauncherProBadge, LauncherProCard } from "@/features/paywall/LauncherPro";
 import { loadLastConfig } from "@/features/setup/gameConfig";
 import { SetupTiles } from "@/features/setups/SetupTiles";
@@ -222,7 +223,9 @@ export function Launcher() {
           </p>
         )}
         {/* ART-005 / LEG-003: credits are one tap from the start screen */}
-        <footer className="mt-auto flex justify-center">
+        <footer className="mt-auto flex flex-wrap items-center justify-center gap-x-2">
+          {/* Install guide: only while not running installed (the sheet loads on tap) */}
+          <LauncherInstallEntry />
           <Link
             href="/about"
             data-testid="launcher-link-about"

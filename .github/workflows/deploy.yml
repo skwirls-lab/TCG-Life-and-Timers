@@ -1,10 +1,13 @@
 name: Deploy
 # Every push to `main` builds the static export (public config from .env.production) and deploys
 # it to Firebase Hosting together with the Firestore rules and indexes, the Storage rules and the
-# Cloud Functions (DEPLOY.md Parts 4 and 5). Pull requests from this repository get a preview
-# channel. Authentication is keyless Workload Identity Federation when the GCP_WIF_PROVIDER and
-# GCP_SERVICE_ACCOUNT repository variables are set, or a FIREBASE_SERVICE_ACCOUNT JSON key secret
-# (main only). With neither, the jobs skip.
+# Cloud Functions (DEPLOY.md Parts 4 and 5). Hosting has two targets (.firebaserc): `app` (the PWA,
+# site tcgtempo) and `site` (the marketing site in site/, deployed as-is, site tcgtempo-site). The
+# site deploys in its own step that is skipped with a notice while the tcgtempo-site Hosting site
+# doesn't exist yet, and never fails the run. Pull requests from this repository get a preview
+# channel for each. Authentication is keyless Workload Identity Federation when the
+# GCP_WIF_PROVIDER and GCP_SERVICE_ACCOUNT repository variables are set, or a
+# FIREBASE_SERVICE_ACCOUNT JSON key secret (main only). With neither, the jobs skip.
 on:
   push:
     branches: [main]
@@ -17,6 +20,8 @@ permissions:
 
 env:
   FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'tcgtempo' }}
+  # Hosting site behind the `site` target (.firebaserc); created by hand (DEPLOY.md, Marketing site).
+  MARKETING_SITE_ID: tcgtempo-site
 
 jobs:
   deploy:
@@ -64,12 +69,26 @@ jobs:
       # anything is released, with "no value for the secret …" (DEPLOY.md Part 7, step 2). Non-secret
       # params come from functions/.env. --force lets this non-interactive deploy delete functions
       # that are no longer in the code (e.g. the old syncEntitlementsOn* triggers).
-      - name: Deploy (Hosting, rules, indexes, functions)
+      - name: Deploy (app Hosting, rules, indexes, functions)
         if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
-        run: npx firebase deploy --only hosting,firestore,storage,functions --project "$FIREBASE_PROJECT_ID" --non-interactive --force
+        run: npx firebase deploy --only hosting:app,firestore,storage,functions --project "$FIREBASE_PROJECT_ID" --non-interactive --force
       - name: Summary
         if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
         run: echo "Deployed to https://$FIREBASE_PROJECT_ID.web.app" >> "$GITHUB_STEP_SUMMARY"
+      # The marketing site (site/, no build). Skipped with a notice until the owner has created the
+      # Hosting site; a failure here is reported but never fails the deploy (continue-on-error).
+      - name: Deploy the marketing site (hosting:site)
+        if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
+        continue-on-error: true
+        run: |
+          if ! npx firebase hosting:sites:list --project "$FIREBASE_PROJECT_ID" --json \
+              | grep -q "/sites/$MARKETING_SITE_ID\""; then
+            echo "::notice title=Marketing site skipped::Hosting site $MARKETING_SITE_ID does not exist yet in $FIREBASE_PROJECT_ID. Create it (DEPLOY.md, Marketing site); the next deploy publishes it."
+            echo "Marketing site skipped: Hosting site \`$MARKETING_SITE_ID\` does not exist yet." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          npx firebase deploy --only hosting:site --project "$FIREBASE_PROJECT_ID" --non-interactive
+          echo "Marketing site deployed to https://$MARKETING_SITE_ID.web.app" >> "$GITHUB_STEP_SUMMARY"
 
   preview:
     # Same-repository pull requests only (forks get no OIDC token or variables), and only with WIF.
@@ -102,7 +121,15 @@ jobs:
         env:
           CHANNEL: pr-${{ github.event.pull_request.number }}
         run: |
-          npx firebase hosting:channel:deploy "$CHANNEL" --expires 7d \
+          # The marketing site gets a preview too once its Hosting site exists.
+          ONLY=app
+          if npx firebase hosting:sites:list --project "$FIREBASE_PROJECT_ID" --json \
+              | grep -q "/sites/$MARKETING_SITE_ID\""; then
+            ONLY=app,site
+          else
+            echo "::notice title=Marketing site preview skipped::Hosting site $MARKETING_SITE_ID does not exist yet."
+          fi
+          npx firebase hosting:channel:deploy "$CHANNEL" --only "$ONLY" --expires 7d \
             --project "$FIREBASE_PROJECT_ID" --non-interactive --json > "$RUNNER_TEMP/channel.json"
           URL=$(node -e 'const r=require(process.argv[1]).result;console.log(Object.values(r).map(s=>s.url).join(" "))' "$RUNNER_TEMP/channel.json")
           echo "Preview: $URL"

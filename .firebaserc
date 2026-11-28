@@ -1,1 +1,11 @@
-{ "projects": { "default": "tcgtempo", "demo": "demo-tcg-life" } }
+{
+  "projects": { "default": "tcgtempo", "demo": "demo-tcg-life" },
+  "targets": {
+    "tcgtempo": {
+      "hosting": {
+        "app": ["tcgtempo"],
+        "site": ["tcgtempo-site"]
+      }
+    }
+  }
+}

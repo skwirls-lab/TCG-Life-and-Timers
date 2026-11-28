@@ -253,7 +253,7 @@
   "shell.settings.hideSystemBars.title": "Full screen during games",
   "shell.settings.hideSystemBars.subtitle": "Hide the browser and system bars while a game is open. Starts on your next tap in the game.",
   "shell.settings.install.title": "Install app",
-  "shell.settings.install.subtitle": "Use your browser menu: Install app or Add to Home Screen",
+  "shell.settings.install.subtitle": "Steps for this phone or computer",
 
   "shell.settings.signIn.title": "Account",
   "shell.settings.signIn.subtitle": "Sign in with Google to sync across devices",

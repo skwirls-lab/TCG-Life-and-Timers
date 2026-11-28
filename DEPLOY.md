@@ -157,8 +157,10 @@ npm ci && npm --prefix functions ci
 npx firebase login
 npx firebase use <your-project-id>
 npm run build
-npx firebase deploy --only hosting,firestore,storage,functions
+npx firebase deploy --only hosting:app,firestore,storage,functions
+npx firebase deploy --only hosting:site   # the marketing site, once it exists (Part 10)
 ```
+`firebase.json` has two Hosting targets, mapped to sites in `.firebaserc` for project `tcgtempo`: `app` (this app, site `tcgtempo`) and `site` (the marketing site, site `tcgtempo-site`). A plain `--only hosting` deploys both and fails while `tcgtempo-site` doesn't exist. Deploying to a project other than `tcgtempo` needs its own mapping: `npx firebase target:apply hosting app <site-id>` (and `site`).
 To look at the production build locally first: `npm run build && npm start` serves `out/` with the Firebase Hosting emulator on http://127.0.0.1:3000, with the same headers and rewrites as the live site.
 
 Functions that get deployed:
@@ -313,6 +315,35 @@ Moving `tcgtempo.skwirls.com` from App Hosting to Hosting:
    2. **Only after that**, set `NEXT_PUBLIC_AUTH_SAME_ORIGIN_HOSTS=tcgtempo.skwirls.com` in `.env.production` (comma-separate several domains) and push to `main`. Done in the other order, sign-in on that domain fails with `redirect_uri_mismatch`.
 5. When the custom domain works on Hosting, delete the App Hosting backend (Part 4, step 5).
 
+## Part 10: Marketing site
+A small static page about the app lives in `site/` (hand-written HTML and CSS, a few lines of JavaScript, no build). It is the Hosting target `site`, mapped to the Hosting site `tcgtempo-site` in `.firebaserc`. Its headers (a strict, self-only CSP, cache rules) are generated with the app's into `firebase.json` by `npm run gen:hosting` (`scripts/gen-hosting-config.ts`, headers from `src/lib/security/headers.ts`).
+
+### The Hosting site
+✅ **Done**: the second Hosting site `tcgtempo-site` exists in project `tcgtempo` (console → Hosting → **Add another site**). Every push to `main` publishes `site/` to it (https://tcgtempo-site.web.app, and https://tcgtempo.app once the domain below is connected); pull-request previews include it. The Deploy action still checks for the site first (`firebase hosting:sites:list`): if it were ever missing, the marketing-site step is skipped with a notice and the app deploys normally.
+
+By hand: `npx firebase deploy --only hosting:site`. Locally: `npm run start:site` serves it on http://127.0.0.1:3000 with the production headers; `npm run test:site` and `npm run lhci:site` check it.
+
+### Change the app's URL on the site
+The one place is `site/config.js`: `const APP_URL = "https://tcgtempo.skwirls.com";`. Every "Open the app" link is pointed there by that script. The pages keep the same URL as a plain `href` fallback for visitors without JavaScript; `tcgtempo.skwirls.com` keeps working (below), so the fallback never breaks, but update the `href`s when convenient (search `site/` for the old domain). The site's own address, `https://tcgtempo.app`, is in each page's canonical / Open Graph tags and in `site/robots.txt` and `site/sitemap.xml`.
+
+### Screenshots
+`site/img/` holds real screenshots of the app. To regenerate them: `npm run build:test`, then `npm run site:shots` (`scripts/site-shots.ts`; it starts the Hosting emulator itself).
+
+### Custom domains: `tcgtempo.app` for the site, `<app subdomain>.tcgtempo.app` for the app
+The plan: `tcgtempo.app` shows the marketing site and `www.tcgtempo.app` redirects to it; the app moves to a subdomain, for example `play.tcgtempo.app` (used below; substitute the name you choose); `tcgtempo.skwirls.com` keeps serving the app as an extra domain (existing installs, bookmarks and the Stripe settings keep working). `.app` is on the browsers' HSTS preload list, so these domains only work over HTTPS; Firebase Hosting issues and renews the certificates automatically, nothing to configure.
+1. **Site**: Hosting → site `tcgtempo-site` → **Add custom domain** → `tcgtempo.app`. Then **Add custom domain** → `www.tcgtempo.app` and tick **Redirect to an existing domain** → `tcgtempo.app`.
+2. **App**: Hosting → site `tcgtempo` → **Add custom domain** → `play.tcgtempo.app`. Leave `tcgtempo.skwirls.com` connected.
+3. **DNS (Cloudflare, zone `tcgtempo.app`)**: add exactly the records Hosting shows for each domain (A records for the apex and usually for `www` / `play` too, plus the TXT verification records), with the proxy **off** ("DNS only", grey cloud). Proxied records break Hosting's certificate issuance. Remove any conflicting apex/`www` records Cloudflare created. Certificates can take up to an hour (sometimes longer); until then HTTPS on the new name fails, and because of HSTS there's no HTTP fallback, so wait for "Connected" in the console.
+4. **Sign-in on the new app domain** (same as Part 9, steps 3–4, for `play.tcgtempo.app`):
+   1. Authentication → Settings → **Authorized domains** → add `play.tcgtempo.app`; also add it to the **App Check** reCAPTCHA key's domains.
+   2. Google Cloud console → APIs & Services → Credentials → the OAuth web client: add `https://play.tcgtempo.app/__/auth/handler` to **Authorized redirect URIs** and `https://play.tcgtempo.app` to **Authorized JavaScript origins**.
+   3. Only after that, add it in `.env.production`: `NEXT_PUBLIC_AUTH_SAME_ORIGIN_HOSTS=tcgtempo.skwirls.com,play.tcgtempo.app`.
+5. **Payments**: in `functions/.env`, add the new origin to `APP_RETURN_ORIGINS`, keeping the old ones: `https://tcgtempo.skwirls.com,https://tcgtempo.web.app,https://play.tcgtempo.app`. When the new domain should be the default, set `APP_BASE_URL=https://play.tcgtempo.app`, and update the privacy/terms URLs in the Stripe customer-portal settings (Part 7).
+6. **Marketing site**: set `APP_URL` in `site/config.js` to `https://play.tcgtempo.app` (and the fallback `href`s in `site/*.html`).
+7. Push to `main`. Check: `https://tcgtempo.app` shows the site, `https://www.tcgtempo.app` redirects to it, and "Open the app" opens `https://play.tcgtempo.app`; sign-in works there and still on `tcgtempo.skwirls.com`.
+
+Moving the app is per origin for users: an installed app, its offline data and its sign-in stay with the domain they were installed from. People who installed from `tcgtempo.skwirls.com` keep using that domain, which is why it stays connected.
+
 ---
 
 ### Troubleshooting
@@ -321,6 +352,8 @@ Moving `tcgtempo.skwirls.com` from App Hosting to Hosting:
 | "Cloud features aren't configured" | A value in `.env.production` is missing or still `REPLACE_ME`; fix it and push |
 | The Deploy action says "No deploy credentials configured" | Add the `GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT` repository variables (Part 5) |
 | Deploy fails with "Hosting site … not found" or a 403 on `firebasehosting.googleapis.com` | Click **Hosting → Get started** in the console (Part 4), or enable the Firebase Hosting API |
+| "Marketing site skipped" notice in the Deploy run | The Hosting site `tcgtempo-site` doesn't exist yet: create it (Part 10). The app deployed normally |
+| Deploy fails with "Deploy target app not configured for project …" | `.firebaserc` maps the targets for project `tcgtempo` only: run `npx firebase target:apply hosting app <site>` (and `site`) for another project |
 | Deploy fails with "firebase.json is out of date" | `src/lib/security/headers.ts` changed: run `npm run gen:hosting` and commit `firebase.json` |
 | Sign-in on the custom domain fails with `redirect_uri_mismatch` | `NEXT_PUBLIC_AUTH_SAME_ORIGIN_HOSTS` lists a domain whose `/__/auth/handler` isn't an authorized redirect URI yet (Part 9, step 4) |
 | An old App Hosting build fails after this change | Expected: `apphosting.yaml` is gone. Delete the App Hosting backend (Part 4, step 5) |

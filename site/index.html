@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TCGTempo: life &amp; timers for any card game</title>
+    <meta
+      name="description"
+      content="A free life counter and multiplayer chess clock for Magic, Pokémon, Yu-Gi-Oh!, Lorcana and more. Commander damage, a Respond button, stats, and it works offline."
+    />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f6f7f9" media="(prefers-color-scheme: light)" />
+    <link rel="canonical" href="https://tcgtempo.app/" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="TCGTempo" />
+    <meta property="og:title" content="TCGTempo: life &amp; timers for any card game" />
+    <meta
+      property="og:description"
+      content="A free life counter and multiplayer chess clock for your card game table. Works offline, installs like an app."
+    />
+    <meta property="og:url" content="https://tcgtempo.app/" />
+    <meta property="og:image" content="https://tcgtempo.app/img/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="A four-player Commander game in TCGTempo with life totals and a running chess clock"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="TCGTempo: life &amp; timers for any card game" />
+    <meta
+      name="twitter:description"
+      content="A free life counter and multiplayer chess clock for your card game table."
+    />
+    <meta name="twitter:image" content="https://tcgtempo.app/img/og.png" />
+    <link
+      rel="preload"
+      as="image"
+      href="/img/board-1x.webp"
+      imagesrcset="/img/board-1x.webp 360w, /img/board.webp 720w"
+      imagesizes="(min-width: 768px) 320px, 280px"
+      fetchpriority="high"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/config.js" defer></script>
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+    <header class="top">
+      <div class="wrap top-row">
+        <a class="brand" href="/" aria-label="TCGTempo home">
+          <img src="/favicon.svg" alt="" width="32" height="32" />
+          <span>TCGTempo</span>
+        </a>
+        <nav aria-label="Main">
+          <ul class="nav">
+            <li class="nav-extra"><a href="#features">Features</a></li>
+            <li class="nav-extra"><a href="#pro">Free &amp; Pro</a></li>
+            <li><a href="#install">Install</a></li>
+            <li>
+              <a class="btn btn-small" href="https://tcgtempo.skwirls.com/" data-app="/"
+                >Open app</a
+              >
+            </li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="hero-title">
+        <div class="wrap hero-grid">
+          <div class="hero-copy">
+            <h1 id="hero-title">TCGTempo: life &amp; timers for any card game</h1>
+            <p class="lead">
+              Track life, commander damage and every counter, and keep the game moving with a fair
+              chess clock for up to eight players. Free, no ads, and it works offline.
+            </p>
+            <div class="cta">
+              <a
+                class="btn"
+                href="https://tcgtempo.skwirls.com/"
+                data-app="/"
+                data-testid="open-app"
+                >Open the app</a
+              >
+              <a class="btn btn-ghost" href="#install">How to install</a>
+            </div>
+            <p class="small">
+              Runs in your browser on any phone, tablet or computer. No sign-up needed.
+            </p>
+          </div>
+          <figure class="phone hero-phone">
+            <img
+              src="/img/board-1x.webp"
+              srcset="/img/board-1x.webp 360w, /img/board.webp 720w"
+              sizes="(min-width: 768px) 320px, 280px"
+              width="360"
+              height="740"
+              alt="A four-player Commander game: four life totals, commander damage, and the active player's clock counting down"
+              fetchpriority="high"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section id="games" class="band" aria-labelledby="games-title">
+        <div class="wrap">
+          <h2 id="games-title">Built for the games you play</h2>
+          <p class="lead">
+            Each game type comes set up with the right starting life, counters and rules for losing,
+            so you can pick it and start.
+          </p>
+          <ul class="chips" aria-label="Supported games">
+            <li>Magic: The Gathering: Commander, Brawl, Oathbreaker, Constructed, Limited</li>
+            <li>Pokémon TCG</li>
+            <li>Yu-Gi-Oh! TCG, Speed Duel and Rush Duel</li>
+            <li>Disney Lorcana</li>
+            <li>Flesh and Blood</li>
+            <li>Final Fantasy TCG</li>
+            <li>Star Wars: Unlimited</li>
+            <li>One Piece Card Game</li>
+            <li>Digimon Card Game</li>
+            <li>Sorcery: Contested Realm</li>
+            <li>A simple life counter for anything else</li>
+          </ul>
+          <p>
+            Playing something else, or a house variant? <strong>Build your own game type</strong>
+            with your own counters, starting values and win conditions. Two-Headed Giant and
+            Archenemy are on the way.
+          </p>
+        </div>
+      </section>
+
+      <section id="features" class="feature" aria-labelledby="life-title">
+        <div class="wrap split">
+          <div>
+            <h2 id="life-title">Life and every counter that matters</h2>
+            <ul class="ticks">
+              <li>
+                <strong>Commander damage</strong> tracked per opponent, with partners counted
+                separately, plus commander tax.
+              </li>
+              <li>Poison, energy, experience, storm and more, each where the game needs it.</li>
+              <li>
+                <strong>Monarch and initiative</strong>: only one player holds each, and handing it
+                over is one tap.
+              </li>
+              <li>Day and night, the City's Blessing and other game-wide markers.</li>
+              <li>
+                Quick tools always close at hand: dice, a coin flip, and picking a random player.
+              </li>
+            </ul>
+          </div>
+          <figure class="phone wide">
+            <img
+              src="/img/board-landscape-1x.webp"
+              srcset="/img/board-landscape-1x.webp 740w, /img/board-landscape.webp 1480w"
+              sizes="(min-width: 768px) 460px, calc(100vw - 48px)"
+              width="740"
+              height="360"
+              loading="lazy"
+              decoding="async"
+              alt="The same game on a phone held sideways, each player's tile facing them around the table"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section id="clock" class="feature band" aria-labelledby="clock-title">
+        <div class="wrap split reverse">
+          <div>
+            <h2 id="clock-title">A chess clock that understands card games</h2>
+            <p>
+              Clocks for 2 to 8 players, one per seat, that pass around the table with the turn.
+            </p>
+            <ul class="ticks">
+              <li>
+                <strong>Respond</strong> when someone casts a spell on another player's turn: your
+                clock runs while you think, and the active player's clock waits. Time spent
+                responding is charged to the responder, not to the player whose turn it is.
+              </li>
+              <li>
+                Bank, bank with increment, bank with delay, time per turn, and per turn with a
+                reserve bank.
+              </li>
+              <li>
+                <strong>Free time</strong> at the start of each turn before your bank starts to
+                drain, and optionally when you respond.
+              </li>
+              <li>A declare-blockers window, so defenders get their own short countdown.</li>
+              <li>
+                Extra or less time for any seat (handicap), a match timer with extra turns, and
+                low-time warnings.
+              </li>
+              <li>
+                What happens at 0:00 is up to you: lose, a grace period, a flag, or more time.
+              </li>
+            </ul>
+          </div>
+          <figure class="phone">
+            <img
+              src="/img/respond-1x.webp"
+              srcset="/img/respond-1x.webp 360w, /img/respond.webp 720w"
+              sizes="(min-width: 768px) 300px, 260px"
+              width="360"
+              height="740"
+              loading="lazy"
+              decoding="async"
+              alt="Ben responds: his clock runs and shows Responding, while every other player sees a banner with Ben's name and how long he has taken"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="feature" aria-labelledby="profiles-title">
+        <div class="wrap split">
+          <div>
+            <h2 id="profiles-title">Profiles, decks and stats</h2>
+            <ul class="ticks">
+              <li>Player profiles with their decks, ready to drop into a seat.</li>
+              <li>
+                Pick commanders by name with suggestions from Scryfall, and give a profile or deck
+                its own card-art background.
+              </li>
+              <li>
+                Every finished game is saved to your history: who won, how long it took, life over
+                time.
+              </li>
+              <li>Win rates per player and per deck, insights, and head-to-head records.</li>
+            </ul>
+          </div>
+          <figure class="phone">
+            <img
+              src="/img/stats-1x.webp"
+              srcset="/img/stats-1x.webp 360w, /img/stats.webp 720w"
+              sizes="(min-width: 768px) 300px, 260px"
+              width="360"
+              height="740"
+              loading="lazy"
+              decoding="async"
+              alt="Game history, Players tab: each player's games, wins and win rate"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="feature band" aria-labelledby="presets-title">
+        <div class="wrap split reverse">
+          <div>
+            <h2 id="presets-title">Presets: your pod in one tap</h2>
+            <p>
+              Save your group's exact setup once: the game type, house rules, clock settings, who
+              sits where and which decks they play. Next game night, tap the preset and you're
+              playing.
+            </p>
+          </div>
+          <figure class="phone">
+            <img
+              src="/img/presets-1x.webp"
+              srcset="/img/presets-1x.webp 360w, /img/presets.webp 720w"
+              sizes="(min-width: 768px) 300px, 260px"
+              width="360"
+              height="740"
+              loading="lazy"
+              decoding="async"
+              alt="The start screen with two presets, Friday Commander and Lunch duel, above the New game button"
+            />
+          </figure>
+        </div>
+      </section>
+
+      <section class="feature" aria-labelledby="offline-title">
+        <div class="wrap narrow">
+          <h2 id="offline-title">Works offline. Syncs when you want it to.</h2>
+          <ul class="ticks">
+            <li>
+              Everything runs on your device, so a bad signal at the game store never stops a game.
+            </li>
+            <li>Install it to your home screen and it opens full screen, like any other app.</li>
+            <li>
+              Sign in with Google (optional) to sync your settings, profiles, decks, presets and
+              game types across your devices.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <section id="pro" class="band" aria-labelledby="pro-title">
+        <div class="wrap">
+          <h2 id="pro-title">Free, with an optional Pro</h2>
+          <p class="lead">
+            Everything you need to play is free, and every clock is free. Pro adds room to grow and
+            long-term stats for <strong>$1.99 a month</strong> or <strong>$19.99 a year</strong>,
+            and supports development. There are no ads on either plan.
+          </p>
+          <div class="table-wrap" role="region" aria-label="Free and Pro compared" tabindex="0">
+            <table>
+              <caption class="sr-only">
+                What the free plan and Pro include
+              </caption>
+              <thead>
+                <tr>
+                  <th scope="col">Feature</th>
+                  <th scope="col">Free</th>
+                  <th scope="col">Pro</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">All game types, life, counters and tools</th>
+                  <td>Included</td>
+                  <td>Included</td>
+                </tr>
+                <tr>
+                  <th scope="row">Every clock mode, Respond, blockers window, match timer</th>
+                  <td>Included</td>
+                  <td>Included</td>
+                </tr>
+                <tr>
+                  <th scope="row">Players in a game</th>
+                  <td>1 to 6</td>
+                  <td>Up to 8</td>
+                </tr>
+                <tr>
+                  <th scope="row">Custom game types</th>
+                  <td>1</td>
+                  <td>Unlimited, with share links</td>
+                </tr>
+                <tr>
+                  <th scope="row">Presets</th>
+                  <td>1</td>
+                  <td>Unlimited</td>
+                </tr>
+                <tr>
+                  <th scope="row">Player profiles and decks</th>
+                  <td>4 profiles, 1 deck each</td>
+                  <td>Unlimited</td>
+                </tr>
+                <tr>
+                  <th scope="row">Past games you can view</th>
+                  <td>The latest 5 (all are kept)</td>
+                  <td>All, with filters and export</td>
+                </tr>
+                <tr>
+                  <th scope="row">Stats</th>
+                  <td>Win rates per player, summary</td>
+                  <td>Plus player pages, head-to-head, decks, full insights</td>
+                </tr>
+                <tr>
+                  <th scope="row">Sync with Google sign-in</th>
+                  <td>Settings, profiles, decks, presets, game types</td>
+                  <td>Plus your game history</td>
+                </tr>
+                <tr>
+                  <th scope="row">Your own images, synced</th>
+                  <td>5</td>
+                  <td>200</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="small">
+            Payments are handled by Stripe. Cancel any time from the app's Pro page. Card art from
+            Scryfall is always free.
+          </p>
+        </div>
+      </section>
+
+      <section id="install" aria-labelledby="install-title">
+        <div class="wrap">
+          <h2 id="install-title">How to install</h2>
+          <p class="lead">
+            TCGTempo is a web app: install it from your browser in a few seconds. No app store
+            needed.
+          </p>
+          <div class="steps">
+            <section class="card" aria-labelledby="ios-title">
+              <h3 id="ios-title">iPhone and iPad</h3>
+              <ol>
+                <li>
+                  Open
+                  <a href="https://tcgtempo.skwirls.com/" data-app="/">the app</a> in
+                  <strong>Safari</strong>.
+                </li>
+                <li>
+                  Tap the <strong>Share</strong> button (the square with an arrow pointing up).
+                </li>
+                <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+                <li>Tap <strong>Add</strong>. TCGTempo is now on your home screen.</li>
+              </ol>
+              <p class="small">
+                On iPhone and iPad this only works in Safari. If you use another browser, open the
+                link in Safari first.
+              </p>
+            </section>
+            <section class="card" aria-labelledby="android-title">
+              <h3 id="android-title">Android</h3>
+              <ol>
+                <li>
+                  Open
+                  <a href="https://tcgtempo.skwirls.com/" data-app="/">the app</a> in
+                  <strong>Chrome</strong>.
+                </li>
+                <li>Tap the menu (<strong>⋮</strong>) in the top right corner.</li>
+                <li>Tap <strong>Install app</strong> (or <strong>Add to Home screen</strong>).</li>
+                <li>Confirm with <strong>Install</strong>. TCGTempo opens from your app drawer.</li>
+              </ol>
+              <p class="small">
+                In Chrome, the app's start screen also has an Install entry that does this in one
+                tap. On a computer, use the install icon in the address bar.
+              </p>
+            </section>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap">
+        <nav aria-label="Footer">
+          <ul class="foot-links">
+            <li><a href="https://tcgtempo.skwirls.com/" data-app="/">Open the app</a></li>
+            <li><a href="/privacy">Privacy</a></li>
+            <li><a href="/terms">Terms</a></li>
+            <li><a href="mailto:support@skwirls.com">support@skwirls.com</a></li>
+          </ul>
+        </nav>
+        <p class="small">
+          TCGTempo is an independent tool. Not affiliated with, endorsed, sponsored, or approved by
+          Wizards of the Coast, The Pokémon Company, Konami, Square Enix, Disney/Ravensburger,
+          Bandai, Fantasy Flight/Asmodee, Legend Story Studios, or Erik's Curiosa. All trademarks
+          belong to their owners.
+        </p>
+        <p class="small">
+          TCGTempo is unofficial Fan Content permitted under the Wizards of the Coast Fan Content
+          Policy. Not approved/endorsed by Wizards. Portions of the materials used are property of
+          Wizards of the Coast. ©Wizards of the Coast LLC.
+        </p>
+        <p class="small">© 2026 Skwirls Ventures LLC</p>
+      </div>
+    </footer>
+  </body>
+</html>
