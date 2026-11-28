@@ -1,6 +1,6 @@
 /**
  * /privacy and /terms body (LEG-001, LEG-002, LEG-006). A server component: the text is rendered
- * at build time. The draft banner stays until the owner's legal review replaces the template.
+ * at build time. The owner reviewed the text (2026-11-28) and the draft banner was removed.
  */
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -17,13 +17,6 @@ export function LegalDocument({ kind, children }: { kind: PolicyKind; children?:
   return (
     <PageShell title={title} backHref="/about" testId={`legal-${kind}`}>
       <article className="flex flex-col gap-4 pt-4">
-        <p
-          role="note"
-          data-testid="legal-draft"
-          className="rounded-2xl border border-warning/50 bg-warning/10 p-3 text-sm font-semibold text-warning"
-        >
-          {t("legal.draft")}
-        </p>
         <p className="text-sm text-fg-muted">{t("legal.updated", { date: POLICY_UPDATED })}</p>
         <p>{doc.intro}</p>
         {doc.sections.map((s) => (

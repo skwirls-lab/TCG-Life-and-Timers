@@ -104,13 +104,14 @@ test("no CSP violations across a broad smoke of the app", async ({ page }) => {
   expect(seen).toEqual([]);
 });
 
-test("privacy and terms are drafts covering the required topics, linked from About", async ({
+test("privacy and terms cover the required topics (no draft banner), linked from About", async ({
   page,
 }) => {
   await page.goto("/about");
   await page.getByTestId("about-privacy").click();
   await expect(page).toHaveURL(/\/privacy$/);
-  await expect(page.getByTestId("legal-draft")).toHaveText(/Draft — requires owner\/legal review/);
+  await expect(page.getByTestId("legal-draft")).toHaveCount(0);
+  await expect(page.getByTestId("legal-privacy")).toContainText("Skwirls Ventures LLC");
   for (const id of [
     "device",
     "account",
@@ -130,7 +131,8 @@ test("privacy and terms are drafts covering the required topics, linked from Abo
   await expect(page).toHaveURL(/\/about$/);
   await expect(page.getByTestId("about-disclaimer")).toContainText(/not affiliated/i);
   await page.goto("/terms");
-  await expect(page.getByTestId("legal-draft")).toBeVisible();
+  await expect(page.getByTestId("legal-draft")).toHaveCount(0);
+  await expect(page.getByTestId("legal-terms")).toContainText("State of Delaware");
   await expect(page.getByTestId("legal-section-account")).toContainText("13");
   await expect(page.getByTestId("legal-section-fan")).toContainText("not affiliated");
 });
