@@ -102,6 +102,13 @@ test("Open the app points at the configured app URL", async ({ page }) => {
     .evaluateAll((els) => els.map((a) => [a.getAttribute("data-app"), a.getAttribute("href")]));
   expect(hrefs.length).toBeGreaterThan(3);
   for (const [path, href] of hrefs) expect(href).toBe(`${APP_URL}${path}`);
+  // The no-JavaScript fallback hrefs in the page sources match the configured URL too.
+  for (const file of ["index.html", "privacy.html", "terms.html", "404.html"]) {
+    const html = readFileSync(join(process.cwd(), "site", file), "utf8");
+    for (const m of html.matchAll(/<a\b[^>]*\bdata-app="([^"]*)"[^>]*>/g)) {
+      expect(m[0], file).toContain(`href="${APP_URL}${m[1]}"`);
+    }
+  }
   // The secondary hero button jumps to the install guide.
   await expect(page.getByRole("link", { name: "How to install" })).toHaveAttribute(
     "href",

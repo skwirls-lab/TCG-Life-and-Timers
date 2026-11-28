@@ -324,25 +324,26 @@ A small static page about the app lives in `site/` (hand-written HTML and CSS, a
 By hand: `npx firebase deploy --only hosting:site`. Locally: `npm run start:site` serves it on http://127.0.0.1:3000 with the production headers; `npm run test:site` and `npm run lhci:site` check it.
 
 ### Change the app's URL on the site
-The one place is `site/config.js`: `const APP_URL = "https://tcgtempo.skwirls.com";`. Every "Open the app" link is pointed there by that script. The pages keep the same URL as a plain `href` fallback for visitors without JavaScript; `tcgtempo.skwirls.com` keeps working (below), so the fallback never breaks, but update the `href`s when convenient (search `site/` for the old domain). The site's own address, `https://tcgtempo.app`, is in each page's canonical / Open Graph tags and in `site/robots.txt` and `site/sitemap.xml`.
+The one place is `site/config.js`: `const APP_URL = "https://play.tcgtempo.app";`. Every "Open the app" link is pointed there by that script. The pages carry the same URL as a plain `href` fallback for visitors without JavaScript; if you ever change `APP_URL`, update those `href`s too (search `site/` for the old domain). The site's own address, `https://tcgtempo.app`, is in each page's canonical / Open Graph tags and in `site/robots.txt` and `site/sitemap.xml`.
 
 ### Screenshots
 `site/img/` holds real screenshots of the app. To regenerate them: `npm run build:test`, then `npm run site:shots` (`scripts/site-shots.ts`; it starts the Hosting emulator itself).
 
-### Custom domains: `tcgtempo.app` for the site, `<app subdomain>.tcgtempo.app` for the app
-The plan: `tcgtempo.app` shows the marketing site and `www.tcgtempo.app` redirects to it; the app moves to a subdomain, for example `play.tcgtempo.app` (used below; substitute the name you choose); `tcgtempo.skwirls.com` keeps serving the app as an extra domain (existing installs, bookmarks and the Stripe settings keep working). `.app` is on the browsers' HSTS preload list, so these domains only work over HTTPS; Firebase Hosting issues and renews the certificates automatically, nothing to configure.
-1. **Site**: Hosting → site `tcgtempo-site` → **Add custom domain** → `tcgtempo.app`. Then **Add custom domain** → `www.tcgtempo.app` and tick **Redirect to an existing domain** → `tcgtempo.app`.
-2. **App**: Hosting → site `tcgtempo` → **Add custom domain** → `play.tcgtempo.app`. Leave `tcgtempo.skwirls.com` connected.
-3. **DNS (Cloudflare, zone `tcgtempo.app`)**: add exactly the records Hosting shows for each domain (A records for the apex and usually for `www` / `play` too, plus the TXT verification records), with the proxy **off** ("DNS only", grey cloud). Proxied records break Hosting's certificate issuance. Remove any conflicting apex/`www` records Cloudflare created. Certificates can take up to an hour (sometimes longer); until then HTTPS on the new name fails, and because of HSTS there's no HTTP fallback, so wait for "Connected" in the console.
-4. **Sign-in on the new app domain** (same as Part 9, steps 3–4, for `play.tcgtempo.app`):
-   1. Authentication → Settings → **Authorized domains** → add `play.tcgtempo.app`; also add it to the **App Check** reCAPTCHA key's domains.
-   2. Google Cloud console → APIs & Services → Credentials → the OAuth web client: add `https://play.tcgtempo.app/__/auth/handler` to **Authorized redirect URIs** and `https://play.tcgtempo.app` to **Authorized JavaScript origins**.
-   3. Only after that, add it in `.env.production`: `NEXT_PUBLIC_AUTH_SAME_ORIGIN_HOSTS=tcgtempo.skwirls.com,play.tcgtempo.app`.
-5. **Payments**: in `functions/.env`, add the new origin to `APP_RETURN_ORIGINS`, keeping the old ones: `https://tcgtempo.skwirls.com,https://tcgtempo.web.app,https://play.tcgtempo.app`. When the new domain should be the default, set `APP_BASE_URL=https://play.tcgtempo.app`, and update the privacy/terms URLs in the Stripe customer-portal settings (Part 7).
-6. **Marketing site**: set `APP_URL` in `site/config.js` to `https://play.tcgtempo.app` (and the fallback `href`s in `site/*.html`).
-7. Push to `main`. Check: `https://tcgtempo.app` shows the site, `https://www.tcgtempo.app` redirects to it, and "Open the app" opens `https://play.tcgtempo.app`; sign-in works there and still on `tcgtempo.skwirls.com`.
+### Custom domains: `tcgtempo.app` (site) and `play.tcgtempo.app` (app)
+`tcgtempo.app` shows the marketing site and `www.tcgtempo.app` redirects to it. The app lives at `play.tcgtempo.app`, and the site's "Open the app" buttons already point there, so connect it (steps 2–6) before you announce the site. `tcgtempo.skwirls.com` stays connected to the app as an extra domain: existing installs, bookmarks and sign-in there keep working. `.app` is on the browsers' HSTS preload list, so these domains only work over HTTPS; Firebase Hosting issues and renews the certificates automatically.
+1. **Site domain**: Hosting → site `tcgtempo-site` → **Add custom domain** → `tcgtempo.app`. Then **Add custom domain** → `www.tcgtempo.app`, tick **Redirect to an existing domain** → `tcgtempo.app`.
+2. **App domain**: Hosting → site `tcgtempo` (the app) → **Add custom domain** → `play.tcgtempo.app`. Leave `tcgtempo.skwirls.com` as it is.
+3. **DNS (Cloudflare, zone `tcgtempo.app`)**: for each of `tcgtempo.app`, `www` and `play`, add exactly the records Hosting shows (A records, and the TXT records that prove ownership) as **DNS only** (grey cloud, proxy off). A proxied (orange) record stops Hosting from issuing the certificate. Delete any conflicting records Cloudflare created for the apex or `www`. Wait until the console says **Connected** (up to an hour, sometimes longer); because of HSTS there is no plain-HTTP fallback in the meantime.
+4. **Sign-in, Firebase side**: Authentication → Settings → **Authorized domains** → **Add domain** → `play.tcgtempo.app`. Also add it to the **App Check** reCAPTCHA key's allowed domains.
+5. **Sign-in, Google OAuth client**: Google Cloud console → **APIs & Services → Credentials** → the OAuth 2.0 client "Web client (auto created by Google Service)":
+   - **Authorized JavaScript origins**: add `https://play.tcgtempo.app`.
+   - **Authorized redirect URIs**: add `https://play.tcgtempo.app/__/auth/handler`.
+   - Save. Keep the `tcgtempo.skwirls.com` entries.
+6. **Only after step 5 is saved**, set in `.env.production`: `NEXT_PUBLIC_AUTH_SAME_ORIGIN_HOSTS=tcgtempo.skwirls.com,play.tcgtempo.app`. In the other order, sign-in on `play.tcgtempo.app` fails with `redirect_uri_mismatch`.
+7. **Payments** (`functions/.env`): set `APP_BASE_URL=https://play.tcgtempo.app` and add the new origin to `APP_RETURN_ORIGINS`, keeping the others: `APP_RETURN_ORIGINS=https://tcgtempo.skwirls.com,https://tcgtempo.web.app,https://play.tcgtempo.app`. Update the privacy / terms URLs in the Stripe customer-portal settings (Part 7) to `https://play.tcgtempo.app/privacy` and `/terms`.
+8. Push to `main` (the deploy picks up `.env.production` and `functions/.env`). Check: `https://tcgtempo.app` shows the site, `https://www.tcgtempo.app` redirects to it, "Open the app" opens `https://play.tcgtempo.app`; Google sign-in and **Restore purchases** work on `play.tcgtempo.app` and still on `tcgtempo.skwirls.com`.
 
-Moving the app is per origin for users: an installed app, its offline data and its sign-in stay with the domain they were installed from. People who installed from `tcgtempo.skwirls.com` keep using that domain, which is why it stays connected.
+Installs and local data are per domain: an installed app, its offline games and its sign-in stay with the domain they were installed from. People who installed from `tcgtempo.skwirls.com` keep using it, which is why it stays connected. To move them, tell them to open `play.tcgtempo.app`, sign in (sync brings profiles, decks, presets and game types; game history with Pro) and install from there.
 
 ---
 
