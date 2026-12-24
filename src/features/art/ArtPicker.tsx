@@ -31,7 +31,6 @@ import { watchArtCloud } from "@/lib/art/cloudRuntime";
 import { track } from "@/lib/analytics/telemetry";
 import { getScryfall } from "@/lib/art/scryfall";
 import { t } from "@/lib/i18n";
-import "@/lib/i18n/art";
 import { getDeck, saveDeck } from "@/lib/profiles/repo";
 import { artistCredit, type ArtOption } from "@/lib/scryfall";
 import { useDispatch, useSeat } from "@/state/gameStore";

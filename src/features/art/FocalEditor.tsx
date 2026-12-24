@@ -20,7 +20,6 @@ import {
   type Size,
 } from "@/lib/art/focal";
 import { t } from "@/lib/i18n";
-import "@/lib/i18n/art";
 
 interface Props {
   src: string;

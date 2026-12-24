@@ -17,7 +17,6 @@ import {
 } from "@/engine";
 import { newCustomPresetId, toCustom, validateCustomPreset } from "@/lib/customPresets";
 import type { MessageKey } from "@/lib/i18n";
-import "@/lib/i18n/builder";
 
 export const SHORT_NAME_MAX = 6;
 export const MAX_COUNTERS = 24;

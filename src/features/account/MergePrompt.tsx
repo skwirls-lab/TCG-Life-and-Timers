@@ -7,7 +7,6 @@ import { useId } from "react";
 import { Button } from "@/components/ui";
 import { resolveMerge, useCloud } from "@/lib/account/cloud";
 import { t } from "@/lib/i18n";
-import "@/lib/i18n/account";
 
 export function MergePrompt() {
   const plan = useCloud((s) => s.mergePrompt);

@@ -160,6 +160,12 @@
   "historyPast.ex.imported": "Imported {added} games ({skipped} already here)",
   "historyPast.ex.importInvalid": "{count} entries were invalid and skipped",
   "historyPast.ex.importError": "This file is not a TCGTempo export",
+  "historyPast.who.title": "Who won?",
+  "historyPast.who.body": "Save this game to your stats with its result.",
+  "historyPast.who.seat": "{name} won",
+  "historyPast.who.draw": "Draw",
+  "historyPast.who.none": "No winner",
+  "historyPast.who.discard": "Don't save this game",
   "historyPast.duration.hm": "{h} h {m} min",
   "historyPast.duration.m": "{m} min",
   "historyPast.duration.s": "{s} s"

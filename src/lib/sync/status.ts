@@ -2,7 +2,6 @@
 /** Sync status store for Settings/Account (SYNC-004). Written by the running engine. */
 import { create } from "zustand";
 import type { SyncStatus } from "./types";
-import "@/lib/i18n/account"; // the keys below
 
 export const IDLE_STATUS: SyncStatus = {
   state: "idle",
