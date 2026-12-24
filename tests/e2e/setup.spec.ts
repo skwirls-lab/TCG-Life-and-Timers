@@ -1,6 +1,7 @@
 // @req GAME-001 @req GAME-016 @req LAY-005 @req PRE-003 @req A11Y-002
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { seatAction } from "./support/setup";
 
 interface StoredGame {
   id: string;
@@ -88,7 +89,7 @@ test("seats can be reordered and the start value changed before starting", async
   await page.getByTestId("setup-next").click();
   for (const [i, name] of ["A", "B", "C"].entries())
     await page.getByTestId(`setup-seat-${i}-name`).fill(name);
-  await page.getByTestId("setup-seat-0-down").click();
+  await seatAction(page, 0, "down");
   await expect(page.getByTestId("setup-seat-0-name")).toHaveValue("B");
   await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-start-30").click();

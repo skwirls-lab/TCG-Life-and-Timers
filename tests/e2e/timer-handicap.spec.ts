@@ -3,6 +3,7 @@
 // layout at 2/4/6 players on small portrait and landscape phones.
 import { expect, test, type Page } from "@playwright/test";
 import { menuTap } from "./support/menu";
+import { customClock } from "./support/setup";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { gotoClockBoard, timerState } from "./support/timer";
 
@@ -30,6 +31,7 @@ test("setup: different time per seat → each seat starts with its own bank", as
   await page.goto("/setup");
   await expect(page.getByTestId("setup")).toBeVisible();
   for (let i = 0; i < 3; i++) await page.getByTestId("setup-next").click();
+  await customClock(page);
   await page.getByTestId("setup-clock-mode").selectOption("bank");
   await page.getByTestId("setup-clock-bank-20").click();
   // Blockers timer is on by default for Magic once clocks are on.

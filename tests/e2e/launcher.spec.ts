@@ -16,7 +16,6 @@ for (const [link, path] of [
   ["tools", "/tools"],
   ["settings", "/settings"],
   ["profiles", "/profiles"],
-  ["presets", "/builder"],
 ] as const) {
   test(`launcher links to ${path}`, async ({ page }) => {
     await page.goto("/");
@@ -24,6 +23,15 @@ for (const [link, path] of [
     await expect(page).toHaveURL(new RegExp(`${path}$`));
   });
 }
+
+// @req CUS-001
+test("my game types: in the game picker, not on the home screen", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("launcher-link-presets")).toHaveCount(0);
+  await page.getByTestId("launcher-new").click();
+  await page.getByTestId("setup-game-types").click();
+  await expect(page).toHaveURL(/\/builder$/);
+});
 
 test("theme setting is applied to the document", async ({ page }) => {
   await page.goto("/settings");
