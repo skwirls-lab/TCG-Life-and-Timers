@@ -3,6 +3,7 @@
 // @req CUS-007 @req SEC-005 @req A11Y-002
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { overlaysSettled } from "./support/ready";
 
 const FIRESTORE = "http://127.0.0.1:8080/v1/projects/demo-tcg-life/databases/(default)/documents";
 
@@ -29,6 +30,7 @@ test.describe("share links @emu", () => {
     await page.getByTestId("editor-name").fill("Shared Commander");
     await page.getByTestId("editor-save").click();
     await expect(page.getByTestId("editor-save")).toBeDisabled();
+    await overlaysSettled(page); // the "unsaved changes" guard steps back over its entry
     await page.goto("/builder");
     await expect(page.getByTestId("builder-preset-0-name")).toHaveText("Shared Commander");
 
@@ -60,6 +62,7 @@ test.describe("share links @emu", () => {
       await b.getByTestId("editor-name").fill("B's version");
       await b.getByTestId("editor-save").click();
       await expect(b.getByTestId("editor-save")).toBeDisabled();
+      await overlaysSettled(b);
       await b.goto("/builder");
       await expect(b.getByTestId("builder-preset-0-name")).toHaveText("B's version");
     } finally {
