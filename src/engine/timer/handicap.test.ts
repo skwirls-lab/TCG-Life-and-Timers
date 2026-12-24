@@ -96,13 +96,13 @@ describe("TMR-060 per-seat starting time", () => {
     expect(x.timer.config.seatExtraMs).toBeUndefined();
   });
 
-  it("seat add/remove: removed seats are pruned, so a reused id starts at the base", () => {
+  it("seat add/remove: removed seats are pruned and their ids are not reused", () => {
     const x = new Table({ mode: "bank", bankMs: 10 * MIN, seatExtraMs: { s4: 3 * MIN } });
     x.doAt(0, { type: "SEAT_REMOVE", seatId: "s4" });
     expect(x.timer.config.seatExtraMs).toEqual({});
     x.do({ type: "SEAT_ADD" });
     const added = x.g.seats.at(-1)!.id;
-    expect(added).toBe("s4");
+    expect(added).toBe("s5");
     expect(x.rem(added)).toBe(10 * MIN);
     // A new seat with its own (pre-set) id entry gets it.
     const y = new Table({ mode: "bank", bankMs: 10 * MIN, seatExtraMs: { s2: MIN } });

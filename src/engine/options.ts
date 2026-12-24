@@ -36,5 +36,11 @@ export const MIN_SEATS = 1;
 export const MAX_SEATS = 8;
 /** Persisted Game schema version (instructions §10.5). */
 export const GAME_SCHEMA_VERSION = 1;
+/**
+ * A turn or priority change this recent (in running clock time) counts as a slip when it is taken
+ * back — by undo, or by a player who was knocked out coming back: the turn and the time since go to
+ * the player who should have had them. Later than that, nobody is charged for the time since.
+ */
+export const RECENT_HANDOVER_MS = 60_000;
 /** Undo stack depth kept in memory (GAME-015 requires ≥ 50). */
 export const UNDO_LIMIT = 100;

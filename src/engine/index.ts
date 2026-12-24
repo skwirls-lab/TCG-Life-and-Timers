@@ -36,11 +36,15 @@
  *   kind "blockersEnd", blockersCounting(), blockersRemaining(). Timer helpers (timer/clock.ts): remaining, timeUsed,
  *   turnTimeUsed, displayMs, holder, matchRemaining, nextSignificantEvent, formatClock, turnStats.
  *
+ *   Additive (lane/engine): UNDO_ELIMINATION {seatId}; DRAW; END_GAME corrects the winner of an
+ *   ended game; GameResult.draw; EliminationRecord.back / .departed; safeDelta() / isDeciding() for
+ *   hold-to-repeat; PresetDefaults.startByPlayers with defaultStart().
+ *
  * Selectors (selectors.ts): value, counterValue, counterDef, enabledCounters, primaryCounter,
  *   seatById, aliveSeats, nextSeat, seatCounters, visibleBadges, commanderDamageFrom,
  *   commanderDamageGrid, commanderSources, taxDisplay, standings, describeCause,
  *   activeDuration, hasMeaningfulActivity, globalValue, tokenHolder, enumLabel, startValue,
- *   thresholdFor.
+ *   thresholdFor, nextHitLoses, isDraw, tracksTurns, canAddSeat, canRemoveSeat.
  *
  * Randomness: Rng { int(maxExclusive) }, cryptoRng(), seededRng(seed), randomId, pick.
  */
@@ -70,12 +74,13 @@ export {
   MAX_SEATS,
   MIN_SEATS,
   SEAT_COLORS,
+  RECENT_HANDOVER_MS,
   UNDO_LIMIT,
   defaultGameOptions,
 } from "./options";
 export { counterKey, parseCounterKey, keyInvolvesSeat, type ParsedCounterKey } from "./keys";
 export { cryptoRng, seededRng, randomId, pick, type Rng } from "./rng";
-export { createGame, resetGame, previousResultOf } from "./game";
+export { createGame, defaultStart, resetGame, previousResultOf } from "./game";
 export { reduce, reduceWithMeta, type ReduceContext, type ReduceResult } from "./reducer";
 export {
   createSession,
@@ -85,7 +90,10 @@ export {
   STICKY_ACTIONS,
   PAUSE_ACTIONS,
   type GameSession,
+  type StepMark,
 } from "./undo";
+export { redoStep, undoStep, type HistoryStep } from "./steps";
+export { isDeciding, safeDelta } from "./guard";
 export { pickFirstSeat, turnOrderFor } from "./turn";
 export {
   eliminateSeat,
@@ -95,7 +103,7 @@ export {
   activeTriggers,
   type Trigger,
 } from "./thresholds";
-export { clamp, sourceCount, commanderCount } from "./counters";
+export { clamp, sourceCount, commanderCount, type CounterAddress } from "./counters";
 export {
   reduceTimer,
   syncTimer,

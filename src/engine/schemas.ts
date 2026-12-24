@@ -212,6 +212,7 @@ export const PresetSchema = z.object({
   capabilities: z.array(z.enum(PRESET_CAPABILITIES)),
   defaults: z.object({
     layoutByPlayers: z.record(z.string(), z.string()).optional(),
+    startByPlayers: z.record(z.string(), z.number()).optional(),
     timer: TimerConfigSchema,
     firstPlayerRule: z.enum(FIRST_PLAYER_RULES),
     options: GameOptionsSchema.partial().optional(),
@@ -297,6 +298,18 @@ export const GameEventSchema = z.object({
   meta: z.record(z.string(), metaValue).optional(),
 });
 
+const TurnStateSchema = z.object({
+  order: z.array(z.string()),
+  firstSeat: z.string(),
+  activeSeat: z.string(),
+  turnNumber: z.number().int().min(1),
+  round: z.number().int().min(1),
+  turnStartedAt: z.number().nullable(),
+  turnsTaken: z.record(z.string(), nonNegInt()),
+  awaitingFirstPlayer: z.boolean(),
+  rolloff: z.record(z.string(), z.array(z.number().int().min(1).max(20))).optional(),
+});
+
 const EliminationRecordSchema = z.object({
   seatId: id(),
   name: z.string(),
@@ -305,6 +318,27 @@ const EliminationRecordSchema = z.object({
   round: int(),
   at: z.number(),
   removed: z.boolean().optional(),
+  departed: z
+    .object({
+      seat: SeatSchema,
+      index: nonNegInt(),
+      values: z.record(z.string(), z.number()),
+      turnsTaken: nonNegInt(),
+    })
+    .optional(),
+  back: z
+    .object({
+      tokens: z.record(z.string(), z.string()).optional(),
+      turn: z
+        .object({
+          eventId: id(),
+          state: TurnStateSchema,
+          timer: TimerStateSchema.omit({ config: true }),
+          values: z.record(z.string(), z.number()),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 
 const PreviousResultSchema = z.object({
@@ -329,17 +363,7 @@ export const GameSchema = z.object({
   enabledCounters: z.array(z.string()),
   values: z.record(z.string(), z.number()),
   tokens: z.record(z.string(), z.string().nullable()),
-  turn: z.object({
-    order: z.array(z.string()),
-    firstSeat: z.string(),
-    activeSeat: z.string(),
-    turnNumber: z.number().int().min(1),
-    round: z.number().int().min(1),
-    turnStartedAt: z.number().nullable(),
-    turnsTaken: z.record(z.string(), nonNegInt()),
-    awaitingFirstPlayer: z.boolean(),
-    rolloff: z.record(z.string(), z.array(z.number().int().min(1).max(20))).optional(),
-  }),
+  turn: TurnStateSchema,
   timer: TimerStateSchema,
   status: z.enum(GAME_STATUSES),
   result: z
@@ -348,6 +372,7 @@ export const GameSchema = z.object({
       eliminated: z.array(EliminationRecordSchema),
       endedAt: z.number(),
       reason: z.enum(["lastStanding", "winThreshold", "manual"]),
+      draw: z.boolean().optional(),
     })
     .optional(),
   eliminations: z.array(EliminationRecordSchema),
@@ -481,6 +506,7 @@ const actionSchemas = [
   z.object({ type: z.literal("CONCEDE"), seatId, now }),
   z.object({ type: z.literal("RESOLVE_PROMPT"), promptId: id(), accept: z.boolean(), now }),
   z.object({ type: z.literal("END_GAME"), winners: z.array(z.string()), now }),
+  z.object({ type: z.literal("DRAW"), now }),
   z.object({ type: z.literal("RESET_GAME"), now }),
   z.object({ type: z.literal("SET_FIRST_PLAYER"), seatId, now }),
   z.object({ type: z.literal("START_GAME"), now }),
@@ -536,6 +562,7 @@ const actionSchemas = [
   z.object({ type: z.literal("UNDO"), now: maybeNow }),
   z.object({ type: z.literal("REDO"), now: maybeNow }),
   z.object({ type: z.literal("UNDO_TO"), eventId: id(), now: maybeNow }),
+  z.object({ type: z.literal("UNDO_ELIMINATION"), seatId, now: maybeNow }),
   z.object({ type: z.literal("TIMER_RESPOND"), seatId, now }),
   z.object({ type: z.literal("TIMER_PASS_BACK"), seatId, now }),
   z.object({ type: z.literal("TIMER_RETURN_TO_ACTIVE"), now }),
