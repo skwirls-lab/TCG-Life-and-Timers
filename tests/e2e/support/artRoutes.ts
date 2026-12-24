@@ -125,21 +125,27 @@ export async function readArtRows(page: Page) {
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
-    const rows = await new Promise<{ id: string; blob: Blob; meta: Record<string, unknown> }[]>(
-      (resolve, reject) => {
-        const req = db.transaction("art", "readonly").objectStore("art").getAll();
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => reject(req.error);
-      },
-    );
+    // WebKit's private sessions store plain bytes instead of a Blob (putArt in src/lib/art/repo.ts).
+    interface Row {
+      id: string;
+      blob?: Blob;
+      bytes?: ArrayBuffer;
+      type?: string;
+      meta: Record<string, unknown>;
+    }
+    const rows = await new Promise<Row[]>((resolve, reject) => {
+      const req = db.transaction("art", "readonly").objectStore("art").getAll();
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
     db.close();
     const out = [];
     for (const r of rows)
       out.push({
         id: r.id,
         meta: r.meta,
-        type: r.blob.type,
-        bytes: Array.from(new Uint8Array(await r.blob.arrayBuffer())),
+        type: r.blob?.type ?? r.type ?? "",
+        bytes: Array.from(new Uint8Array(r.bytes ?? (await r.blob!.arrayBuffer()))),
       });
     return out;
   });
