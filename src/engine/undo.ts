@@ -366,8 +366,14 @@ function undoElimination(
         /^(timer|turn|start|firstPlayer|seat)/.test(e.kind),
     );
 
-  /** Apply the correction to a state after the elimination, as of `now`. */
-  const fix = (g: Game, now: number): Game => {
+  const running = tick(s, at);
+  const here: StepMark = { at: running.at, ran: running.ms, action: "UNDO_ELIMINATION" };
+  const marks = [...marksFor(s.pastMarks, s.past, here), here];
+
+  /** A state after the elimination, corrected; its clocks are exact as of when it was left. */
+  const fix = (j: number): Game => {
+    const g = states[j]!;
+    const left = { at: marks[j]!.at, ms: marks[j]!.ran };
     const turnBack =
       first.turn.activeSeat !== base.turn.activeSeat && out.has(base.turn.activeSeat) && quiet(g);
     const values: Record<CounterKey, number> = {};
@@ -400,10 +406,20 @@ function undoElimination(
       }),
     };
     if (turnBack) {
+      // The clocks go back with the turn, by the same rules as for any other undo.
+      const path = states.slice(i, j + 1).map((x, k) => ({ game: x, mark: marks[i + k]! }));
+      const actions = marks.slice(i, j).map((m) => m.action);
+      const { timer } = restoreClocks(
+        { ...base, seats: next.seats },
+        marks[i]!,
+        path,
+        actions,
+        left,
+      );
       next = {
         ...next,
         turn: { ...base.turn, order: g.turn.order },
-        timer: { ...base.timer, config: g.timer.config },
+        timer: { ...timer, config: g.timer.config },
       };
     }
     const met = [...out].flatMap((id) => seatLoseTriggerIds(next, id));
@@ -411,41 +427,24 @@ function undoElimination(
       ...next,
       suppressedTriggers: [...new Set([...next.suppressedTriggers, ...met])],
     };
-    next = evaluate(next, now);
+    next = evaluate(next, left.at);
     if (next.status !== "ended") {
       next = { ...next, log: next.log.filter((e) => known.has(e.id) || e.kind !== "gameEnd") };
     }
-    return syncTimer(next, now);
+    return syncTimer(next, left.at);
   };
 
-  const running = tick(s, at);
-  const here: StepMark = { at: running.at, ran: running.ms, action: "UNDO_ELIMINATION" };
-  const marks = marksFor(s.pastMarks, s.past, here);
-  let game = fix(s.game, running.at);
-  const last = states.length - 1;
-  if (game.turn.activeSeat === base.turn.activeSeat && quiet(s.game)) {
-    // The clocks go back with the turn, by the same rules as for any other undo.
-    const path = states.slice(i).map((g, k) => ({ game: g, mark: marks[i + k] ?? here }));
-    const clocks = restoreClocks(
-      { ...base, seats: game.seats },
-      marks[i]!,
-      path,
-      marks.slice(i, last).map((m) => m.action),
-      running,
-    ).timer;
-    game = syncTimer({ ...game, timer: { ...clocks, config: game.timer.config } }, running.at);
-  }
   // The timeline without the step: later steps that only concerned these seats disappear.
   const past = s.past.slice(0, i);
   const pastMarks = marks.slice(0, i);
-  let current = fix(first, marks[i]!.at);
-  for (let k = i + 1; k < last; k++) {
-    const after = k + 1 === last ? game : fix(states[k + 1]!, marks[k]!.at);
-    if (content(after) !== content(current)) {
-      past.push(current);
-      pastMarks.push(marks[k]!);
+  let game = fix(i + 1);
+  for (let j = i + 2; j < states.length; j++) {
+    const after = fix(j);
+    if (content(after) !== content(game)) {
+      past.push(game);
+      pastMarks.push(marks[j - 1]!);
     }
-    current = after;
+    game = after;
   }
   return {
     game,
