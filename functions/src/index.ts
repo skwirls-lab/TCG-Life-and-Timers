@@ -266,20 +266,17 @@ export const artQuotaOnDelete = onObjectDeleted({ maxInstances: 5 }, async (even
 // ---------- feedback (SET-041) ----------
 
 /**
- * firebase-tools sends its own local calls through HTTPS_PROXY too, so behind a proxy the emulator
- * can't register a Firestore trigger, and then doesn't start at all. Leave the trigger out in that
- * one case; its logic (logic/feedback.ts) has its own tests.
+ * Caps feedback per account, sets its expiry, and logs a marker the owner's alert matches. Left
+ * out of the emulator project (functions/.env.demo-tcg-life says why); logic/feedback.ts has its
+ * own tests.
  */
-const emulatorBehindProxy =
-  isEmulator() && !!(process.env.HTTPS_PROXY || process.env.https_proxy || process.env.HTTP_PROXY);
-
-/** Caps feedback per account, sets its expiry, and logs a marker the owner's alert matches. */
-export const onFeedbackCreated = emulatorBehindProxy
-  ? undefined
-  : onDocumentCreated({ document: "feedback/{id}", maxInstances: 2 }, async (event) => {
-      await handleNewFeedback(
-        { firestore: admin().firestore, now: () => Date.now(), log: logger },
-        event.params.id,
-        event.data?.data(),
-      );
-    });
+export const onFeedbackCreated =
+  process.env.SKIP_FIRESTORE_TRIGGERS === "true"
+    ? undefined
+    : onDocumentCreated({ document: "feedback/{id}", maxInstances: 2 }, async (event) => {
+        await handleNewFeedback(
+          { firestore: admin().firestore, now: () => Date.now(), log: logger },
+          event.params.id,
+          event.data?.data(),
+        );
+      });
