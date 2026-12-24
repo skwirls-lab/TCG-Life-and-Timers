@@ -6,7 +6,7 @@
  */
 import type { Game, NewGameConfig } from "@/engine";
 import { confirmReset } from "@/features/history-past/whoWon";
-import { rememberPresetUse } from "@/features/preset-picker/usePresetPrefs";
+import { rememberPresetUse } from "@/features/preset-picker/recent";
 import { recordNameUse } from "@/lib/profiles/repo";
 import { flushAutosave, useGameStore } from "@/state/gameStore";
 import { saveLastConfig } from "./gameConfig";

@@ -166,7 +166,8 @@ export function createOverlayStack(env: OverlayEnv): OverlayStack {
     const popped = stack.splice(idx + 1);
     const openPopped = popped.filter((e) => e.open);
     for (const e of openPopped.reverse()) closeEntry(e);
-    if (openPopped.length === 0) {
+    // (Nothing popped at all: we came back to our top entry from another page.)
+    if (popped.length > 0 && openPopped.length === 0) {
       const top = [...stack].reverse().find((e) => e.open);
       if (top) closeEntry(top);
     }

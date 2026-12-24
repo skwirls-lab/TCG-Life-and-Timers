@@ -196,6 +196,19 @@ describe("overlay stack", () => {
     expect(s.snapshot()).toEqual([]);
   });
 
+  it("coming back to the top entry from another page closes nothing", () => {
+    const h = fakeEnv();
+    const s = createOverlayStack(h.env);
+    const step = vi.fn();
+    s.claim("setup.1", step);
+    h.navigate("/");
+    h.back();
+    expect(step).not.toHaveBeenCalled();
+    expect(s.snapshot()).toEqual([{ id: "setup.1", open: true }]);
+    h.back();
+    expect(step).toHaveBeenCalledTimes(1);
+  });
+
   it("popstates with no overlays open, or unknown entries, are ignored / pop everything", () => {
     const h = fakeEnv();
     const s = createOverlayStack(h.env);

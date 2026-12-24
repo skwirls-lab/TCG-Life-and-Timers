@@ -16,7 +16,7 @@ import type { NewGameConfig } from "@/engine";
 import { usePageBoot } from "@/features/app-effects/usePageBoot";
 import { LauncherInstallEntry } from "@/features/install/InstallGuide";
 import { LauncherProBadge, LauncherProCard } from "@/features/paywall/LauncherPro";
-import { loadQuickStart } from "@/features/setup/gameConfig";
+import { loadQuickStart } from "@/features/setup/quickStart";
 import { activeGame, startNewGame } from "@/features/setup/startGame";
 import { SetupTiles } from "@/features/setups/SetupTiles";
 import { isCloudConfigured } from "@/lib/firebase/config";

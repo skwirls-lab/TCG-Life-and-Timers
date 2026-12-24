@@ -76,7 +76,8 @@ export function useBackLevels(
     }
   }, [key, depth, pressed]);
 
-  useEffect(
+  // With the commit that takes the page away, so a quick Back finds nothing half-closed.
+  useLayoutEffect(
     () => () => {
       for (const id of held.current.reverse()) overlayStack().release(id);
       held.current = [];

@@ -104,13 +104,8 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
   const [path, setPath] = useState<number[]>(() => draft?.path ?? [0]);
   const [starting, setStarting] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
-  /** What is shown is decided (a restored draft, a preset, or the player changed something). */
+  /** The game is decided (a restored draft, a preset, or the player's tap): stop looking. */
   const settled = useRef(draft !== null);
-  /** The player's own changes: from then on nothing that is still loading may replace them. */
-  const change = (next: (s: SetupState) => SetupState) => {
-    settled.current = true;
-    setState(next);
-  };
   const choice = useRef(0);
   const regulars = useRegulars();
 
@@ -156,6 +151,7 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
       const defaults = await getPresetDefaults(first.id).catch(() => undefined);
       if (!alive || settled.current || (first.id === DEFAULT_PRESET_ID && !defaults)) return;
       setPreset(first);
+      // Whoever sat down in the meantime stays.
       setState((s) => stateForPreset(first, defaults, s));
     })().catch((e: unknown) => console.warn("[setup] could not open", e));
     return () => {
@@ -296,7 +292,7 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
 
       {step === "players" && (
         <div className="pt-3">
-          <PlayersStep state={state} preset={preset} can78={can78} onChange={change} />
+          <PlayersStep state={state} preset={preset} can78={can78} onChange={setState} />
         </div>
       )}
 
@@ -307,14 +303,14 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
             preset={preset}
             data={regulars}
             can78={can78}
-            onChange={change}
+            onChange={setState}
           />
         </div>
       )}
 
       {step === "options" && (
         <div className="pt-3">
-          <OptionsStep state={state} preset={preset} onChange={change} />
+          <OptionsStep state={state} preset={preset} onChange={setState} />
           {verifyItems.length > 0 && (
             <div
               className="mt-4 flex items-start gap-2 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-sm"
