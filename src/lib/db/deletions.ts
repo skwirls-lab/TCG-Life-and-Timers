@@ -5,11 +5,12 @@
  * only for ids found here; a row that vanished any other way (tables cleared by another tab or by
  * the browser) is downloaded again instead.
  *
+ * (Reading and cleaning up is in src/lib/sync/dexieLocal.ts, which doesn't ship with the board.)
  * Kept in `kv` under the sync prefix, so forgetting the sync state (sign-out) forgets these too.
  */
 import type { TcgDb } from "./db";
 
-export const DELETIONS_PREFIX = "sync:deleted:";
+const DELETIONS_PREFIX = "sync:deleted:";
 
 export type SyncedTable = "profiles" | "decks" | "presets" | "setups" | "records" | "art";
 export const SYNCED_TABLES: readonly SyncedTable[] = [
@@ -21,7 +22,7 @@ export const SYNCED_TABLES: readonly SyncedTable[] = [
   "art",
 ];
 
-const tablePrefix = (table: SyncedTable) => `${DELETIONS_PREFIX}${table}:`;
+export const deletionPrefix = (table: SyncedTable) => `${DELETIONS_PREFIX}${table}:`;
 
 /**
  * Delete rows because the user asked to. Runs in (or joins) a read-write transaction over the
@@ -46,31 +47,7 @@ export async function recordDeletions(
   table: SyncedTable,
   marks: ReadonlyMap<string, number>,
 ): Promise<void> {
-  await db.kv.bulkPut([...marks].map(([id, value]) => ({ key: tablePrefix(table) + id, value })));
-}
-
-/** Ids of `table` the user deleted on this device → when (epoch ms). */
-export async function readDeletions(db: TcgDb, table: SyncedTable): Promise<Map<string, number>> {
-  const prefix = tablePrefix(table);
-  const rows = await db.kv.where("key").startsWith(prefix).toArray();
-  return new Map(
-    rows.map((r) => [r.key.slice(prefix.length), typeof r.value === "number" ? r.value : 0]),
+  await db.kv.bulkPut(
+    [...marks].map(([id, value]) => ({ key: deletionPrefix(table) + id, value })),
   );
-}
-
-/** Drop the marks of rows that exist again (an undone delete, a download). */
-export async function forgetRestored(
-  db: TcgDb,
-  table: SyncedTable,
-  ids: readonly string[],
-): Promise<void> {
-  if (!ids.length) return;
-  await db.transaction("rw", [db.table(table), db.kv], async () => {
-    const found = await db
-      .table(table)
-      .where(":id")
-      .anyOf([...ids])
-      .primaryKeys();
-    await db.kv.bulkDelete(found.map((id) => tablePrefix(table) + String(id)));
-  });
 }

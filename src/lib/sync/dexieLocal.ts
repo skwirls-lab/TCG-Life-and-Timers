@@ -1,9 +1,8 @@
 /** Dexie-backed local adapters and kv store for the sync engine (T4.3). */
 import { liveQuery } from "dexie";
 import {
-  forgetRestored,
+  deletionPrefix,
   normalizeName,
-  readDeletions,
   recordDeletions,
   type StoredArt,
   type StoredDeck,
@@ -40,6 +39,32 @@ export const PENDING_ME_KEY = "sync:me";
 function watch(query: () => Promise<unknown>, onChange: () => void): Unsubscribe {
   const sub = liveQuery(query).subscribe({ next: () => onChange(), error: () => onChange() });
   return () => sub.unsubscribe();
+}
+
+/** Ids of `table` the user deleted on this device → when (epoch ms). */
+async function readDeletions(db: TcgDb, table: SyncedTable): Promise<Map<string, number>> {
+  const prefix = deletionPrefix(table);
+  const rows = await db.kv.where("key").startsWith(prefix).toArray();
+  return new Map(
+    rows.map((r) => [r.key.slice(prefix.length), typeof r.value === "number" ? r.value : 0]),
+  );
+}
+
+/** Drop the marks of rows that exist again (an undone delete, a download). */
+async function forgetRestored(
+  db: TcgDb,
+  table: SyncedTable,
+  ids: readonly string[],
+): Promise<void> {
+  if (!ids.length) return;
+  await db.transaction("rw", [db.table(table), db.kv], async () => {
+    const found = await db
+      .table(table)
+      .where(":id")
+      .anyOf([...ids])
+      .primaryKeys();
+    await db.kv.bulkDelete(found.map((id) => deletionPrefix(table) + String(id)));
+  });
 }
 
 /** Generic row table adapter (profiles, decks, presets, setups, records, art). */

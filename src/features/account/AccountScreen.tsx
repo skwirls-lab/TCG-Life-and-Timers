@@ -189,7 +189,7 @@ function SignedIn({
           onClick={() => setConfirming(true)}
           data-testid="account-signout"
         >
-          {t("account.signOut")}
+          {tData("accountData.signOut")}
         </Button>
       ) : (
         <div
@@ -199,7 +199,7 @@ function SignedIn({
           <CheckRow
             checked={removeData}
             onChange={setRemoveData}
-            label={t("account.signOut.removeData")}
+            label={tData("accountData.signOut.removeData")}
             testId="account-signout-remove"
           />
           {removeData && <RemovalNotes signedIn unsaved={unsaved} keep={keep} onKeep={setKeep} />}
@@ -223,7 +223,7 @@ function SignedIn({
               }}
               data-testid="account-signout-confirm"
             >
-              {t("account.signOut.confirm")}
+              {tData("accountData.signOut.confirm")}
             </Button>
           </div>
         </div>
@@ -243,7 +243,7 @@ export function SubscriptionWarning() {
       className="flex flex-col gap-2 rounded-xl border border-warning/50 p-3"
       data-testid="account-delete-subscription"
     >
-      <p className="text-sm">{t("account.delete.subscription")}</p>
+      <p className="text-sm">{tData("accountData.delete.subscription")}</p>
       <Button
         size="sm"
         variant="outline"
@@ -252,7 +252,7 @@ export function SubscriptionWarning() {
         }}
         data-testid="account-delete-manage"
       >
-        {t("account.delete.manage")}
+        {tData("accountData.delete.manage")}
       </Button>
     </div>
   );
@@ -267,7 +267,7 @@ function DeleteAccount({ startOpen }: { startOpen: boolean }) {
     error: null,
   });
   const inputId = useId();
-  const word = t("account.delete.word");
+  const word = tData("accountData.delete.word");
   return (
     <div className="mt-4">
       {!open ? (
@@ -278,7 +278,7 @@ function DeleteAccount({ startOpen }: { startOpen: boolean }) {
           data-testid="account-delete"
           block
         >
-          {t("account.delete")}
+          {tData("accountData.delete")}
         </Button>
       ) : (
         <div
@@ -286,7 +286,7 @@ function DeleteAccount({ startOpen }: { startOpen: boolean }) {
           data-testid="account-delete-panel"
         >
           <p className="text-fg">
-            {t("account.delete.hint")} {tData("accountData.delete.device")}
+            {tData("accountData.delete.hint")} {tData("accountData.delete.device")}
           </p>
           <CheckRow
             checked={keepHistory}
@@ -296,7 +296,7 @@ function DeleteAccount({ startOpen }: { startOpen: boolean }) {
           />
           <SubscriptionWarning />
           <label htmlFor={inputId} className="text-sm text-fg-muted">
-            {t("account.delete.typeToConfirm")}
+            {tData("accountData.delete.typeToConfirm")}
           </label>
           <input
             id={inputId}
@@ -309,7 +309,7 @@ function DeleteAccount({ startOpen }: { startOpen: boolean }) {
           />
           {state.error && (
             <p role="alert" className="text-danger">
-              {t("account.delete.failed", { error: state.error })}
+              {tData("accountData.delete.failed", { error: state.error })}
             </p>
           )}
           <div className="flex gap-2">
@@ -333,7 +333,9 @@ function DeleteAccount({ startOpen }: { startOpen: boolean }) {
               }}
               data-testid="account-delete-confirm"
             >
-              {state.busy ? t("account.delete.working") : t("account.delete.confirm")}
+              {state.busy
+                ? tData("accountData.delete.working")
+                : tData("accountData.delete.confirm")}
             </Button>
           </div>
         </div>
@@ -363,7 +365,7 @@ function DataSection({ guest, target }: { guest: boolean; target: Target }) {
       {guest && (
         <ListRow
           icon={<Trash2 aria-hidden size={22} />}
-          title={tData("accountData.delete.title")}
+          title={tData("accountData.delete")}
           subtitle={tData("accountData.delete.guest")}
           testId="account-delete-guest"
         />

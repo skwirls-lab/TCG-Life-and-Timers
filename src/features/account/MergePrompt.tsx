@@ -11,7 +11,6 @@ import { resolveMerge, useCloud } from "@/lib/account/cloud";
 import { countRows } from "@/lib/account/localOnly";
 import type { MergePlan } from "@/lib/account/merge";
 import { signOut } from "@/lib/auth/store";
-import { t } from "@/lib/i18n";
 import { describeRows, tData } from "@/lib/i18n/accountData";
 import { ExportFirst } from "./RemoveData";
 
@@ -35,10 +34,10 @@ function Choice({ plan }: { plan: MergePlan }) {
         onClick={() => resolveMerge("merge")}
         data-testid="account-merge-merge"
       >
-        {other ? tData("accountData.merge.other.add") : t("account.merge.merge")}
+        {other ? tData("accountData.merge.other.add") : tData("accountData.merge.merge")}
       </Button>
       <p className="text-sm text-fg-muted">
-        {other ? tData("accountData.merge.other.addHint") : t("account.merge.mergeHint")}
+        {other ? tData("accountData.merge.other.addHint") : tData("accountData.merge.mergeHint")}
       </p>
     </>
   );
@@ -50,10 +49,12 @@ function Choice({ plan }: { plan: MergePlan }) {
         onClick={chooseCloud}
         data-testid="account-merge-cloud"
       >
-        {other ? tData("accountData.merge.other.mine") : t("account.merge.cloudOnly")}
+        {other ? tData("accountData.merge.other.mine") : tData("accountData.merge.cloudOnly")}
       </Button>
       <p className="text-sm text-fg-muted">
-        {other ? tData("accountData.merge.other.mineHint") : t("account.merge.cloudOnlyHint")}
+        {other
+          ? tData("accountData.merge.other.mineHint")
+          : tData("accountData.merge.cloudOnlyHint")}
       </p>
     </>
   );
@@ -90,12 +91,15 @@ function Choice({ plan }: { plan: MergePlan }) {
       ) : (
         <>
           <h2 id={titleId} className="text-xl">
-            {other ? tData("accountData.merge.other.title") : t("account.merge.title")}
+            {other ? tData("accountData.merge.other.title") : tData("accountData.merge.title")}
           </h2>
           <p className="text-fg-muted">
             {other
               ? tData("accountData.merge.other.body", { list: describeRows(plan.here) })
-              : t("account.merge.body", { local: plan.counts.local, remote: plan.counts.remote })}
+              : tData("accountData.merge.body", {
+                  local: plan.counts.local,
+                  remote: plan.counts.remote,
+                })}
           </p>
           {other ? (
             <>
