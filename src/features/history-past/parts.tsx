@@ -79,7 +79,8 @@ export function Locked({
   if (allowed) return <>{children}</>;
   return (
     <div
-      className="relative mt-2 overflow-hidden rounded-2xl"
+      // Not longer than a screen, so what it takes to unlock it is always in sight.
+      className="relative mt-2 max-h-96 overflow-hidden rounded-2xl"
       data-testid={testId}
       data-locked="true"
     >

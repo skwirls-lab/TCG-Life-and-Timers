@@ -110,7 +110,7 @@ describe("result card (owner review, feature 9)", () => {
       },
       set: (o, k, v) => ((o[k as string] = v), true),
     });
-    vi.stubGlobal("Path2D", class {});
+    vi.stubGlobal("Path2D", function Path2D() {});
     drawCard(ctx as never, cardFromGame(played(), T0 + 21 * 60_000), "sans-serif");
     vi.unstubAllGlobals();
     for (const name of ["Dana", "Josh", "Kim", "−3", "tcgtempo.app", "Commander"])
