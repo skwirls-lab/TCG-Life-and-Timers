@@ -2,6 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { FirebaseApp } from "firebase/app";
 import {
+  activateAppCheck,
   appCheckMode,
   initAppCheck,
   readAppCheckEnv,
@@ -54,6 +55,13 @@ describe("App Check init", () => {
     expect(initializeAppCheck.mock.calls[0]?.[1]).toMatchObject({
       isTokenAutoRefreshEnabled: true,
     });
+  });
+
+  it("getFirebaseApp's activation and the cloud start-up share one App Check instance", async () => {
+    const env = { emulators: false, siteKey: "site-1" };
+    const { f, initializeAppCheck } = factories();
+    await Promise.all([activateAppCheck({} as FirebaseApp, env, f), initAppCheck(env, f)]);
+    expect(initializeAppCheck).toHaveBeenCalledTimes(1);
   });
 
   it("emulators: debug token, provider only with a site key", async () => {
