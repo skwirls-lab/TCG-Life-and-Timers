@@ -22,7 +22,7 @@
   "profiles.saved": "Saved",
   "profiles.newDeck": "New deck",
   "profiles.deckDeleted": "Deleted {name}",
-  "profiles.commanderArt.title": "Set seat backgrounds to commanders",
+  "profiles.commanderArt.title": "Commander art on seats",
   "profiles.commanderArt.subtitle": "Seats with a commander get its card art, unless they have a deck background or art picked by hand.",
   "profiles.commanderArt.help": "Background precedence: art picked by hand in this game, then the deck's background, then the commander's art (this option), then the profile's background. Works offline once the art has been loaded."
 }

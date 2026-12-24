@@ -5,6 +5,7 @@
  */
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { openAdvanced } from "./support/settings";
 
 /** Tap a corner of the full-screen first-player overlay. */
 const CORNER = { position: { x: 12, y: 12 } };
@@ -167,7 +168,8 @@ test("One Piece per-seat leader life in setup; SWU base HP in settings", async (
 
   // Settings A → Per-player starting values (live game, one confirm).
   await page.goto("/settings?quick=swu.premier&players=2&names=A,B");
-  await expect(page.getByTestId("settings-scope")).toContainText("current");
+  await expect(page.getByTestId("settings-scope")).toContainText("game in progress");
+  await openAdvanced(page);
   await page.getByTestId("setting-perSeatStart-control").click();
   await expect(page.getByTestId("settings-sub-perSeatStart")).toBeVisible();
   await expectNoSeriousA11yViolations(page);

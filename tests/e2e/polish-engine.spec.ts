@@ -33,7 +33,7 @@ test("restarting the clocks from settings logs 'Clocks restarted' and is undoabl
   await menuTap(page, "timer-start");
   await page.clock.runFor(10_000);
   await menuTap(page, "toolbar-settings");
-  await page.getByTestId("setting-timer.bank-control-20").click();
+  await page.getByTestId("setting-timer.bank-control").selectOption("20");
   await page.getByTestId("timer-restart-continue").click();
   const s = await timerState(page);
   expect(s.status).toBe("idle");

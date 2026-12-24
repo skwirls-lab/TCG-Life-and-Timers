@@ -1,8 +1,13 @@
 /**
- * Settings registry (T1.14, SET-001, SET-010..015, PRD §13.1 sections A–H).
+ * Settings registry (T1.14, SET-001, SET-010..015, PRD §13.1).
  *
  * Every row of the Settings page is a typed `SettingDef`. Rows are generated from the active
  * preset's data (capabilities / counters) via `visibleIf`, never per game (ARCH-003).
+ *
+ * The page stays short: what a table changes now and then is a plain row; the rest is `advanced`
+ * (behind the section's "Advanced" button, and found by the search). A setting that was taken off
+ * the page keeps working: `retired` rows come back under Advanced while their stored value isn't
+ * the default, so nobody is stuck with it.
  *
  * Scopes (§13.1): 'game' rows edit a `GameDraft` (the active game, or the next game's preset
  * defaults when no game is active); 'presetDefault' rows are the SET-012 save/restore actions;
@@ -31,10 +36,10 @@ import type { AppSettings, SettingsPatch } from "@/state/settingsStore";
 import { playerChoices } from "@/features/setup/setupModel";
 import { perSeatChips } from "@/presets";
 import { setOrOmit, type GameDraft } from "./draft";
-import { layoutVariantsFor } from "./layoutVariants";
+import { layoutVariantsFor, normalizeLayoutId } from "./layoutVariants";
 
 export type SettingScope = "game" | "presetDefault" | "app";
-export const SECTIONS = ["A", "B", "C", "D", "E", "F", "G", "H"] as const;
+export const SECTIONS = ["A", "B", "C", "D", "E", "G", "H"] as const;
 export type SectionId = (typeof SECTIONS)[number];
 
 export const SECTION_TITLES: Record<SectionId, MessageKey> = {
@@ -43,9 +48,19 @@ export const SECTION_TITLES: Record<SectionId, MessageKey> = {
   C: "shell.settings.section.C",
   D: "shell.settings.section.D",
   E: "shell.settings.section.E",
-  F: "shell.settings.section.F",
   G: "shell.settings.section.G",
   H: "shell.settings.section.H",
+};
+
+/** `/settings#clock` opens the page at that section (links from the board and from Setup). */
+export const SECTION_ANCHORS: Record<SectionId, string> = {
+  A: "game",
+  B: "gameplay",
+  C: "clock",
+  D: "appearance",
+  E: "touch",
+  G: "data",
+  H: "help",
 };
 
 export interface DeviceEnv {
@@ -64,6 +79,8 @@ export interface SettingsContext {
   can: (feature: ProFeature) => boolean;
   /** Installed app version (section H). */
   version: string;
+  /** Signed in with Google (the Account row says so). */
+  signedIn: boolean;
 }
 
 export type SettingValue = string | number | boolean;
@@ -84,37 +101,21 @@ export type PreviewSpec =
 
 export type SubPageId =
   "seats" | "perSeatStart" | "thresholds" | "counters" | "warnings" | "seatTimes";
-export type ActionId =
-  | "saveDefaults"
-  | "restoreDefaults"
-  | "signIn"
-  | "exportData"
-  | "clearImageCache"
-  | "removeData"
-  | "deleteAccount"
-  | "support"
-  | "share"
-  | "feedback"
-  | "diagnostics"
-  | "whatsNew"
-  | "install";
+export type ActionId = "saveDefaults" | "restoreDefaults" | "clearImageCache" | "share" | "install";
 
 export type SettingControl =
   | { kind: "toggle" }
   | { kind: "select"; options: (ctx: SettingsContext) => ChoiceOption[] }
-  | { kind: "chips"; options: (ctx: SettingsContext) => ChoiceOption[] }
-  | { kind: "segmented"; options: (ctx: SettingsContext) => ChoiceOption[] }
   | {
       kind: "thumbnails";
       options: (ctx: SettingsContext) => (ChoiceOption & { preview: PreviewSpec })[];
     }
-  /** Starting <primary> chips (preset.quickStartValues) + Custom keypad. */
+  /** Starting <primary>: preset.quickStartValues + a Custom keypad. */
   | { kind: "startValue" }
   /** Preset picker row (value on the right; opens the grouped picker). */
   | { kind: "preset" }
   | { kind: "subpage"; page: SubPageId }
   | { kind: "link"; href: string }
-  | { kind: "info" }
   | { kind: "action"; action: ActionId };
 
 /**
@@ -133,6 +134,10 @@ export interface SettingDef {
   control: SettingControl;
   /** Position within the section (lower first; default = registration order × 10). */
   order?: number;
+  /** Rarely needed: behind the section's "Advanced" button (may depend on the device). */
+  advanced?: boolean | ((ctx: SettingsContext) => boolean);
+  /** No longer offered: only shown (under Advanced) while the stored value isn't `default`. */
+  retired?: boolean;
   /** SET-011: changing it resets the game (confirm first). */
   structural?: boolean;
   /** Default value (documentation + reset); app rows mirror defaultAppSettings(). */
@@ -143,6 +148,8 @@ export interface SettingDef {
   subtitleVars?: (ctx: SettingsContext) => Record<string, string | number>;
   /** SET-015 "?" help popover. */
   helpKey?: MessageKey;
+  /** Other words people search for ("vibrate", "sleep"). Never shown. */
+  keywordsKey?: MessageKey;
   /** Row applies to this preset/game (SET-010). Default: always. */
   visibleIf?: (preset: Preset, game: Game | null, ctx: SettingsContext) => boolean;
   /** Disabled reason (badge text key, e.g. "Not supported on this device"), or null. */
@@ -194,17 +201,6 @@ export function hasPerSeatOverrides(preset: Preset): boolean {
   return perSeatChips(preset) !== undefined;
 }
 
-/**
- * Supplemental decks (Planechase / Archenemy / Bounty, P2) have no preset capability yet; until a
- * `supplementalDecks` capability lands they are offered for games listed here (data, not code
- * branches). Requested as a shared change.
- */
-export const SUPPLEMENTAL_DECK_GAMES: readonly string[] = ["Magic: The Gathering"];
-
-export function offersSupplementalDecks(preset: Preset): boolean {
-  return SUPPLEMENTAL_DECK_GAMES.includes(preset.game);
-}
-
 /** "life, poison, or commander damage" from the preset's thresholds (Auto-KO subtitle). */
 export function thresholdSourceList(preset: Preset): string {
   const names = thresholdCounters(preset).map((c) => c.name.toLocaleLowerCase());
@@ -224,10 +220,7 @@ function appGet(key: AppKey) {
 }
 
 function appSet(key: AppKey) {
-  return (_ctx: SettingsContext, value: SettingValue): SettingChange => ({
-    kind: "app",
-    patch: { [key]: value } as SettingsPatch,
-  });
+  return (_ctx: SettingsContext, value: SettingValue): SettingChange => appPatch(key, value);
 }
 
 function appRow(
@@ -276,6 +269,36 @@ function optionRow(
   };
 }
 
+const volumeOf = (app: AppSettings) => Math.round(app.sounds.volume * 100);
+
+/** "Hold speed" → the stored delay before a hold starts and the pace it repeats at. */
+export const HOLD_SPEEDS = {
+  slow: { holdDelayMs: 700, holdRepeat: "slow" },
+  normal: { holdDelayMs: 500, holdRepeat: "normal" },
+  fast: { holdDelayMs: 300, holdRepeat: "fast" },
+} as const satisfies Record<string, Pick<AppSettings, "holdDelayMs" | "holdRepeat">>;
+
+/** "custom": a pair stored when these were two settings; it keeps working until changed. */
+export function holdSpeed(
+  app: Pick<AppSettings, "holdDelayMs" | "holdRepeat">,
+): keyof typeof HOLD_SPEEDS | "custom" {
+  const hit = (["slow", "normal", "fast"] as const).find(
+    (k) =>
+      HOLD_SPEEDS[k].holdDelayMs === app.holdDelayMs &&
+      HOLD_SPEEDS[k].holdRepeat === app.holdRepeat,
+  );
+  return hit ?? "custom";
+}
+
+/** Dice animations turned off with the setting that had its own row, other motion left on. */
+const diceOnly = (ctx: SettingsContext) =>
+  !ctx.app.diceAnimations && ctx.app.reduceMotion !== "always";
+
+const appPatch = (key: AppKey, value: SettingValue): SettingChange => ({
+  kind: "app",
+  patch: { [key]: value } as SettingsPatch,
+});
+
 function opts(
   values: readonly (string | number)[],
   prefix: string,
@@ -283,7 +306,6 @@ function opts(
   return () => values.map((v) => ({ value: v, label: t(`${prefix}.${v}` as MessageKey) }));
 }
 
-const P2: MessageKey = "shell.settings.badge.p2";
 const SOON: MessageKey = "shell.settings.badge.soon";
 const UNSUPPORTED: MessageKey = "shell.settings.badge.unsupported";
 
@@ -338,7 +360,7 @@ const AUTO_KO: readonly AutoKOMode[] = ["auto", "prompt", "off"];
 const TURN_ORDER: readonly TurnOrder[] = ["clockwise", "counterclockwise"];
 
 const BASE_ROWS: SettingDef[] = [
-  // ---- A. Game setup (game scope, savable as preset default) ------------------------------
+  // ---- A. Game (game scope, savable as preset default) ------------------------------------
   {
     id: "preset",
     scope: "game",
@@ -347,7 +369,7 @@ const BASE_ROWS: SettingDef[] = [
     structural: true,
     titleKey: "shell.settings.preset.title",
     subtitleKey: "shell.settings.preset.subtitle",
-    subtitleVars: (ctx) => ({ game: ctx.preset.game, name: ctx.preset.name }),
+    subtitleVars: (ctx) => ({ game: ctx.preset.game }),
     get: (ctx) => ctx.draft.presetId,
     // The page swaps in the new preset's defaults (draftForPreset) — see SettingsPage.
   },
@@ -357,15 +379,17 @@ const BASE_ROWS: SettingDef[] = [
     section: "A",
     structural: true,
     control: {
-      kind: "chips",
+      kind: "select",
       options: (ctx) =>
-        playerChoices(ctx.preset).map((c) => ({
-          value: c.value,
-          label: String(c.value),
-          locked: c.pro && !ctx.can("players7to8"),
-          disabled: c.pro && !ctx.can("players7to8"),
-          lockFeature: "players7to8",
-        })),
+        playerChoices(ctx.preset).map((c) => {
+          const locked = c.pro && !ctx.can("players7to8");
+          return {
+            value: c.value,
+            label: locked ? t("shell.settings.pro", { value: c.value }) : String(c.value),
+            locked,
+            lockFeature: "players7to8",
+          };
+        }),
     },
     titleKey: "shell.settings.players.title",
     subtitleKey: "shell.settings.players.subtitle",
@@ -388,7 +412,9 @@ const BASE_ROWS: SettingDef[] = [
     },
     titleKey: "shell.settings.layout.title",
     subtitleKey: "shell.settings.layout.subtitle",
-    get: (ctx) => ctx.draft.layoutId,
+    // One arrangement (a two-player game with a single variant) is no choice.
+    visibleIf: (_p, _g, ctx) => layoutVariantsFor(ctx.draft.players).length > 1,
+    get: (ctx) => normalizeLayoutId(ctx.draft.players, ctx.draft.layoutId),
     set: (ctx, v) => ({ kind: "game", draft: { ...ctx.draft, layoutId: String(v) } }),
   },
   {
@@ -397,7 +423,7 @@ const BASE_ROWS: SettingDef[] = [
     section: "A",
     control: { kind: "subpage", page: "seats" },
     titleKey: "shell.settings.seats.title",
-    subtitleKey: "shell.settings.seats.subtitle",
+    subtitleKey: "shell.settings.seats.row",
     visibleIf: (_p, game) => game !== null,
   },
   {
@@ -419,26 +445,6 @@ const BASE_ROWS: SettingDef[] = [
       const startOverrides = setOrOmit(ctx.draft.startOverrides, p.id, Number(v), start);
       return { kind: "game", draft: { ...ctx.draft, startOverrides } };
     },
-  },
-  {
-    id: "perSeatStart",
-    scope: "game",
-    section: "A",
-    structural: true,
-    control: { kind: "subpage", page: "perSeatStart" },
-    titleKey: "shell.settings.perSeatStart.title",
-    subtitleKey: "shell.settings.perSeatStart.subtitle",
-    visibleIf: (preset, game) => hasPerSeatOverrides(preset) && game !== null,
-  },
-  {
-    id: "thresholds",
-    scope: "game",
-    section: "A",
-    structural: true,
-    control: { kind: "subpage", page: "thresholds" },
-    titleKey: "shell.settings.thresholds.title",
-    subtitleKey: "shell.settings.thresholds.subtitle",
-    visibleIf: (preset) => hasThresholds(preset),
   },
   {
     id: "counters",
@@ -465,25 +471,49 @@ const BASE_ROWS: SettingDef[] = [
     "turnOrder",
     "A",
     { kind: "select", options: opts(TURN_ORDER, "shell.turnOrder") },
-    { default: "clockwise" },
+    { default: "clockwise", advanced: true },
   ),
+  {
+    id: "perSeatStart",
+    scope: "game",
+    section: "A",
+    structural: true,
+    advanced: true,
+    control: { kind: "subpage", page: "perSeatStart" },
+    titleKey: "shell.settings.perSeatStart.title",
+    subtitleKey: "shell.settings.perSeatStart.subtitle",
+    visibleIf: (preset, game) => hasPerSeatOverrides(preset) && game !== null,
+  },
+  {
+    id: "thresholds",
+    scope: "game",
+    section: "A",
+    structural: true,
+    advanced: true,
+    control: { kind: "subpage", page: "thresholds" },
+    titleKey: "shell.settings.thresholds.title",
+    subtitleKey: "shell.settings.thresholds.subtitle",
+    visibleIf: (preset) => hasThresholds(preset),
+  },
   {
     id: "saveDefaults",
     scope: "presetDefault",
     section: "A",
+    advanced: true,
     control: { kind: "action", action: "saveDefaults" },
     titleKey: "shell.settings.saveDefaults.title",
-    titleVars: (ctx) => ({ preset: ctx.preset.name }),
     subtitleKey: "shell.settings.saveDefaults.subtitle",
     subtitleVars: (ctx) => ({ preset: ctx.preset.name }),
+    // Without a game every change on this page already is the default.
+    visibleIf: (_p, game) => game !== null,
   },
   {
     id: "restoreDefaults",
     scope: "presetDefault",
     section: "A",
+    advanced: true,
     control: { kind: "action", action: "restoreDefaults" },
     titleKey: "shell.settings.restoreDefaults.title",
-    titleVars: (ctx) => ({ preset: ctx.preset.name }),
     subtitleKey: "shell.settings.restoreDefaults.subtitle",
     subtitleVars: (ctx) => ({ preset: ctx.preset.name }),
   },
@@ -501,22 +531,10 @@ const BASE_ROWS: SettingDef[] = [
     },
   ),
   optionRow(
-    "autoRevive",
-    "B",
-    { kind: "toggle" },
-    { default: true, visibleIf: (preset) => hasThresholds(preset) },
-  ),
-  optionRow(
     "commanderDamageLifeLoss",
     "B",
     { kind: "toggle" },
     { default: true, visibleIf: (preset) => hasOptionalLifeLink(preset) },
-  ),
-  optionRow(
-    "partnersAllowed",
-    "B",
-    { kind: "toggle" },
-    { default: true, visibleIf: (preset) => preset.capabilities.includes("partners") },
   ),
   // PROF-010/ART-008 (profiles lane): "Set seat backgrounds to commanders"; on unless turned off.
   {
@@ -526,7 +544,7 @@ const BASE_ROWS: SettingDef[] = [
     control: { kind: "toggle" },
     default: true,
     titleKey: "profiles.commanderArt.title",
-    subtitleKey: "profiles.commanderArt.subtitle",
+    subtitleKey: "shell.settings.commanderArt.subtitle",
     helpKey: "profiles.commanderArt.help",
     visibleIf: (preset) =>
       preset.counters.some((c) => c.perCommander || c.scope === "playerVsOpponent"),
@@ -539,87 +557,53 @@ const BASE_ROWS: SettingDef[] = [
     { kind: "toggle" },
     { default: false, helpKey: "shell.settings.turnTracking.help" },
   ),
-  optionRow("historyEnabled", "B", { kind: "toggle" }, { default: true }),
-  {
-    id: "planechase",
-    scope: "game",
-    section: "B",
-    control: { kind: "toggle" },
-    default: false,
-    titleKey: "shell.settings.planechase.title",
-    subtitleKey: "shell.settings.planechase.subtitle",
-    visibleIf: (preset) => offersSupplementalDecks(preset),
-    disabledIf: () => P2,
-    get: () => false,
-  },
-  {
-    id: "archenemy",
-    scope: "game",
-    section: "B",
-    control: { kind: "toggle" },
-    default: false,
-    titleKey: "shell.settings.archenemy.title",
-    subtitleKey: "shell.settings.archenemy.subtitle",
-    visibleIf: (preset) => offersSupplementalDecks(preset),
-    disabledIf: () => P2,
-    get: () => false,
-  },
-  {
-    id: "bounty",
-    scope: "game",
-    section: "B",
-    control: { kind: "toggle" },
-    default: false,
-    titleKey: "shell.settings.bounty.title",
-    subtitleKey: "shell.settings.bounty.subtitle",
-    visibleIf: (preset) => offersSupplementalDecks(preset) && hasCommanderDamage(preset),
-    disabledIf: () => P2,
-    get: () => false,
-  },
-  optionRow(
-    "firstTurnReminder",
-    "B",
-    { kind: "toggle" },
-    { default: true, visibleIf: (preset) => preset.capabilities.includes("firstTurnReminder") },
-  ),
-  optionRow(
-    "resetPerTurnFlags",
-    "B",
-    { kind: "toggle" },
-    { default: true, visibleIf: (preset) => hasPerTurnCounters(preset) },
-  ),
   optionRow(
     "tapForCalculator",
     "B",
     { kind: "toggle" },
     { default: false, visibleIf: (preset) => preset.capabilities.includes("calculator") },
   ),
+  optionRow(
+    "firstTurnReminder",
+    "B",
+    { kind: "toggle" },
+    {
+      default: true,
+      advanced: true,
+      visibleIf: (preset) => preset.capabilities.includes("firstTurnReminder"),
+    },
+  ),
+  optionRow(
+    "partnersAllowed",
+    "B",
+    { kind: "toggle" },
+    {
+      default: true,
+      advanced: true,
+      visibleIf: (preset) => preset.capabilities.includes("partners"),
+    },
+  ),
+  optionRow(
+    "autoRevive",
+    "B",
+    { kind: "toggle" },
+    { default: true, advanced: true, visibleIf: (preset) => hasThresholds(preset) },
+  ),
+  optionRow(
+    "resetPerTurnFlags",
+    "B",
+    { kind: "toggle" },
+    { default: true, advanced: true, visibleIf: (preset) => hasPerTurnCounters(preset) },
+  ),
+  optionRow("historyEnabled", "B", { kind: "toggle" }, { default: true, advanced: true }),
 
-  // ---- C. Timers (placeholder until the TIMER-UI lane registers its rows; T2.8) -----------
-  {
-    id: "timer.mode",
-    scope: "game",
-    section: "C",
-    control: { kind: "info" },
-    default: "off",
-    titleKey: "shell.settings.timerMode.title",
-    subtitleKey: "shell.settings.timerMode.subtitle",
-    disabledIf: () => SOON,
-    get: () => t("shell.settings.timerMode.off"),
-  },
+  // ---- C. Clock: src/features/timer/timerSettings.ts registers these rows ------------------
 
   // ---- D. Appearance (app) ----------------------------------------------------------------
   appRow(
     "theme",
     "D",
-    {
-      kind: "select",
-      options: () => [
-        { value: "dark", label: t("shell.theme.dark") },
-        { value: "light", label: t("shell.theme.light") },
-        { value: "highContrast", label: t("shell.theme.highContrast") },
-      ],
-    },
+    { kind: "select", options: opts(["dark", "light", "highContrast"], "shell.theme") },
     { default: "dark" },
   ),
   appRow(
@@ -636,50 +620,28 @@ const BASE_ROWS: SettingDef[] = [
     },
     { default: "default" },
   ),
-  appRow(
-    "colorizeMiniGrids",
-    "D",
-    { kind: "toggle" },
-    { default: true, visibleIf: (preset) => hasCommanderDamage(preset) },
-  ),
-  appRow(
-    "badges",
-    "D",
-    { kind: "select", options: opts(["nonDefault", "always", "hidden"], "shell.badges") },
-    { default: "nonDefault" },
-  ),
-  appRow(
-    "bubbleMs",
-    "D",
-    {
-      kind: "chips",
-      options: () =>
-        [1000, 2000, 3000, 5000].map((v) => ({
-          value: v,
-          label: t("shell.unit.seconds", { n: v / 1000 }),
-        })),
-    },
-    { default: 2000 },
-  ),
-  appRow(
-    "menuStyle",
-    "D",
-    { kind: "segmented", options: opts(["center", "strip"], "shell.menuStyle") },
-    { default: "center", helpKey: "shell.settings.menuStyle.help" },
-  ),
-  // SET-031: the auto-hide option only applies to the toolbar strip.
-  appRow(
-    "autoHideMenu",
-    "D",
-    { kind: "toggle" },
-    { default: false, visibleIf: (_p, _g, ctx) => ctx.app.menuStyle === "strip" },
-  ),
-  appRow("diceAnimations", "D", { kind: "toggle" }, { default: true }),
+  // Includes the dice, coin and first-player animations (`diceAnimations`, once its own row).
   appRow(
     "reduceMotion",
     "D",
-    { kind: "select", options: opts(["system", "always", "never"], "shell.reduceMotion") },
-    { default: "system" },
+    {
+      kind: "select",
+      options: (ctx) => [
+        ...opts(["system", "always", "never"], "shell.reduceMotion")(ctx),
+        ...(diceOnly(ctx) ? [{ value: "dice", label: t("shell.reduceMotion.dice") }] : []),
+      ],
+    },
+    {
+      default: "system",
+      get: (ctx) => (diceOnly(ctx) ? "dice" : ctx.app.reduceMotion),
+      set: (_ctx, v) => ({
+        kind: "app",
+        patch:
+          v === "dice"
+            ? {}
+            : { reduceMotion: v as AppSettings["reduceMotion"], diceAnimations: v !== "always" },
+      }),
+    },
   ),
   appRow(
     "onePlayerMode",
@@ -688,76 +650,72 @@ const BASE_ROWS: SettingDef[] = [
     { default: false, helpKey: "shell.settings.onePlayerMode.help" },
   ),
   appRow(
+    "badges",
+    "D",
+    { kind: "select", options: opts(["nonDefault", "always", "hidden"], "shell.badges") },
+    { default: "nonDefault", advanced: true },
+  ),
+  appRow(
+    "menuStyle",
+    "D",
+    { kind: "select", options: opts(["center", "strip"], "shell.menuStyle") },
+    { default: "center", advanced: true, helpKey: "shell.settings.menuStyle.help" },
+  ),
+  // SET-031: the auto-hide option only applies to the toolbar strip.
+  appRow(
+    "autoHideMenu",
+    "D",
+    { kind: "toggle" },
+    {
+      default: false,
+      advanced: true,
+      visibleIf: (_p, _g, ctx) => ctx.app.menuStyle === "strip",
+    },
+  ),
+  appRow(
     "cameraMode",
     "D",
     { kind: "select", options: opts(["off", "bottom", "top"], "shell.cameraMode") },
-    { default: "off", helpKey: "shell.settings.cameraMode.help" },
+    { default: "off", advanced: true, helpKey: "shell.settings.cameraMode.help" },
   ),
+  appRow("colorizeMiniGrids", "D", { kind: "toggle" }, { default: true, retired: true }),
   appRow(
-    "language",
+    "bubbleMs",
     "D",
-    { kind: "select", options: () => [{ value: "en", label: t("shell.language.en") }] },
-    { default: "en" },
+    {
+      kind: "select",
+      options: (ctx) =>
+        [...new Set([1000, 2000, 3000, 5000, ctx.app.bubbleMs])].map((v) => ({
+          value: v,
+          label: t("shell.unit.seconds", { n: v / 1000 }),
+        })),
+    },
+    { default: 2000, retired: true, set: (_c, v) => appPatch("bubbleMs", Number(v)) },
   ),
 
-  // ---- E. Input (app) ---------------------------------------------------------------------
+  // ---- E. Touch, sound and screen (app; the device rows are local only) --------------------
   appRow(
     "tapZones",
     "E",
     { kind: "select", options: opts(["halves", "buttons"], "shell.tapZones") },
     { default: "halves" },
   ),
-  appRow(
-    "holdDelayMs",
-    "E",
-    {
-      kind: "chips",
-      options: () => [300, 500, 700, 1000].map((v) => ({ value: v, label: String(v) })),
-    },
-    { default: 500 },
-  ),
-  appRow(
-    "holdRepeat",
-    "E",
-    { kind: "segmented", options: opts(["slow", "normal", "fast"], "shell.holdRepeat") },
-    { default: "normal" },
-  ),
-  {
-    id: "holdAmount",
-    scope: "app",
-    section: "E",
-    control: { kind: "info" },
-    titleKey: "shell.settings.holdAmount.title",
-    subtitleKey: "shell.settings.holdAmount.subtitle",
-    subtitleVars: (ctx) => ({ counter: primaryCounter(ctx.preset).name }),
-    get: (ctx) => primaryCounter(ctx.preset).holdStep ?? 10,
-  },
   appRow("swipe", "E", { kind: "toggle" }, { default: false }),
-  appRow(
-    "confirmStyle",
-    "E",
-    { kind: "select", options: opts(["hold", "dialog"], "shell.confirmStyle") },
-    { default: "hold" },
-  ),
-
-  // ---- F. Device (app, local only) --------------------------------------------------------
-  appRow("keepAwake", "F", { kind: "toggle" }, { default: true }),
-  appRow(
-    "keepAwakeFallback",
-    "F",
-    { kind: "toggle" },
-    { default: false, visibleIf: (_p, _g, ctx) => ctx.app.keepAwake },
-  ),
+  appRow("keepAwake", "E", { kind: "toggle" }, { default: true }),
   appRow(
     "haptics",
-    "F",
+    "E",
     { kind: "toggle" },
-    { default: true, disabledIf: (ctx) => (ctx.env.haptics ? null : UNSUPPORTED) },
+    {
+      default: true,
+      advanced: (ctx) => !ctx.env.haptics,
+      disabledIf: (ctx) => (ctx.env.haptics ? null : UNSUPPORTED),
+    },
   ),
   {
     id: "sounds.alerts",
     scope: "app",
-    section: "F",
+    section: "E",
     control: { kind: "toggle" },
     default: true,
     titleKey: "shell.settings.soundsAlerts.title",
@@ -768,7 +726,8 @@ const BASE_ROWS: SettingDef[] = [
   {
     id: "sounds.taps",
     scope: "app",
-    section: "F",
+    section: "E",
+    advanced: true,
     control: { kind: "toggle" },
     default: false,
     titleKey: "shell.settings.soundsTaps.title",
@@ -776,31 +735,92 @@ const BASE_ROWS: SettingDef[] = [
     get: (ctx) => ctx.app.sounds.taps,
     set: (_c, v) => ({ kind: "app", patch: { sounds: { taps: Boolean(v) } } }),
   },
+  appRow(
+    "hideSystemBars",
+    "E",
+    { kind: "toggle" },
+    {
+      default: false,
+      advanced: (ctx) => !ctx.env.fullscreen,
+      disabledIf: (ctx) =>
+        ctx.env.fullscreen ? null : "shell.settings.badge.installForFullscreen",
+    },
+  ),
+  // One choice for how soon a hold starts (`holdDelayMs`) and how fast it repeats (`holdRepeat`).
+  {
+    id: "holdSpeed",
+    scope: "app",
+    section: "E",
+    advanced: true,
+    control: {
+      kind: "select",
+      options: (ctx) => [
+        ...opts(["slow", "normal", "fast"], "shell.holdRepeat")(ctx),
+        ...(holdSpeed(ctx.app) === "custom"
+          ? [{ value: "custom", label: t("shell.holdRepeat.custom") }]
+          : []),
+      ],
+    },
+    default: "normal",
+    titleKey: "shell.settings.holdSpeed.title",
+    subtitleKey: "shell.settings.holdSpeed.subtitle",
+    get: (ctx) => holdSpeed(ctx.app),
+    set: (_c, v) => ({
+      kind: "app",
+      patch: HOLD_SPEEDS[v as keyof typeof HOLD_SPEEDS] ?? {},
+    }),
+  },
+  appRow(
+    "confirmStyle",
+    "E",
+    { kind: "select", options: opts(["hold", "dialog"], "shell.confirmStyle") },
+    { default: "hold", advanced: true },
+  ),
   {
     id: "sounds.volume",
     scope: "app",
-    section: "F",
+    section: "E",
+    advanced: true,
     control: {
-      kind: "chips",
-      options: () => [25, 50, 80, 100].map((v) => ({ value: v, label: String(v) })),
+      kind: "select",
+      options: (ctx) =>
+        [...new Set([25, 50, 80, 100, volumeOf(ctx.app)])]
+          .sort((a, b) => a - b)
+          .map((v) => ({ value: v, label: t("shell.unit.percent", { n: v }) })),
     },
     default: 80,
     titleKey: "shell.settings.soundsVolume.title",
     subtitleKey: "shell.settings.soundsVolume.subtitle",
     visibleIf: (_p, _g, ctx) => ctx.app.sounds.alerts || ctx.app.sounds.taps,
-    get: (ctx) => Math.round(ctx.app.sounds.volume * 100),
+    get: (ctx) => volumeOf(ctx.app),
     set: (_c, v) => ({ kind: "app", patch: { sounds: { volume: Number(v) / 100 } } }),
   },
   appRow(
-    "hideSystemBars",
-    "F",
+    "keepAwakeFallback",
+    "E",
     { kind: "toggle" },
-    {
-      default: false,
-      disabledIf: (ctx) =>
-        ctx.env.fullscreen ? null : "shell.settings.badge.installForFullscreen",
-    },
+    { default: false, advanced: true, visibleIf: (_p, _g, ctx) => ctx.app.keepAwake },
   ),
+
+  // ---- G. Your data ------------------------------------------------------------------------
+  {
+    ...linkRow("signIn", "G", "/account"),
+    subtitleVars: (ctx) => ({
+      status: t(
+        ctx.signedIn ? "shell.settings.signIn.signedIn" : "shell.settings.signIn.signedOut",
+      ),
+    }),
+  },
+  linkRow("exportData", "G", "/account#backup"),
+  linkRow("myPresets", "G", "/builder"),
+  linkRow("myImages", "G", "/images"),
+  // A-11e: clears the scryfall-* SW caches + offline Scryfall copies (with a size readout).
+  actionRow("clearImageCache", "G", "clearImageCache", { disabledIf: () => null, advanced: true }),
+  // Opens the matching panel there (guests: an explanation that there is no account to delete).
+  { ...linkRow("removeData", "G", "/account#remove-data"), advanced: true },
+  { ...linkRow("deleteAccount", "G", "/account#delete-account"), advanced: true },
+
+  // ---- H. Help and about -------------------------------------------------------------------
   {
     // Opens the install guide sheet (src/features/install/InstallGuide.tsx).
     id: "install",
@@ -811,35 +831,12 @@ const BASE_ROWS: SettingDef[] = [
     subtitleKey: "shell.settings.install.subtitle",
     visibleIf: (_p, _g, ctx) => !ctx.env.standalone,
   },
-
-  // ---- G. Account and data (app; FIREBASE / PAY lanes fill these in) ----------------------
-  linkRow("signIn", "G", "/account"),
-  linkRow("profiles", "G", "/profiles"),
-  linkRow("myPresets", "G", "/builder"),
-  linkRow("myImages", "G", "/images"),
-  linkRow("history", "G", "/history"),
-  linkRow("exportData", "G", "/account"),
-  // A-11e: clears the scryfall-* SW caches + offline Scryfall copies (with a size readout).
-  actionRow("clearImageCache", "G", "clearImageCache", { disabledIf: () => null }),
-  // Opens the matching panel there (guests: an explanation that there is no account to delete).
-  linkRow("removeData", "G", "/account#remove-data"),
-  linkRow("deleteAccount", "G", "/account#delete-account"),
-
-  // ---- H. Support and about ---------------------------------------------------------------
-  linkRow("support", "H", "/pro"), // PAY (T7.4): "Upgrade to Pro / Support the app" (PAY-004)
-  actionRow("share", "H", "share", { disabledIf: () => null }), // SET-040 (A-11e)
   linkRow("feedback", "H", "/feedback"),
-  linkRow("diagnostics", "H", "/feedback"),
+  actionRow("share", "H", "share", { disabledIf: () => null }), // SET-040 (A-11e)
   linkRow("whatsNew", "H", "/whats-new"), // HARDEN (T8.7, SET-043)
-  linkRow("aboutCredits", "H", "/about"),
   {
-    id: "about",
-    scope: "app",
-    section: "H",
-    control: { kind: "info" },
-    titleKey: "shell.settings.about.title",
-    subtitleKey: "shell.settings.about.subtitle",
-    get: (ctx) => t("shell.settings.about.version", { version: ctx.version }),
+    ...linkRow("aboutCredits", "H", "/about"),
+    subtitleVars: (ctx) => ({ version: ctx.version }),
   },
 ];
 
@@ -872,7 +869,15 @@ export function getSetting(id: string): SettingDef | undefined {
 }
 
 export function isVisible(def: SettingDef, ctx: SettingsContext): boolean {
-  return def.visibleIf ? def.visibleIf(ctx.preset, ctx.game, ctx) : true;
+  if (def.visibleIf && !def.visibleIf(ctx.preset, ctx.game, ctx)) return false;
+  return !def.retired || def.get?.(ctx) !== def.default;
+}
+
+export function isAdvanced(def: SettingDef, ctx: SettingsContext): boolean {
+  return (
+    def.retired === true ||
+    (typeof def.advanced === "function" ? def.advanced(ctx) : def.advanced === true)
+  );
 }
 
 /** Visible rows of a section, in order (SET-010). */
@@ -880,6 +885,47 @@ export function visibleSettings(section: SectionId, ctx: SettingsContext): Setti
   return registry
     .filter((r) => r.section === section && isVisible(r, ctx))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+}
+
+/** Lower case without accents, so "clocks" typed on any keyboard finds "Clocks". */
+const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleLowerCase();
+
+/** What the search looks at: section, title, subtitle and the choices ("dark" finds Theme). */
+function searchText(def: SettingDef, ctx: SettingsContext): string {
+  const c = def.control;
+  const choices =
+    c.kind === "select" || c.kind === "thumbnails" ? c.options(ctx).map((o) => o.label) : [];
+  return plain(
+    [
+      t(SECTION_TITLES[def.section]),
+      settingTitle(def, ctx),
+      settingSubtitle(def, ctx),
+      ...(def.keywordsKey ? [t(def.keywordsKey)] : []),
+      ...choices,
+    ].join(" "),
+  );
+}
+
+export interface SettingsSearch {
+  /** Matching rows, advanced ones included, in page order. */
+  rows: SettingDef[];
+  /** A clock setting matches, but those rows only exist while a clock is on. */
+  needsClock: boolean;
+}
+
+/** Rows whose text has every word of the query. An empty query finds nothing. */
+export function searchSettings(query: string, ctx: SettingsContext): SettingsSearch {
+  const words = plain(query).split(/\s+/).filter(Boolean);
+  if (words.length === 0) return { rows: [], needsClock: false };
+  const matches = (def: SettingDef) => {
+    const text = searchText(def, ctx);
+    return words.every((w) => text.includes(w));
+  };
+  const rows = SECTIONS.flatMap((s) => visibleSettings(s, ctx)).filter(matches);
+  const needsClock =
+    ctx.draft.timer.mode === "off" &&
+    registry.some((r) => r.section === "C" && !r.retired && !isVisible(r, ctx) && matches(r));
+  return { rows, needsClock };
 }
 
 export function settingTitle(def: SettingDef, ctx: SettingsContext): string {

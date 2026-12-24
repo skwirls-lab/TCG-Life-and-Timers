@@ -36,7 +36,7 @@ export function Select<T extends string>({
         disabled={disabled}
         data-testid={testId}
         onChange={(e) => onChange(e.target.value as T)}
-        className="min-h-12 max-w-[11rem] appearance-none rounded-xl bg-surface-2 py-2 pl-3 pr-9 text-base text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
+        className="min-h-11 max-w-[11rem] appearance-none rounded-xl bg-surface-2 py-2 pl-3 pr-9 text-base text-fg focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40"
       >
         {options.map((o) => (
           <option key={o.value} value={o.value} disabled={o.disabled}>

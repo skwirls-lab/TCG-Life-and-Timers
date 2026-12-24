@@ -71,14 +71,14 @@ test.describe("Pro entry points (paywall off: framed as support)", () => {
     await expect(card).toHaveAttribute("data-pro", "0");
     await expect(card).toContainText("TCGTempo Pro");
     await expect(card).toContainText("Go Pro");
-    // first thing on the page, above the settings sections; the bottom row stays
+    // above the settings sections, and the only Pro entry on the page
     const cardBox = (await card.boundingBox())!;
     const firstSection = (await page
       .locator('[data-testid^="settings-section-"]')
       .first()
       .boundingBox())!;
     expect(cardBox.y).toBeLessThan(firstSection.y);
-    await expect(page.getByTestId("setting-support")).toHaveCount(1);
+    await expect(page.locator('main a[href="/pro"]')).toHaveCount(1);
     await expectNoSeriousA11yViolations(page);
 
     await becomePro(page, {
@@ -173,7 +173,7 @@ test.describe("/pro for a Pro account", () => {
   test("the paywall sheet turns into You're Pro once the account is Pro", async ({ page }) => {
     await page.goto("/settings?pw=1");
     await page.waitForFunction(() => window.__tcgPay?.state().policy === "TIERED");
-    await page.getByTestId("setting-players-control-8").click();
+    await page.getByTestId("setting-players-control").selectOption("8");
     await expect(page.getByTestId("paywall")).toBeVisible();
     await expect(page.getByTestId("paywall-buy-monthly")).toBeVisible();
     // e.g. bought in another tab: the entitlement listener flips Pro

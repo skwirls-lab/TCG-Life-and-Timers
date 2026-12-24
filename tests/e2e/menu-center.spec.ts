@@ -8,6 +8,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { closeMenu, menuTap, openMenu } from "./support/menu";
 import { gotoClockBoard, timerState } from "./support/timer";
+import { openAdvanced } from "./support/settings";
 
 const BANK = "t.mode=bank&t.bankMs=600000";
 const NAMES = "Conner,Josh,JP,Bethany,Declan,Maya,Ana,Ben";
@@ -342,12 +343,10 @@ test.describe("menu style setting", () => {
     await page.goto("/play?quick=mtg.commander&players=4&seed=7&s.hideSystemBars=0");
     await menuTap(page, "toolbar-settings");
     await expect(page.getByTestId("settings")).toBeVisible();
-    await expect(page.getByTestId("setting-menuStyle-control-center")).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    await openAdvanced(page);
+    await expect(page.getByTestId("setting-menuStyle-control")).toHaveValue("center");
     await expect(page.getByTestId("setting-autoHideMenu")).toHaveCount(0);
-    await page.getByTestId("setting-menuStyle-control-strip").click();
+    await page.getByTestId("setting-menuStyle-control").selectOption("strip");
     await expect(page.getByTestId("setting-autoHideMenu")).toBeVisible();
     await page.goBack();
     await expect(page.getByTestId("toolbar")).toBeVisible();

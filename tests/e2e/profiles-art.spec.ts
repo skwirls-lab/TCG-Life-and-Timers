@@ -306,7 +306,7 @@ test.describe("set seat backgrounds to commanders", () => {
     await expect(page.getByTestId("setup-commander-art")).toHaveAttribute("aria-checked", "false");
     // …and switchable for the current game in Settings, which then applies it.
     await page.goto("/settings");
-    await expect(page.getByTestId("settings-scope")).toContainText("current");
+    await expect(page.getByTestId("settings-scope")).toContainText("game in progress");
     const row = page.getByTestId("setting-commanderArt-control");
     await expect(row).toHaveAttribute("aria-checked", "false");
     await row.click();

@@ -6,6 +6,7 @@ import { menuTap } from "./support/menu";
 import { customClock } from "./support/setup";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { gotoClockBoard, timerState } from "./support/timer";
+import { openAdvanced } from "./support/settings";
 
 const SHOTS = "artifacts/timers";
 const CORNER = { position: { x: 12, y: 12 } };
@@ -71,6 +72,7 @@ test("settings: different time per seat mid-game restarts the clocks with the ne
   await page.clock.runFor(5_000);
   await page.clock.resume();
   await page.goto("/settings");
+  await openAdvanced(page);
   await page.getByTestId("setting-timer.seatTimes-control").click();
   await page.getByTestId("seat-times-toggle").click();
   const minus = page.getByTestId("seat-times-2").locator("button").first();

@@ -55,7 +55,7 @@ test.describe("paywall enabled (pw=1, free user)", () => {
     await expect(page.getByTestId("paywall")).toHaveCount(0);
 
     await page.goto("/settings");
-    await page.getByTestId("setting-players-control-8").click();
+    await page.getByTestId("setting-players-control").selectOption("8");
     await expectPaywall(page, "players7to8");
     await closePaywall(page);
 
@@ -152,7 +152,7 @@ test.describe("paywall enabled (pw=1, free user)", () => {
   // @req PAY-004 @req A11Y-002
   test("the paywall sheet compares Free vs Pro and is accessible", async ({ page }) => {
     await tiered(page, "/settings");
-    await page.getByTestId("setting-players-control-8").click();
+    await page.getByTestId("setting-players-control").selectOption("8");
     await expectPaywall(page, "players7to8");
     await expect(page.getByTestId("paywall-row-players78")).toHaveAttribute("data-highlight", "1");
     await expect(page.getByTestId("paywall-table").locator("tbody tr")).not.toHaveCount(0);
@@ -210,7 +210,7 @@ test.describe("paywall disabled (default build)", () => {
     await expectNoSeriousA11yViolations(page);
 
     await page.goto("/settings");
-    await page.getByTestId("setting-support-control").click();
+    await page.getByTestId("settings-pro-link").click();
     await expect(page).toHaveURL(/\/pro$/);
   });
 });

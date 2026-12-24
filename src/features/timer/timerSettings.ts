@@ -1,7 +1,7 @@
 "use client";
 /**
- * Settings section C — Timers (T2.8, PRD §13.1-C). Registered into the settings registry when
- * the settings page imports this module; replaces the W2 `timer.mode` placeholder row.
+ * Settings section C, "Clock" (T2.8, PRD §13.1-C). Registered into the settings registry when the
+ * settings page imports this module.
  *
  * Rows read `ctx.draft.timer` (the active game's config, or the next game's defaults) and return
  * a `{ kind: "timer", patch }` change: the settings model applies it to the game
@@ -52,7 +52,9 @@ import {
 } from "./seatTimes";
 import { useTimerSettingsUi } from "./timerSettingsUi";
 
+/** "Custom…" (opens the keypad), and the option that stands for a time that isn't in the list. */
 export const CUSTOM = "custom";
+const CUSTOM_TIME = "time";
 
 const cfgOf = (ctx: SettingsContext): TimerConfig => ctx.draft.timer;
 
@@ -91,15 +93,13 @@ function row(id: string, control: SettingDef["control"], extra: Partial<SettingD
   };
 }
 
-const minutesChips = (selected: number) => (): ChoiceOption[] => {
-  const opts: ChoiceOption[] = BANK_MINUTES.map((m) => ({ value: m, label: String(m) }));
-  const isCustom = !BANK_MINUTES.some((m) => m * MIN === selected);
-  opts.push({
-    value: CUSTOM,
-    label: isCustom ? shortDuration(selected) : t("timer.settings.customShort"),
-  });
-  return opts;
-};
+/** The current time when it isn't one of the listed minutes, then "Custom…". */
+const customOptions = (ms: number, listed: boolean): ChoiceOption[] => [
+  ...(listed ? [] : [{ value: CUSTOM_TIME, label: shortDuration(ms) }]),
+  { value: CUSTOM, label: t("timer.settings.custom") },
+];
+const minutes = (n: number) => t("timer.settings.minutes", { n });
+const seconds = (n: number) => t("timer.settings.seconds", { n });
 
 const bankKey = (mode: TimerMode): "bankMs" | "reserveMs" =>
   mode === "perTurnReserve" ? "reserveMs" : "bankMs";
@@ -126,8 +126,17 @@ export const TIMER_ROWS: SettingDef[] = [
   row(
     "bank",
     {
-      kind: "chips",
-      options: (ctx) => minutesChips(cfgOf(ctx)[bankKey(cfgOf(ctx).mode)])(),
+      kind: "select",
+      options: (ctx) => {
+        const ms = cfgOf(ctx)[bankKey(cfgOf(ctx).mode)];
+        return [
+          ...BANK_MINUTES.map((m) => ({ value: m, label: minutes(m) })),
+          ...customOptions(
+            ms,
+            BANK_MINUTES.some((m) => m * MIN === ms),
+          ),
+        ];
+      },
     },
     {
       titleKey: "timer.settings.bank.title",
@@ -136,13 +145,14 @@ export const TIMER_ROWS: SettingDef[] = [
         on(ctx) && [...BANK_MODES, "perTurnReserve"].includes(cfgOf(ctx).mode),
       get: (ctx) => {
         const ms = cfgOf(ctx)[bankKey(cfgOf(ctx).mode)];
-        return BANK_MINUTES.some((m) => m * MIN === ms) ? ms / MIN : CUSTOM;
+        return BANK_MINUTES.some((m) => m * MIN === ms) ? ms / MIN : CUSTOM_TIME;
       },
       set: patchSet((v, ctx) => {
         if (v === CUSTOM) {
           useTimerSettingsUi.getState().askCustom(bankKey(cfgOf(ctx).mode));
           return null;
         }
+        if (v === CUSTOM_TIME) return null;
         return { [bankKey(cfgOf(ctx).mode)]: Number(v) * MIN };
       }),
     },
@@ -150,8 +160,8 @@ export const TIMER_ROWS: SettingDef[] = [
   row(
     "step",
     {
-      kind: "chips",
-      options: () => STEP_SECONDS.map((s) => ({ value: s, label: String(s) })),
+      kind: "select",
+      options: () => STEP_SECONDS.map((s) => ({ value: s, label: seconds(s) })),
     },
     {
       titleVars: (ctx) => ({
@@ -178,14 +188,15 @@ export const TIMER_ROWS: SettingDef[] = [
     row(
       id,
       {
-        kind: "chips",
+        kind: "select",
         options: () =>
           HOLD_DELAY_SECONDS.map((sec) => ({
             value: sec,
-            label: sec === 0 ? t("timer.settings.off") : String(sec),
+            label: sec === 0 ? t("timer.settings.off") : seconds(sec),
           })),
       },
       {
+        advanced: true,
         visibleIf: (_p, _g, ctx) => on(ctx) && cfgOf(ctx).mode === "bankDelay",
         get: (ctx) => {
           const c = cfgOf(ctx);
@@ -204,7 +215,7 @@ export const TIMER_ROWS: SettingDef[] = [
   row(
     "perTurn",
     {
-      kind: "chips",
+      kind: "select",
       options: () => PER_TURN_MS.map((ms) => ({ value: ms, label: shortDuration(ms) })),
     },
     {
@@ -219,16 +230,16 @@ export const TIMER_ROWS: SettingDef[] = [
       kind: "select",
       options: (ctx) => {
         const cur = cfgOf(ctx).match?.totalMs ?? 0;
-        const opts: ChoiceOption[] = MATCH_MINUTES.map((m) => ({
-          value: m,
-          label: m === 0 ? t("timer.settings.off") : t("timer.settings.minutes", { n: m }),
-        }));
-        const custom = cur > 0 && !MATCH_MINUTES.some((m) => m * MIN === cur);
-        opts.push({
-          value: CUSTOM,
-          label: custom ? shortDuration(cur) : t("timer.settings.custom"),
-        });
-        return opts;
+        return [
+          ...MATCH_MINUTES.map((m) => ({
+            value: m,
+            label: m === 0 ? t("timer.settings.off") : minutes(m),
+          })),
+          ...customOptions(
+            cur,
+            MATCH_MINUTES.some((m) => m * MIN === cur),
+          ),
+        ];
       },
     },
     {
@@ -236,13 +247,14 @@ export const TIMER_ROWS: SettingDef[] = [
       visibleIf: () => true,
       get: (ctx) => {
         const ms = cfgOf(ctx).match?.totalMs ?? 0;
-        return MATCH_MINUTES.some((m) => m * MIN === ms) ? ms / MIN : CUSTOM;
+        return MATCH_MINUTES.some((m) => m * MIN === ms) ? ms / MIN : CUSTOM_TIME;
       },
       set: patchSet((v, ctx) => {
         if (v === CUSTOM) {
           useTimerSettingsUi.getState().askCustom("match");
           return null;
         }
+        if (v === CUSTOM_TIME) return null;
         const n = Number(v);
         const extraTurns = cfgOf(ctx).match?.extraTurns ?? 0;
         return { match: n > 0 ? { totalMs: n * MIN, extraTurns } : undefined };
@@ -283,7 +295,7 @@ export const TIMER_ROWS: SettingDef[] = [
   row(
     "grace",
     {
-      kind: "chips",
+      kind: "select",
       options: () => GRACE_MS.map((ms) => ({ value: ms, label: shortDuration(ms) })),
     },
     {
@@ -294,6 +306,7 @@ export const TIMER_ROWS: SettingDef[] = [
             : "timer.settings.grace.grace",
         ),
       }),
+      advanced: true,
       visibleIf: (_p, _g, ctx) =>
         limitedMode(ctx) && ["grace", "addOnce"].includes(cfgOf(ctx).timeoutAction),
       get: (ctx) =>
@@ -318,6 +331,7 @@ export const TIMER_ROWS: SettingDef[] = [
               : "timer.settings.seatTimes.off",
           ),
       }),
+      advanced: true,
       visibleIf: (_p, game, ctx) => game !== null && modeFamily(cfgOf(ctx).mode) !== null,
     },
   ),
@@ -326,6 +340,7 @@ export const TIMER_ROWS: SettingDef[] = [
     { kind: "toggle" },
     {
       default: false,
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx),
       get: (ctx) => blockersSettings(cfgOf(ctx)).on,
       set: patchSet((v) => ({ blockersWindow: Boolean(v) })),
@@ -339,6 +354,7 @@ export const TIMER_ROWS: SettingDef[] = [
         BLOCKERS_SECONDS.map((s) => ({ value: s, label: t("timer.settings.seconds", { n: s }) })),
     },
     {
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx) && blockersSettings(cfgOf(ctx)).on,
       get: (ctx) => blockersSettings(cfgOf(ctx)).seconds,
       set: patchSet((v) => ({ blockersMs: Number(v) * 1000 })),
@@ -352,6 +368,7 @@ export const TIMER_ROWS: SettingDef[] = [
         BLOCKERS_TIMEOUTS.map((v) => ({ value: v, label: t(`timer.blockersTimeout.${v}`) })),
     },
     {
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx) && blockersSettings(cfgOf(ctx)).on,
       get: (ctx) => blockersSettings(cfgOf(ctx)).timeout,
       set: patchSet((v) => ({ blockersTimeout: v as TimerConfig["blockersTimeout"] })),
@@ -365,6 +382,7 @@ export const TIMER_ROWS: SettingDef[] = [
     },
     {
       helpKey: "timer.settings.responses.help",
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx),
       get: (ctx) => cfgOf(ctx).responses,
       set: patchSet((v) => ({ responses: v as TimerConfig["responses"] })),
@@ -377,6 +395,7 @@ export const TIMER_ROWS: SettingDef[] = [
       options: () => PASS_MODES.map((p) => ({ value: p, label: t(`timer.passMode.${p}`) })),
     },
     {
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx),
       get: (ctx) => cfgOf(ctx).passMode,
       set: patchSet((v) => ({ passMode: v as TimerConfig["passMode"] })),
@@ -387,6 +406,7 @@ export const TIMER_ROWS: SettingDef[] = [
     { kind: "toggle" },
     {
       default: true,
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx),
       get: (ctx) => cfgOf(ctx).autoPauseBackground,
       set: patchSet((v) => ({ autoPauseBackground: Boolean(v) })),
@@ -397,6 +417,7 @@ export const TIMER_ROWS: SettingDef[] = [
     { kind: "toggle" },
     {
       default: true,
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx),
       get: (ctx) => cfgOf(ctx).autoPauseMenus,
       set: patchSet((v) => ({ autoPauseMenus: Boolean(v) })),
@@ -419,6 +440,7 @@ export const TIMER_ROWS: SettingDef[] = [
     { kind: "toggle" },
     {
       default: true,
+      retired: true,
       visibleIf: (_p, _g, ctx) => limitedMode(ctx),
       get: (ctx) => cfgOf(ctx).showTenths,
       set: patchSet((v) => ({ showTenths: Boolean(v) })),
@@ -429,6 +451,7 @@ export const TIMER_ROWS: SettingDef[] = [
     { kind: "toggle" },
     {
       default: false,
+      advanced: true,
       visibleIf: (_p, _g, ctx) => on(ctx),
       get: (ctx) => cfgOf(ctx).showTurnTime,
       set: patchSet((v) => ({ showTurnTime: Boolean(v) })),

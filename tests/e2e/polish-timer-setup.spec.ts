@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { customClock } from "./support/setup";
 import { menuTap } from "./support/menu";
+import { openAdvanced } from "./support/settings";
 
 const CORNER = { position: { x: 12, y: 12 } };
 
@@ -79,6 +80,7 @@ test("setup with a 20-min chess clock → START and 20:00 clocks; saved as defau
   // Save as default for Commander includes the clock (SET-012).
   await menuTap(page, "toolbar-settings");
   await expect(page.getByTestId("settings")).toBeVisible();
+  await openAdvanced(page);
   await page.getByTestId("setting-saveDefaults-control").click();
   await expect.poll(() => storedTimer(page)).toMatchObject({ mode: "bank", bankMs: 20 * 60_000 });
 
@@ -95,7 +97,7 @@ test("without a game, timer rows edit the next game's timer defaults", async ({ 
   await expect(mode).toBeEnabled();
   await mode.selectOption("bank");
   await expect(page.getByTestId("setting-timer.bank")).toBeVisible();
-  await page.getByTestId("setting-timer.bank-control-30").click();
+  await page.getByTestId("setting-timer.bank-control").selectOption("30");
   await expect.poll(() => storedTimer(page)).toMatchObject({ mode: "bank", bankMs: 30 * 60_000 });
 
   await toOptions(page);
