@@ -7,6 +7,7 @@
 import { Stepper, Toggle } from "@/components/ui";
 import { formatClock, type TimerConfig } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/timerSettings";
 import { extraFor, formatExtra, modeFamily, seatTimeMs, seatTimeStep } from "./seatTimes";
 
 export interface SeatTimeRow {

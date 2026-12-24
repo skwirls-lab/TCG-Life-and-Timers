@@ -113,7 +113,7 @@ async function patchMeta(db: TcgDb, id: string, patch: (m: ArtMeta) => ArtMeta):
   await db.transaction("rw", db.art, async () => {
     const row = (await db.art.get(id)) as ArtRow | undefined;
     if (!row) return;
-    await db.art.put({ ...row, meta: patch(row.meta) });
+    await db.art.update(id, { meta: patch(row.meta) });
   });
 }
 

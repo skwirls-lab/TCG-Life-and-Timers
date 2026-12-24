@@ -36,7 +36,7 @@ export function writeInstallRecord(storage: StorageLike | null, rec: InstallReco
   }
 }
 
-/** iOS / iPadOS Safari (the only iOS browser with a reliable "Add to Home Screen" flow). */
+/** iOS / iPadOS Safari (the banner is only offered there; other iOS browsers have the guide, platform.ts). */
 export function isIosSafari(ua: string, maxTouchPoints = 0): boolean {
   const iosDevice = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1);
   const otherBrowser = /CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|DuckDuckGo/.test(ua);

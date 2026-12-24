@@ -16,6 +16,7 @@ import { PALETTE } from "@/features/backgrounds/gradients";
 import { deckArtForCommander } from "@/lib/art/commanderArt";
 import { cacheRemoteArt } from "@/lib/art/repo";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/profiles";
 import {
   deleteDeck,
   deleteProfile,

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SharedPresetScreen } from "@/features/paywall/SharedPresetScreen";
 import { SHARE_PAGE_PLACEHOLDER } from "@/lib/share/sharePath";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 
 export const metadata: Metadata = {
   title: t("pay.shared.title"),

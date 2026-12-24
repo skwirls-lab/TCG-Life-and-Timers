@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { IconButton } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/tools";
 import { useGameStore } from "@/state/gameStore";
 
 interface Props {

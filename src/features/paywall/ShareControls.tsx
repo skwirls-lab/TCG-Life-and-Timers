@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth/store";
 import { useProGate } from "@/lib/entitlements/gate";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import type { MyShare } from "@/lib/share/share";
 
 const loadShare = () => import("@/lib/share/share");

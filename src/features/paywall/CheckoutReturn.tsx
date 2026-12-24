@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { trackPurchaseReturn } from "@/lib/entitlements/purchaseTracking";
 import type { ActivationState } from "@/lib/entitlements/activation";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { RestorePurchases } from "./RestorePurchases";
 
 export type CheckoutReturnKind = "success" | "cancel";

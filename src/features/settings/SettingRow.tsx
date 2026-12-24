@@ -7,6 +7,7 @@ import { Button, ChipRow, IconButton, LockBadge, Segmented, Sheet, Toggle } from
 import { primaryCounter } from "@/engine";
 import { StartValuePicker } from "@/features/setup/StartValuePicker";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/settings";
 import { cn } from "@/lib/ui/cn";
 // PAY lane (T7.1): a tap on a Pro-locked option opens the paywall instead of applying it.
 import { openPaywall } from "@/lib/entitlements/paywall";

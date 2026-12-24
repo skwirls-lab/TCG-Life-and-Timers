@@ -21,6 +21,8 @@ import {
 import { startNewGame } from "@/features/setup/startGame";
 import { getAnyPreset } from "@/lib/customPresets";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
+import "@/lib/i18n/scoped/history";
 import {
   decodeLog,
   deleteRecord,

@@ -9,6 +9,7 @@ import { GameIcon } from "@/components/icons/GameIcon";
 import { SEAT_COLORS, type CounterDefinition, type Preset } from "@/engine";
 import { defaultSeatBackground, formatValue } from "@/features/board/boardHelpers";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/builder";
 import { cn } from "@/lib/ui/cn";
 
 function badgeText(c: CounterDefinition): string {

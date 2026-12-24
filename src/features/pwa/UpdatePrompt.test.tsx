@@ -1,8 +1,10 @@
 // @req PWA-004
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { UpdatePrompt } from "./UpdatePrompt";
-import { useActiveGameFlag } from "@/lib/app/activeGame";
+import { UPDATE_CHECK_MS, UpdatePrompt } from "./UpdatePrompt";
+
+let pathname = "/";
+vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
 
 type Listener = () => void;
 
@@ -23,11 +25,15 @@ type FakeWorker = ReturnType<typeof fakeWorker>;
 
 function mockServiceWorker(
   waiting: FakeWorker | null,
-  { active = {}, controller = {} }: { active?: object | null; controller?: object | null } = {},
+  {
+    update = vi.fn(() => Promise.resolve()),
+    active = {},
+  }: { update?: () => Promise<void>; active?: object | null } = {},
 ) {
   const listeners: Record<string, Listener> = {};
   const reg = {
     waiting,
+    update,
     active,
     installing: null as FakeWorker | null,
     addEventListener: (t: string, cb: Listener) => (listeners[t] = cb),
@@ -35,7 +41,7 @@ function mockServiceWorker(
   Object.defineProperty(navigator, "serviceWorker", {
     configurable: true,
     value: {
-      controller,
+      controller: active,
       getRegistration: () => Promise.resolve(reg),
       addEventListener: (t: string, cb: Listener) => (listeners[t] = cb),
       removeEventListener: () => {},
@@ -45,9 +51,12 @@ function mockServiceWorker(
 }
 
 describe("UpdatePrompt", () => {
-  afterEach(() => act(() => useActiveGameFlag.getState().setInProgress(false)));
+  afterEach(() => {
+    pathname = "/";
+    vi.useRealTimers();
+  });
 
-  it("offers reload when a worker is waiting and no game is in progress", async () => {
+  it("offers reload when a worker is waiting", async () => {
     const waiting = fakeWorker();
     mockServiceWorker(waiting);
     render(<UpdatePrompt />);
@@ -69,7 +78,7 @@ describe("UpdatePrompt", () => {
 
   it("stays quiet during the first install, which also passes through the waiting state", async () => {
     const first = fakeWorker();
-    const { listeners, reg } = mockServiceWorker(first, { active: null, controller: null });
+    const { listeners, reg } = mockServiceWorker(first, { active: null });
     render(<UpdatePrompt />);
     await waitFor(() => expect(listeners.updatefound).toBeDefined());
     reg.installing = first;
@@ -87,12 +96,29 @@ describe("UpdatePrompt", () => {
     expect(screen.queryByTestId("update-prompt")).toBeNull();
   });
 
-  it("stays hidden while a game is in progress", async () => {
+  it("stays hidden on the board", async () => {
     const { listeners } = mockServiceWorker(fakeWorker());
-    act(() => useActiveGameFlag.getState().setInProgress(true));
+    pathname = "/play";
     render(<UpdatePrompt />);
     await waitFor(() => expect(listeners.updatefound).toBeDefined());
     expect(screen.queryByTestId("update-prompt")).toBeNull();
+  });
+
+  it("looks for a new version when the app comes back after an hour, not sooner", async () => {
+    const update = vi.fn(() => Promise.resolve());
+    mockServiceWorker(null, { update });
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    render(<UpdatePrompt />);
+    await act(async () => {});
+    now.mockReturnValue(start + UPDATE_CHECK_MS - 1);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(update).not.toHaveBeenCalled();
+    now.mockReturnValue(start + UPDATE_CHECK_MS);
+    document.dispatchEvent(new Event("visibilitychange"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(update).toHaveBeenCalledTimes(1);
+    now.mockRestore();
   });
 
   it("does not reload on controllerchange unless the user asked", async () => {

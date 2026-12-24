@@ -8,6 +8,7 @@ import { Button, Keypad } from "@/components/ui";
 import { formatClock, turnStats, type Game, type SeatId } from "@/engine";
 import { MIN, SEC, parseMinutesInput } from "@/features/timer/model";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/timerSettings";
 import { useDispatch, useGameValue } from "@/state/gameStore";
 import { useClock } from "@/state/useClock";
 

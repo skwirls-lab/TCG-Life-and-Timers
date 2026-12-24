@@ -14,6 +14,8 @@ import { StartValuePicker } from "@/features/setup/StartValuePicker";
 import { WarningsPage } from "@/features/timer/WarningsPage";
 import { SeatTimesPage } from "@/features/timer/SeatTimesPage";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/settings";
+import "@/lib/i18n/scoped/timerSettings";
 import { perSeatChips } from "@/presets";
 import { useDispatch } from "@/state/gameStore";
 import { setOrOmit, type GameDraft } from "./draft";

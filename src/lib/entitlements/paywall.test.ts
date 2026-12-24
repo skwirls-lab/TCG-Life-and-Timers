@@ -63,8 +63,8 @@ describe("paywall model (PRD §17.2)", () => {
 describe("paywall store and gates", () => {
   // @req PAY-004
   it("opens with an optional feature and closes", () => {
-    openPaywall("themesPro");
-    expect(usePaywall.getState()).toMatchObject({ isOpen: true, feature: "themesPro" });
+    openPaywall("players7to8");
+    expect(usePaywall.getState()).toMatchObject({ isOpen: true, feature: "players7to8" });
     usePaywall.getState().close();
     expect(usePaywall.getState()).toMatchObject({ isOpen: false, feature: null });
     usePaywall.getState().open();

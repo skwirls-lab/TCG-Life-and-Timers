@@ -10,3 +10,14 @@ import type { Page } from "@playwright/test";
 export async function pageReady(page: Page): Promise<void> {
   await page.waitForFunction(() => window.__tcg !== undefined);
 }
+
+/**
+ * Closing a sheet or menu steps back over its own history entry (src/lib/hooks/overlayStack.ts) a
+ * moment later. A `page.goto` before that is undone or fails with ERR_ABORTED: wait first.
+ */
+export async function overlaysSettled(page: Page): Promise<void> {
+  await page.waitForFunction(
+    () => !(history.state as { overlay?: unknown } | null)?.overlay,
+    undefined,
+  );
+}

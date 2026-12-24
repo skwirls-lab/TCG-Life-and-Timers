@@ -3,6 +3,8 @@
 import { Button, LockBadge } from "@/components/ui";
 import { openPaywall } from "@/lib/entitlements/paywall";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/builder";
+import "@/lib/i18n/scoped/pay";
 
 export function LimitNotice({ limit }: { limit: number }) {
   return (

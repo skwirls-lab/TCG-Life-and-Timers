@@ -14,6 +14,7 @@ import {
   type Preset,
 } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/builder";
 import { cn } from "@/lib/ui/cn";
 import { Choice, FieldErrors, NumberField, SelectField, TextField, ToggleRow } from "./fields";
 import {

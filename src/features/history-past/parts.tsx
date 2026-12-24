@@ -5,6 +5,7 @@ import { ChevronLeft, Lock } from "lucide-react";
 import type { ReactNode } from "react";
 import { LockBadge } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import { cn } from "@/lib/ui/cn";
 import type { Bucket } from "@/lib/stats";
 import { pctText } from "./format";

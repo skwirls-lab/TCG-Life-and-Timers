@@ -34,7 +34,7 @@ export default function InstallOfferUi({
           aria-label={t("install.title")}
           data-testid="install-prompt"
           data-offer={offer}
-          className="fixed inset-x-3 bottom-3 z-[55] mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border border-border bg-surface-3 p-4 shadow-xl safe-area"
+          className="fixed inset-x-3 bottom-[calc(0.75rem+env(safe-area-inset-bottom))] z-[55] mx-auto flex max-w-xl flex-col gap-3 rounded-2xl border border-border bg-surface-3 p-4 shadow-xl"
         >
           <h2 className="text-base font-semibold">{t("install.title")}</h2>
           <p className="text-sm">{t("install.body")}</p>

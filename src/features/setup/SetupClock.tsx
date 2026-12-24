@@ -20,6 +20,7 @@ import {
 import { BLOCKERS_SECONDS, blockersSettings, seatTimesOn } from "@/features/timer/seatTimes";
 import { SeatTimesEditor, type SeatTimeRow } from "@/features/timer/SeatTimesEditor";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/timerSettings";
 
 interface Props {
   timer: TimerConfig;

@@ -137,6 +137,26 @@ describe("offline copies of chosen Scryfall art (ART-009)", () => {
     expect(await db.art.count()).toBe(0);
   });
 
+  it("keeps images when the browser refuses Blobs in IndexedDB (Safari private windows)", async () => {
+    const db = freshArtDb();
+    const put = db.art.put.bind(db.art);
+    db.art.put = ((row: { blob?: Blob }) =>
+      row.blob
+        ? Promise.reject(new DOMException("Error preparing Blob/File data", "UnknownError"))
+        : put(row as never)) as unknown as typeof db.art.put;
+    const saved = await saveUpload(
+      { blob: bytesBlob(5, "image/webp"), width: 2, height: 3, name: "cat" },
+      db,
+    );
+    const row = (await getArt(saved.id, db))!;
+    expect(row.blob.size).toBe(5);
+    expect(row.blob.type).toBe("image/webp");
+    expect(row.meta).toMatchObject({ name: "cat", width: 2, height: 3 });
+    expect((await listUploads(db)).map((r) => r.blob.size)).toEqual([5]);
+    expect((await renameArt(saved.id, "dog", db))!.meta.name).toBe("dog");
+    expect((await getArt(saved.id, db))!.blob.size).toBe(5);
+  });
+
   it("evicts the least recently used copies beyond the limit (uploads are never evicted)", async () => {
     const db = freshArtDb();
     await saveUpload({ blob: bytesBlob(), width: 1, height: 1, name: "keep" }, db, 0);

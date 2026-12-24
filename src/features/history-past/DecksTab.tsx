@@ -4,6 +4,7 @@ import { ChevronRight } from "lucide-react";
 import { artToCss } from "@/features/backgrounds/gradients";
 import type { ArtRef } from "@/engine";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import type { GameRecord } from "@/lib/records";
 import { deckDetail, deckRows, type DeckRow, type StatsOptions } from "@/lib/stats";
 import { pctText } from "./format";

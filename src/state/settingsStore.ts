@@ -114,6 +114,56 @@ export function configureSettingsStore(db?: () => TcgDb): void {
   dbFn = db ?? getDb;
 }
 
+/**
+ * IndexedDB writes are lost when the page goes away before they commit (change a setting, close the
+ * app). The newest settings are therefore also kept in localStorage, synchronously, until the write
+ * has landed; load() picks them up.
+ */
+const PENDING_KEY = "tcg.settings.pending";
+/** The theme alone stays in localStorage, so the first paint uses it (src/app/layout.tsx). */
+export const THEME_KEY = "tcg.theme";
+
+function local(): Storage | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function takePending(): unknown {
+  try {
+    const raw = local()?.getItem(PENDING_KEY);
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
+
+function rememberTheme(theme: string): void {
+  try {
+    local()?.setItem(THEME_KEY, theme);
+  } catch {
+    // The theme then applies once settings have loaded.
+  }
+}
+
+async function persist(next: AppSettings): Promise<void> {
+  const raw = JSON.stringify(next);
+  rememberTheme(next.theme);
+  try {
+    local()?.setItem(PENDING_KEY, raw);
+  } catch {
+    // Storage full or blocked: the IndexedDB write below still counts.
+  }
+  await setSetting(APP_SETTINGS_KEY, next, dbFn());
+  try {
+    if (local()?.getItem(PENDING_KEY) === raw) local()?.removeItem(PENDING_KEY);
+  } catch {
+    // ignored: a stale copy equals what was just stored
+  }
+}
+
 /** Bumped on every local change, so a slower load() never overwrites newer edits (D-054). */
 let localVersion = 0;
 
@@ -128,8 +178,11 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       set({ hydrated: true });
       return get().settings;
     }
-    const settings = mergeSettings(row?.value);
+    const pending = takePending();
+    const settings = mergeSettings(pending ?? row?.value);
     set({ settings, hydrated: true });
+    if (pending) void persist(settings);
+    else if (settings.theme !== defaultAppSettings().theme) rememberTheme(settings.theme);
     return settings;
   },
   update: async (patch) => {
@@ -137,13 +190,13 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
     const cur = get().settings;
     const next = mergeSettings({ ...cur, ...patch, sounds: { ...cur.sounds, ...patch.sounds } });
     set({ settings: next });
-    await setSetting(APP_SETTINGS_KEY, next, dbFn());
+    await persist(next);
   },
   reset: async () => {
     localVersion++;
     const next = defaultAppSettings();
     set({ settings: next });
-    await setSetting(APP_SETTINGS_KEY, next, dbFn());
+    await persist(next);
   },
 }));
 

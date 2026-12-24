@@ -20,6 +20,7 @@ import {
   type SeatId,
 } from "@/engine";
 import { t, tp, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/history";
 
 /** Delta-chip tones (HIST-011): life loss red / gain green, poison purple, commander orange, timers blue. */
 export type Tone = "loss" | "gain" | "poison" | "commander" | "timer" | "neutral";

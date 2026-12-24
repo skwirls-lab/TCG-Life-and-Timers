@@ -10,6 +10,7 @@ import { Button } from "@/components/ui";
 import { PRO_FEATURES } from "@/lib/entitlements/features";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { tPro } from "@/lib/i18n/pro";
 import { useOnline } from "./useOnline";
 import { RestorePurchases } from "./RestorePurchases";

@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Minus, Plus } from "lucide-react";
 import { IconButton } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/tools";
 
 interface Props {
   /** Accessible counter name (used in the − / + labels). */

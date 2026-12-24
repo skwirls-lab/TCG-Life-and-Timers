@@ -61,10 +61,11 @@ test.describe("iPhone Safari", () => {
 test.describe("iPhone, another browser", () => {
   test.use({ userAgent: UA.iosChrome });
 
-  test("says to open the app in Safari first", async ({ page }) => {
+  test("uses its own Share button, with Safari as the fallback", async ({ page }) => {
     const body = await openGuide(page);
     await expect(body).toHaveAttribute("data-platform", "iosOther");
-    await expect(page.getByTestId("install-guide-safari-note")).toContainText("only Safari");
+    await expect(page.getByTestId("install-guide-safari-note")).toContainText("iOS 16.4");
+    await expect(page.getByTestId("install-guide-steps")).toContainText("Share button");
     await expect(page.getByTestId("install-guide-steps")).toContainText("Open this page in Safari");
   });
 });

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { Lightbulb } from "lucide-react";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import type { GameRecord } from "@/lib/records";
 import {
   byPreset,

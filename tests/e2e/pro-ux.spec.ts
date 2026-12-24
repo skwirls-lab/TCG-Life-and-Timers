@@ -173,7 +173,7 @@ test.describe("/pro for a Pro account", () => {
   test("the paywall sheet turns into You're Pro once the account is Pro", async ({ page }) => {
     await page.goto("/settings?pw=1");
     await page.waitForFunction(() => window.__tcgPay?.state().policy === "TIERED");
-    await page.getByTestId("setting-theme-control").selectOption("pro");
+    await page.getByTestId("setting-players-control-8").click();
     await expect(page.getByTestId("paywall")).toBeVisible();
     await expect(page.getByTestId("paywall-buy-monthly")).toBeVisible();
     // e.g. bought in another tab: the entitlement listener flips Pro

@@ -2,59 +2,78 @@
  * Minimal typed i18n (SET-034). Each feature lane owns one JSON file in src/i18n/en/
  * with keys prefixed by its namespace (e.g. "board.*"). Register new files below.
  *
- * Route-scoped dictionaries (not merged here, so they don't ship with every route, PERF-003):
- *   src/i18n/en/pro.json → `tPro` from ./pro.ts (the Pro entry points; keys "pro.*")
+ * Screen-scoped dictionaries don't ship with every route (the board's first load has a hard size
+ * budget, PERF-003). Their keys are part of `MessageKey`, but their text is only there once a
+ * module has imported `@/lib/i18n/scoped/<name>`: every file that uses such a key must import it,
+ * which `npm run lint` (scripts/check-i18n.ts) enforces.
+ *   src/i18n/en/pro.json → `tPro` from ./pro.ts; installGuide.json → `tInstall` from
+ *   ./installGuide.ts (the older pattern, same purpose).
  */
 import common from "@/i18n/en/common.json";
 import engine from "@/i18n/en/engine.json";
-import account from "@/i18n/en/account.json";
 import art from "@/i18n/en/art.json";
 import board from "@/i18n/en/board.json";
 import brand from "@/i18n/en/brand.json";
-import builder from "@/i18n/en/builder.json";
-import history from "@/i18n/en/history.json";
-import historyPast from "@/i18n/en/historyPast.json";
 import install from "@/i18n/en/install.json";
 import legal from "@/i18n/en/legal.json";
-import pay from "@/i18n/en/pay.json";
 import presets from "@/i18n/en/presets.json";
-import profiles from "@/i18n/en/profiles.json";
 import seat from "@/i18n/en/seat.json";
 import setups from "@/i18n/en/setups.json";
 import shell from "@/i18n/en/shell.json";
 import timer from "@/i18n/en/timer.json";
-import tools from "@/i18n/en/tools.json";
+import type account from "@/i18n/en/account.json";
+import type artPages from "@/i18n/en/artPages.json";
+import type builder from "@/i18n/en/builder.json";
+import type history from "@/i18n/en/history.json";
+import type historyPast from "@/i18n/en/historyPast.json";
+import type pay from "@/i18n/en/pay.json";
+import type profiles from "@/i18n/en/profiles.json";
+import type settings from "@/i18n/en/settings.json";
+import type timerSettings from "@/i18n/en/timerSettings.json";
+import type tools from "@/i18n/en/tools.json";
 
 const dictionaries = [
   common,
   engine,
-  account,
   art,
   board,
   brand,
-  builder,
-  history,
-  historyPast,
   install,
   legal,
-  pay,
   presets,
-  profiles,
   seat,
   setups,
   shell,
   timer,
-  tools,
 ] as const;
 
 type Merge<T extends readonly object[]> = T extends readonly [infer H, ...infer R extends object[]]
   ? H & Merge<R>
   : unknown;
 
-export type Messages = Merge<typeof dictionaries>;
+/** Screen-scoped dictionaries: typed here, loaded by `@/lib/i18n/scoped/<name>` (see above). */
+type ScopedDictionaries = [
+  typeof account,
+  typeof artPages,
+  typeof builder,
+  typeof history,
+  typeof historyPast,
+  typeof pay,
+  typeof profiles,
+  typeof settings,
+  typeof timerSettings,
+  typeof tools,
+];
+
+export type Messages = Merge<typeof dictionaries> & Merge<ScopedDictionaries>;
 export type MessageKey = keyof Messages & string;
 
 const messages: Record<string, string> = Object.assign({}, ...dictionaries);
+
+/** Adds a screen-scoped dictionary. Called once by each module in ./scoped. */
+export function registerMessages(dictionary: Record<string, string>): void {
+  Object.assign(messages, dictionary);
+}
 
 /** Translate a key, replacing {name} placeholders. Unknown keys return the key (and warn in dev). */
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {

@@ -9,6 +9,7 @@ import { afterOverlayClose } from "@/features/settings/afterOverlayClose";
 import type { ProFeature } from "@/lib/entitlements/features";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { ComparisonTable } from "./ComparisonTable";
 import { PurchasePanel } from "./PurchasePanel";
 

@@ -10,6 +10,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Button } from "@/components/ui";
 import { aliveSeats } from "@/engine";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/tools";
 import { useBackClose } from "@/lib/hooks/useBackClose";
 import type { Rotation } from "@/lib/ui/rotation";
 import { useGameStore } from "@/state/gameStore";

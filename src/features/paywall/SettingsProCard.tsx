@@ -9,6 +9,7 @@
 import { BadgeCheck, ChevronRight, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { tPro } from "@/lib/i18n/pro";
 import { cn } from "@/lib/ui/cn";
 import { planName, renewalLine, useManageSubscription, useProStatus } from "./useProStatus";

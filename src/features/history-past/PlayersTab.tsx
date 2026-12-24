@@ -8,6 +8,7 @@ import { ChevronRight, MoreVertical, Skull, UserRound } from "lucide-react";
 import { Button, Sheet, Toggle, useSnackbar } from "@/components/ui";
 import { useHold } from "@/lib/hooks/useHold";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import { listProfiles } from "@/lib/profiles/repo";
 import type { PlayerProfile } from "@/lib/profiles/types";
 import {

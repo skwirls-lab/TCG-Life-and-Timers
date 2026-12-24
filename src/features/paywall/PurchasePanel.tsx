@@ -12,7 +12,6 @@ import { signInWithGoogle, useAuth } from "@/lib/auth/store";
 import { rememberCheckoutPlan } from "@/lib/entitlements/purchaseTracking";
 import { useEntitlements } from "@/lib/entitlements/store";
 import {
-  PLACEHOLDER_PRICES,
   plansToShow,
   readPlans,
   salesStatus,
@@ -21,6 +20,7 @@ import {
 } from "@/lib/entitlements/pricing";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { cn } from "@/lib/ui/cn";
 import { ProState } from "./ProState";
 import { RestorePurchases } from "./RestorePurchases";
@@ -108,7 +108,7 @@ function Plans({ testId }: { testId: string }) {
           );
         })}
       </div>
-      {plans.some((p) => p.display === PLACEHOLDER_PRICES[p.id]) && (
+      {plans.some((p) => !p.priceId) && (
         <p className="text-xs text-fg-muted">{t("pay.plans.placeholder")}</p>
       )}
       {busy.kind !== "idle" && (

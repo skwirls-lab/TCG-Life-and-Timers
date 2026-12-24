@@ -7,6 +7,7 @@ import { useMemo, useState } from "react";
 import { Download, History, SlidersHorizontal } from "lucide-react";
 import { IconButton, Tabs } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import { useCan, useLimit } from "@/lib/entitlements/store";
 import {
   activeFilterKeys,

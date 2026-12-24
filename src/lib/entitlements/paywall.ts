@@ -6,6 +6,7 @@
  */
 import { create } from "zustand";
 import type { MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import type { ProFeature } from "./features";
 
 interface PaywallStore {
@@ -92,14 +93,6 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
     free: text("pay.cell.profilesFree"),
     pro: text("pay.cell.unlimited"),
     features: ["profilesUnlimited"],
-  },
-  {
-    id: "themes",
-    area: "customize",
-    label: "pay.row.themes",
-    free: text("pay.cell.defaultThemes"),
-    pro: yes,
-    features: ["themesPro"],
   },
   {
     id: "currentGame",

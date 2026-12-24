@@ -38,6 +38,7 @@ import { confirmReset } from "@/features/history-past/whoWon";
 import { activeGame } from "@/features/setup/startGame";
 import { useLimit } from "@/lib/entitlements/store";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/builder";
 import { cn } from "@/lib/ui/cn";
 import { track } from "@/lib/analytics/telemetry";
 import { flushAutosave, useGameStore } from "@/state/gameStore";

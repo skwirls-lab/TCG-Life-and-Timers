@@ -1,5 +1,6 @@
 "use client";
 /** Sync status store for Settings/Account (SYNC-004). Written by the running engine. */
+import "@/lib/i18n/scoped/account";
 import { create } from "zustand";
 import type { SyncStatus } from "./types";
 

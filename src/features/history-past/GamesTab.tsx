@@ -4,6 +4,8 @@ import { Clock, Lock, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import type { GameRecord } from "@/lib/records";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
+import "@/lib/i18n/scoped/history";
 import { cn } from "@/lib/ui/cn";
 import { dateText, durationText, outcomeText, winnerPlayers } from "./format";
 
