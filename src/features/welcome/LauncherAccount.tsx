@@ -16,6 +16,7 @@ import { startCloud } from "@/lib/account/cloud";
 import { signInWithGoogle, useAuth } from "@/lib/auth/store";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/account";
 import {
   launcherAccountView,
   readWelcomeChoice,

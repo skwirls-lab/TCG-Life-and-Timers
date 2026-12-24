@@ -10,6 +10,7 @@ import { useEffect, useId, useState } from "react";
 import { AppMark } from "@/components/brand/AppMark";
 import { Button } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/account";
 import { cn } from "@/lib/ui/cn";
 
 export interface WelcomeScreenProps {

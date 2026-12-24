@@ -12,6 +12,7 @@ import { ArtBackground } from "@/features/art/ArtBackground";
 import { ArtEditor } from "@/features/art/ArtPicker";
 import { ColorsPicker } from "@/features/backgrounds/ColorsPicker";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/art";
 import { artistCredit } from "@/lib/scryfall";
 
 /** Board seats are roughly 3:2 as their player sees them; there is no seat to measure here. */

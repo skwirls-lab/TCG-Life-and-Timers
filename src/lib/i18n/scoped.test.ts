@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const SCOPED = ["builder", "historyPast"];
+const SCOPED = ["account", "art", "builder", "historyPast"];
 const SRC = resolve(__dirname, "../..");
 
 function sources(dir: string): string[] {

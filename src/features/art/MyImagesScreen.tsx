@@ -15,6 +15,7 @@ import { listUploads, MAX_ART_NAME, renameArt, type ArtRow } from "@/lib/art/rep
 import { useAuth } from "@/lib/auth/store";
 import { useLimit } from "@/lib/entitlements/store";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/art";
 import { useDispatch, useGameValue } from "@/state/gameStore";
 import { ArtBackground } from "./ArtBackground";
 import { UploadButton } from "./UploadButton";

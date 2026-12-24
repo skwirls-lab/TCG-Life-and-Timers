@@ -22,6 +22,7 @@ import { useEntitlements } from "@/lib/entitlements/store";
 import { signInWithGoogle, signOut, useAuth } from "@/lib/auth/store";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/account";
 import { describeSyncStatus, useSyncStatus } from "@/lib/sync/status";
 import { AccountProSection } from "@/features/paywall/AccountProSection";
 import { RestorePurchases } from "@/features/paywall/RestorePurchases";

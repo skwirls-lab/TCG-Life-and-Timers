@@ -8,6 +8,7 @@ import { optionTitle } from "@/lib/art/picker";
 import { getScryfall, isOfflineError } from "@/lib/art/scryfall";
 import { artistCredit, isAbortError, type ArtOption } from "@/lib/scryfall";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/art";
 import { OfflineNotice } from "./CardSearch";
 
 interface Props {

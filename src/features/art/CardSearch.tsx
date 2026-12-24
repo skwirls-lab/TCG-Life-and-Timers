@@ -6,6 +6,7 @@ import { getScryfall, isOfflineError } from "@/lib/art/scryfall";
 import { SEARCH_DEBOUNCE_MS, shouldSuggest } from "@/lib/art/picker";
 import { isAbortError } from "@/lib/scryfall";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/art";
 import { useOnline } from "./useOnline";
 
 interface Props {

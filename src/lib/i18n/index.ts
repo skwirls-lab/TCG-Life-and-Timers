@@ -4,6 +4,8 @@
  *
  * Scoped dictionaries: typed here like the others, but only shipped with the features that use
  * them, so they don't weigh on every route (PERF-003; /play's first load is at its size cap):
+ *   src/i18n/en/account.json     → import "@/lib/i18n/account"
+ *   src/i18n/en/art.json         → import "@/lib/i18n/art"
  *   src/i18n/en/builder.json     → import "@/lib/i18n/builder"
  *   src/i18n/en/historyPast.json → import "@/lib/i18n/historyPast"
  * scoped.test.ts checks that every module using their keys (also) loads them.
@@ -12,8 +14,8 @@
  */
 import common from "@/i18n/en/common.json";
 import engine from "@/i18n/en/engine.json";
-import account from "@/i18n/en/account.json";
-import art from "@/i18n/en/art.json";
+import type account from "@/i18n/en/account.json";
+import type art from "@/i18n/en/art.json";
 import board from "@/i18n/en/board.json";
 import brand from "@/i18n/en/brand.json";
 import type builder from "@/i18n/en/builder.json";
@@ -34,8 +36,6 @@ import whoWon from "@/i18n/en/whoWon.json";
 const dictionaries = [
   common,
   engine,
-  account,
-  art,
   board,
   brand,
   history,
@@ -57,7 +57,7 @@ type Merge<T extends readonly object[]> = T extends readonly [infer H, ...infer 
   : unknown;
 
 /** Loaded by their own modules (see above). */
-type Scoped = typeof builder & typeof historyPast;
+type Scoped = typeof account & typeof art & typeof builder & typeof historyPast;
 
 export type Messages = Merge<typeof dictionaries> & Scoped;
 export type MessageKey = keyof Messages & string;
