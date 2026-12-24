@@ -162,3 +162,36 @@ test("long partner names fit on a narrow phone: short name shown, full name for 
   const grid = await page.getByTestId("cmd-grid").boundingBox();
   expect(row!.width).toBeGreaterThan(grid!.width * 0.9);
 });
+
+// @req CMD-003 @req SEAT-004
+test("commanders somebody played before are one tap away in the seat panel", async ({ page }) => {
+  const table = "/play?quick=mtg.commander&players=2&seed=7&names=Ada,Ben";
+  await page.goto(table);
+  await expect(page.getByTestId("seat-0-name")).toBeVisible();
+  const first = await page.evaluate(() => {
+    const game = window.__tcg!.getState().session!.game;
+    const [ada, ben] = game.seats.map((s) => s.id);
+    const all: Record<string, unknown>[] = [
+      { type: "SEAT_SET_COMMANDERS", seatId: ada, commanders: ["Atraxa, Praetors' Voice"] },
+      { type: "COUNTER_ADD", counterId: "mtg.life", seatId: ben, delta: -3 },
+      { type: "CONCEDE", seatId: ben },
+    ];
+    for (const a of all) window.__tcg!.dispatch(a as never);
+    return game.id;
+  });
+  await expect(page.getByTestId("game-over")).toBeVisible();
+  await page.evaluate(() => window.__tcgRecordsIdle?.());
+
+  await page.goto(table);
+  await expect
+    .poll(() => page.evaluate(() => window.__tcg?.getState().session?.game.id))
+    .not.toBe(first);
+  await page.getByTestId("seat-1-name").click();
+  await expect(page.getByTestId("seat-commander-0")).toBeVisible();
+  await expect(page.getByTestId("seat-played-0")).toHaveCount(0); // Ben never named one
+  await page.getByTestId("seat-menu-close").click();
+  await page.getByTestId("seat-0-name").click();
+  await page.getByTestId("seat-played-0").click();
+  await expect(page.getByTestId("seat-commander-0")).toHaveValue("Atraxa, Praetors' Voice");
+  await expect(page.getByTestId("seat-played-0")).toHaveCount(0); // already on the seat
+});

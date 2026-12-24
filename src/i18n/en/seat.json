@@ -45,6 +45,7 @@
   "seat.commander.nameN": "Commander {n} name",
   "seat.commander.placeholder": "Commander name",
   "seat.commander.placeholder2": "Partner commander name",
+  "seat.commander.played": "Commanders played before",
   "seat.commander.partner": "Partner commanders",
   "seat.commander.partnerHelp": "Two commanders: damage and tax are tracked per commander.",
   "seat.bg.title": "Backgrounds",

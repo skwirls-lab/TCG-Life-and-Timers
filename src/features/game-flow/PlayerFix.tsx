@@ -9,7 +9,7 @@ import { Button } from "@/components/ui";
 import { TapButton } from "@/components/ui/TapButton";
 import type { Game, Seat } from "@/engine";
 import { CommanderInput } from "@/features/profiles/CommanderInput";
-import { commandersPlayed, deckOf } from "@/features/setup/regulars";
+import { PlayedCommanders, commanderActions } from "@/features/seat/PlayedCommanders";
 import type { Regulars } from "@/features/setup/useRegulars";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/seat";
@@ -57,33 +57,13 @@ export function PlayerFix({
   const people = data.regulars
     .filter((r) => !taken.has(normalizeName(r.name)) && r.name !== seat.name)
     .slice(0, 8);
-  const played = commandersPlayed(
-    { name: seat.name, ...(seat.profileId ? { profileId: seat.profileId } : {}) },
-    game.preset,
-    data.records,
-  ).slice(0, 4);
-
   const rename = (next: string) => {
     setName(next);
     if (next.trim()) onChange(renameSeatActions(seat, next, link));
   };
   const setCommanders = (commanders: string[]) => {
-    const names = commanders.map((c) => c.trim()).filter(Boolean);
-    if (names.join("|") === seat.commanders.join("|")) return;
-    const actions: ActionInput[] = [
-      { type: "SEAT_SET_COMMANDERS", seatId: seat.id, commanders: names },
-    ];
-    // The deck goes with the commander: the profile's own one for it, or none.
-    if (seat.profileId !== undefined) {
-      const deck = deckOf(names, data.decksFor(seat.profileId, game.preset).fitting);
-      actions.push({
-        type: "SEAT_SET_PROFILE",
-        seatId: seat.id,
-        profileId: seat.profileId,
-        ...(deck ? { deckId: deck.id, deckName: deck.name } : {}),
-      });
-    }
-    onChange(actions);
+    const actions = commanderActions(game, seat, commanders, data);
+    if (actions.length) onChange(actions);
   };
 
   return (
@@ -156,23 +136,16 @@ export function PlayerFix({
             onBlur={() => setCommanders([commander, ...seat.commanders.slice(1)])}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
           />
-          {played.length > 0 && (
-            <ul className="mt-2 flex flex-wrap gap-1.5" aria-label={t("gameOver.fix.played")}>
-              {played.map((p) => (
-                <li key={p.commanders.join("|")} className="max-w-full">
-                  <TapButton
-                    className={chipCls}
-                    onTap={() => {
-                      setCommander(p.commanders[0] ?? "");
-                      setCommanders(p.commanders);
-                    }}
-                  >
-                    <span className="truncate">{p.commanders.join(" + ")}</span>
-                  </TapButton>
-                </li>
-              ))}
-            </ul>
-          )}
+          <PlayedCommanders
+            game={game}
+            seat={seat}
+            data={data}
+            testId="game-over-played"
+            onPick={(names) => {
+              setCommander(names[0] ?? "");
+              setCommanders(names);
+            }}
+          />
         </div>
       )}
       <Button block variant="primary" onTap={onDone} data-testid="game-over-fix-done">
