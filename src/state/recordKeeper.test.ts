@@ -1,10 +1,10 @@
 // @req HIST-003 @req HIST-008 @req HIST-031 @req HIST-032
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { seededRng } from "@/engine";
-import { TcgDb } from "@/lib/db";
+import { createGame, createSession, seededRng } from "@/engine";
+import { saveActive, TcgDb } from "@/lib/db";
 import { listRecords } from "@/lib/records";
 import { getBuiltInPreset } from "@/presets";
-import { configureGameStore, resetGameStore, useGameStore } from "./gameStore";
+import { configureGameStore, flushAutosave, resetGameStore, useGameStore } from "./gameStore";
 import {
   configureRecordKeeper,
   finalizeBeforeReset,
@@ -90,6 +90,30 @@ describe("record keeper", () => {
     expect(list[0]!.endedAt).toBe(clock);
   });
 
+  // @req GAME-014 @req HIST-003
+  it("updates the record when the result changes after the end (double knock-out, correction)", async () => {
+    startRecordKeeper(useGameStore);
+    newGame(["Ana", "Ben"]);
+    const only = async () => {
+      await recordKeeperIdle();
+      const list = await listRecords({ db });
+      expect(list).toHaveLength(1);
+      return list[0]!;
+    };
+    act(lifeLoss(0));
+    expect((await only()).winners).toEqual([seat(1)]);
+    act(lifeLoss(1));
+    expect(await only()).toMatchObject({ winners: [], outcome: "draw" });
+    act({ type: "END_GAME", winners: [seat(0)] } as Input);
+    expect(await only()).toMatchObject({ winners: [seat(0)], outcome: "win" });
+    act({ type: "DRAW" } as Input);
+    expect(await only()).toMatchObject({ winners: [], outcome: "draw" });
+    // Other changes to an ended game leave the saved record alone.
+    const before = await only();
+    act(lifeLoss(0, -1));
+    expect(await only()).toEqual(before);
+  });
+
   // @req HIST-032
   it("saves an unfinished game replaced without the Who-won flow; discards trivial ones", async () => {
     startRecordKeeper(useGameStore);
@@ -105,6 +129,25 @@ describe("record keeper", () => {
     await recordKeeperIdle();
     list = await listRecords({ db });
     expect(list).toHaveLength(1);
+  });
+
+  // @req REL-001 @req HIST-031
+  it("a game another tab replaced is not recorded again here", async () => {
+    startRecordKeeper(useGameStore);
+    newGame();
+    act(lifeLoss(0, -3), lifeLoss(1, -2), lifeLoss(2, -1));
+    await flushAutosave();
+    const theirs = createGame(
+      { preset: getBuiltInPreset("mtg.commander")! },
+      seededRng(8),
+      clock + 1000,
+    );
+    await saveActive(createSession(theirs), db, { takeOver: true, changedAt: clock + 1000 });
+    clock += 5000;
+    await useGameStore.getState().takeOverHere();
+    expect(useGameStore.getState().session!.game.id).toBe(theirs.id);
+    await recordKeeperIdle();
+    expect(await listRecords({ db })).toHaveLength(0);
   });
 
   // @req HIST-031

@@ -74,7 +74,9 @@ export function hydrateRecord(stored: StoredRecord | Record<string, unknown>): G
   const winners = players.filter((p) => p.winner).map((p) => p.seatId);
   const startedAt = num(row.startedAt);
   const endedAt = Math.max(startedAt, num(row.endedAt));
-  const outcome: RecordOutcome = winners.length ? "win" : "none";
+  // The sync fields have no outcome: without a winner, a shared first place means a draw.
+  const drew = seats.filter((s) => s.place === 1).length > 1;
+  const outcome: RecordOutcome = winners.length ? "win" : drew ? "draw" : "none";
   const record: GameRecord = {
     id: str(row.id),
     schemaVersion: num(row.schemaVersion, RECORD_SCHEMA_VERSION),

@@ -189,19 +189,18 @@ export function eliminateSeat(
 ): Game {
   const seat = game.seats.find((s) => s.id === seatId);
   if (!seat || seat.eliminated) return game;
-  let g: Game = {
-    ...game,
-    seats: game.seats.map((s) =>
-      s.id === seatId ? { ...s, eliminated: true, eliminatedCause: cause } : s,
-    ),
-    pendingPrompts: game.pendingPrompts.filter((p) => p.seatId !== seatId),
-  };
-  let eventId: string;
-  [g, eventId] = appendEvent(
-    g,
+  const [marked, eventId] = appendEvent(
+    {
+      ...game,
+      seats: game.seats.map((s) =>
+        s.id === seatId ? { ...s, eliminated: true, eliminatedCause: cause } : s,
+      ),
+      pendingPrompts: game.pendingPrompts.filter((p) => p.seatId !== seatId),
+    },
     { kind: cause.kind === "concede" ? "concede" : "eliminate", seatId, meta: causeMeta(cause) },
     now,
   );
+  let g = marked;
   const back: ComebackPoint = {};
   // With one player left the game is over: nothing moves on.
   if (aliveCount(g) > 1) {

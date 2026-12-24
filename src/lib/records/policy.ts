@@ -1,7 +1,7 @@
 /**
  * Record-keeping decisions (HIST-008, HIST-031, HIST-032). Pure.
  */
-import { hasMeaningfulActivity, type Game } from "@/engine";
+import { hasMeaningfulActivity, isDraw, type Game } from "@/engine";
 import { shouldDiscard } from "./activity";
 
 export type WhoWonSetting = "always" | "unclear" | "never";
@@ -39,7 +39,8 @@ export function hasWinner(game: Game): boolean {
 /**
  * HIST-031 decision table:
  * - history off → skip; trivial game (HIST-032) → skip
- * - an ended game was recorded when it ended → skip (unless "always" and no winner)
+ * - an ended game was recorded when it ended → skip (unless "always" and no result: a game that
+ *   simply ended without a winner; a draw is a result)
  * - "never" → save; "always" → prompt unless a winner was detected
  * - "unclear" → prompt when meaningful (≥ 3 changes or ≥ 5 min active) and no winner; else save
  */
@@ -47,7 +48,7 @@ export function resetPlan(game: Game, now: number, setting: WhoWonSetting): Rese
   if (!historyEnabled(game)) return "skip";
   if (shouldDiscard(game, now)) return "skip";
   const winner = hasWinner(game);
-  if (game.status === "ended" && (winner || setting !== "always")) return "skip";
+  if (game.status === "ended" && (winner || isDraw(game) || setting !== "always")) return "skip";
   if (setting === "never") return "save";
   if (setting === "always") return winner ? "save" : "prompt";
   return !winner && hasMeaningfulActivity(game, now) ? "prompt" : "save";
