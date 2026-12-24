@@ -1,5 +1,6 @@
 // @req INP-001 @req INP-002 @req INP-003 @req INP-004 @req INP-006 @req LIFE-001
 import { expect, test, type Page } from "@playwright/test";
+import { touchInput, type Finger } from "./support/touch";
 
 const URL4 =
   "/play?quick=mtg.commander&players=4&seed=7&names=Conner,Josh,JP,Bethany&s.hideSystemBars=0";
@@ -15,14 +16,14 @@ test("four simultaneous touches on four seats all register (INP-001)", async ({ 
   await page.goto(URL4);
   await expect(page.getByTestId("seat-0-name")).toBeVisible();
   await expect(value(page, 3)).toHaveText("40");
-  const points = [];
+  const fingers: Finger[] = [];
   for (let i = 0; i < 4; i++) {
     const c = await centre(page, `seat-${i}-plus`);
-    points.push({ x: c.x, y: c.y, id: i + 1, radiusX: 4, radiusY: 4, force: 1 });
+    fingers.push({ x: c.x, y: c.y, id: i + 1 });
   }
-  const cdp = await page.context().newCDPSession(page);
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: points });
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  const touch = await touchInput(page);
+  await touch.down(fingers);
+  await touch.up();
   for (let i = 0; i < 4; i++) await expect(value(page, i)).toHaveText("41");
 });
 

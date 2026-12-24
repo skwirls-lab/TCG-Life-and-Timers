@@ -188,6 +188,12 @@ test.describe("full screen", () => {
     await page.goto("/play?quick=mtg.commander&players=4&seed=7&s.hideSystemBars=0");
     await openMenu(page);
     const item = page.getByTestId("center-menu-fullscreen");
+    if (!(await page.evaluate(() => "requestFullscreen" in document.documentElement))) {
+      // iPhone Safari (and Playwright's WebKit) can't show a page full screen: no item (PWA-006).
+      await expect(page.getByTestId("toolbar-settings")).toBeVisible();
+      await expect(item).toHaveCount(0);
+      return;
+    }
     await expect(item).toHaveAttribute("aria-pressed", "false");
     await item.click();
     await expect.poll(() => page.evaluate(() => document.fullscreenElement !== null)).toBe(true);

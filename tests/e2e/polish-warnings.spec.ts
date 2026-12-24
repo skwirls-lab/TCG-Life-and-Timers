@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { menuTap } from "./support/menu";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { pageReady } from "./support/ready";
 import { gotoClockBoard, timerState } from "./support/timer";
 
 async function setBank(page: Page, index: number, bankMs: number) {
@@ -110,6 +111,7 @@ test("the warnings sub-page (next game's defaults) is accessible; presets reset 
   page,
 }) => {
   await page.goto("/settings");
+  await pageReady(page);
   await expect(page.getByTestId("settings-scope")).toContainText("next");
   await page.getByTestId("setting-timer.mode-control").selectOption("bank");
   await page.getByTestId("setting-timer.warnings-control").click();

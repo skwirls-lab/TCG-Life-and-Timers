@@ -1,6 +1,9 @@
 // T8.3 consent-gated analytics and error reporting (route interception).
 // @req LEG-004 @req REL-005
 import { expect, test, type Page } from "@playwright/test";
+import { routedRequests } from "./support/network";
+
+test.use(routedRequests);
 
 const TELEMETRY_HOSTS =
   /(googletagmanager\.com|google-analytics\.com|analytics\.google\.com|firebaseinstallations\.googleapis\.com|firebase\.googleapis\.com|ingest\.sentry\.io)$/;

@@ -5,6 +5,7 @@
 // @req PAY-002 @req PAY-003 @req PAY-004 @req A11Y-002
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { test as offlineTest } from "./support/network";
 
 const FIRESTORE = "http://127.0.0.1:8080/v1/projects/demo-tcg-life/databases/(default)/documents";
 const OWNER = { Authorization: "Bearer owner", "Content-Type": "application/json" };
@@ -90,48 +91,48 @@ async function seedStripeSubscription(uid: string): Promise<string> {
 
 test.describe("pay @emu", () => {
   // @req PAY-003 @req PAY-004
-  test("an entitlement doc unlocks Pro, which survives an offline reload @emu", async ({
-    page,
-    context,
-  }, info) => {
-    await page.goto("/setup?pw=1");
-    const uid = await signIn(page, "pro", info.project.name);
-    await page.getByTestId("setup-next").click();
-    await page.getByTestId("setup-players-7").click();
-    await expect(page.getByTestId("paywall")).toBeVisible();
-    await page.getByTestId("paywall-close").click();
-    await expect(page.getByTestId("paywall")).toHaveCount(0);
-
-    await grantPro(uid);
-    await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
-    await page.getByTestId("setup-players-7").click();
-    await expect(page.getByTestId("setup-players-7")).toHaveAttribute("aria-checked", "true");
-    await expect(page.getByTestId("paywall")).toHaveCount(0);
-
-    // Offline: the cached, recently verified entitlement keeps Pro (14-day grace, PAY-003).
-    await page.waitForFunction(
-      async () => !!(await navigator.serviceWorker.getRegistration())?.active,
-      undefined,
-      { timeout: 20_000 },
-    );
-    await page.reload();
-    await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
-      timeout: 20_000,
-    });
-    await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
-    await context.setOffline(true);
-    try {
-      await page.reload();
-      await expect(page.getByTestId("setup")).toBeVisible();
-      await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
+  offlineTest(
+    "an entitlement doc unlocks Pro, which survives an offline reload @emu",
+    async ({ page, network }, info) => {
+      await page.goto("/setup?pw=1");
+      const uid = await signIn(page, "pro", info.project.name);
       await page.getByTestId("setup-next").click();
-      await page.getByTestId("setup-players-8").click();
-      await expect(page.getByTestId("setup-players-8")).toHaveAttribute("aria-checked", "true");
+      await page.getByTestId("setup-players-7").click();
+      await expect(page.getByTestId("paywall")).toBeVisible();
+      await page.getByTestId("paywall-close").click();
       await expect(page.getByTestId("paywall")).toHaveCount(0);
-    } finally {
-      await context.setOffline(false);
-    }
-  });
+
+      await grantPro(uid);
+      await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
+      await page.getByTestId("setup-players-7").click();
+      await expect(page.getByTestId("setup-players-7")).toHaveAttribute("aria-checked", "true");
+      await expect(page.getByTestId("paywall")).toHaveCount(0);
+
+      // Offline: the cached, recently verified entitlement keeps Pro (14-day grace, PAY-003).
+      await page.waitForFunction(
+        async () => !!(await navigator.serviceWorker.getRegistration())?.active,
+        undefined,
+        { timeout: 20_000 },
+      );
+      await page.reload();
+      await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
+        timeout: 20_000,
+      });
+      await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
+      await network.goOffline();
+      try {
+        await page.reload();
+        await expect(page.getByTestId("setup")).toBeVisible();
+        await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
+        await page.getByTestId("setup-next").click();
+        await page.getByTestId("setup-players-8").click();
+        await expect(page.getByTestId("setup-players-8")).toHaveAttribute("aria-checked", "true");
+        await expect(page.getByTestId("paywall")).toHaveCount(0);
+      } finally {
+        await network.goOnline();
+      }
+    },
+  );
 
   // @req PAY-002 @req PAY-003 @req A11Y-002
   test("buy monthly → Checkout → success page → You're Pro (plan, Manage) @emu", async ({

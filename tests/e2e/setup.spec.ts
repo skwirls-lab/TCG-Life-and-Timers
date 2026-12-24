@@ -1,6 +1,7 @@
 // @req GAME-001 @req GAME-016 @req LAY-005 @req PRE-003 @req A11Y-002
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { pageReady } from "./support/ready";
 
 interface StoredGame {
   id: string;
@@ -45,6 +46,7 @@ const NAMES = ["Conner", "Josh", "JP", "Bethany"];
 
 async function startFromSetup(page: Page, names = NAMES) {
   await page.goto("/setup");
+  await pageReady(page);
   await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-next").click();
   for (const [i, name] of names.entries())
@@ -55,6 +57,7 @@ async function startFromSetup(page: Page, names = NAMES) {
 
 test("new game from the launcher in at most 6 taps", async ({ page }) => {
   await page.goto("/");
+  await pageReady(page);
   let taps = 0;
   const tap = async (testId: string) => {
     taps++;
@@ -82,6 +85,7 @@ test("new game from the launcher in at most 6 taps", async ({ page }) => {
 
 test("seats can be reordered and the start value changed before starting", async ({ page }) => {
   await page.goto("/setup");
+  await pageReady(page);
   await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-players-3").click();
   await page.getByTestId("setup-layout-topPair").click();
@@ -102,6 +106,7 @@ test("seats can be reordered and the start value changed before starting", async
 
 test("every setup step is accessible", async ({ page }) => {
   await page.goto("/setup");
+  await pageReady(page);
   for (const step of ["preset", "players", "seats", "options"]) {
     await expect(page.getByTestId(`setup-step-${step}`)).toBeVisible();
     await expectNoSeriousA11yViolations(page);

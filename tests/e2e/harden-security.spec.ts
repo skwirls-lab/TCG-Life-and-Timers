@@ -88,6 +88,8 @@ test("no CSP violations across a broad smoke of the app", async ({ page }) => {
   await page.getByTestId("seat-0-name").click();
   await expect(page.getByTestId("seat-menu")).toBeVisible();
   await page.getByTestId("seat-menu-close").click();
+  // Closing steps back over the menu's own history entry; a goto() before that lands is undone.
+  await page.waitForFunction(() => !(history.state as { overlay?: unknown } | null)?.overlay);
   seen.push(...(await report()));
 
   await visit("/tools", "tools-page");

@@ -1,6 +1,7 @@
 // Mobile shell basics (owner feedback): pull-to-refresh works outside the game, the installed
 // app keeps the phone's status and navigation bars, and the installed app has its own pull.
 import { expect, test } from "@playwright/test";
+import { pageReady } from "./support/ready";
 
 const overscroll = () => getComputedStyle(document.documentElement).overscrollBehaviorY;
 
@@ -33,6 +34,7 @@ test("installed app: pulling down from the top shows the refresh indicator", asy
   });
   await page.goto("/settings");
   await expect(page.getByTestId("page-back")).toBeVisible();
+  await pageReady(page);
   const cdp = await page.context().newCDPSession(page);
   const touch = (type: "touchStart" | "touchMove" | "touchEnd", y: number) =>
     cdp.send("Input.dispatchTouchEvent", {
