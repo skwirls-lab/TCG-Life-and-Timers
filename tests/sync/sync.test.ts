@@ -140,12 +140,6 @@ describe("sync across two devices of the same user (emulator)", () => {
     await b.db.settings.put({ key: "app", value: { theme: "dark", haptics: true }, updatedAt: 1 });
     await a.startSync();
     await b.startSync();
-    // B's own first upload has reached the cloud and A before A edits: this test is about what
-    // syncs, not about two devices racing to create users/{uid} (that outcome is timing-dependent).
-    await until(
-      () => a.db.settings.get("app"),
-      (r) => (r?.value as { theme?: string })?.theme === "dark",
-    );
     const me = await saveProfile({ name: "Me", color: "#fff", contrast: false, isMe: true }, a.db);
     await setSetting(
       "app",
