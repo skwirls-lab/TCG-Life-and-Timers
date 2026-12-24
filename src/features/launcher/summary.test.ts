@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createGame, seededRng, type Game } from "@/engine";
 import { getBuiltInPreset } from "@/presets";
-import { canResume, formatClock, formatElapsed, quickStartSummary, resumeSummary } from "./summary";
+import {
+  canResume,
+  formatClock,
+  formatElapsed,
+  quickStartSummary,
+  resumeSummary,
+  whoPlays,
+} from "./summary";
 
 const T0 = 1_700_000_000_000;
 const commander = getBuiltInPreset("mtg.commander")!;
@@ -51,5 +58,14 @@ describe("launcher summaries", () => {
       }),
     ).toEqual({ presetName: "Commander", players: 3, names: ["Conner", "JP"] });
     expect(quickStartSummary({ preset: commander }).players).toBe(4);
+    expect(quickStartSummary({ preset: commander, seats: [{ name: "Player 1" }] }).names).toEqual(
+      [],
+    );
+  });
+
+  it("says who plays: names, how many more, or just the number", () => {
+    expect(whoPlays({ players: 3, names: ["Ann", "Ben", "Cid"] })).toBe("Ann, Ben, Cid");
+    expect(whoPlays({ players: 4, names: ["Ann", "Ben"] })).toBe("Ann, Ben +2");
+    expect(whoPlays({ players: 4, names: [] })).toBe("4 players");
   });
 });

@@ -1,10 +1,11 @@
 "use client";
 /**
- * Launcher `/` (T1.12): Resume card (GAME-016), Presets (saved setups), "Quick start: same as
- * last game" (GAME-001), New game → /setup, and links to History, Tools, Settings and Profiles.
+ * Launcher `/` (T1.12), most likely tap first: Resume (GAME-016), "Same as last game" with its
+ * players (GAME-001), Presets (saved setups), New game → /setup; then small links to History,
+ * Tools, Profiles and Settings.
  * Pro: a dismissible "Go Pro" card for free users, a "Pro" badge for Pro users.
  */
-import { Dices, History, Layers, Play, Plus, Settings, Users, Zap } from "lucide-react";
+import { Dices, History, Play, Plus, Settings, Users, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -15,13 +16,14 @@ import type { NewGameConfig } from "@/engine";
 import { usePageBoot } from "@/features/app-effects/usePageBoot";
 import { LauncherInstallEntry } from "@/features/install/InstallGuide";
 import { LauncherProBadge, LauncherProCard } from "@/features/paywall/LauncherPro";
-import { loadLastConfig } from "@/features/setup/gameConfig";
+import { loadQuickStart } from "@/features/setup/gameConfig";
+import { activeGame, startNewGame } from "@/features/setup/startGame";
 import { SetupTiles } from "@/features/setups/SetupTiles";
-import { startNewGame } from "@/features/setup/startGame";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t } from "@/lib/i18n";
+import { cn } from "@/lib/ui/cn";
 import { useGameStore } from "@/state/gameStore";
-import { canResume, quickStartSummary, resumeSummary } from "./summary";
+import { canResume, quickStartSummary, resumeSummary, whoPlays } from "./summary";
 import { useNow } from "./useNow";
 
 // Sign-in first (welcome + "Sign in to sync"): its own chunk, loaded only where cloud is configured.
@@ -31,7 +33,7 @@ const LauncherAccount = dynamic(() => import("@/features/welcome/LauncherAccount
   loading: () => <div className="min-h-12" />,
 });
 
-function NavTile({
+function NavLink({
   href,
   icon,
   label,
@@ -46,11 +48,9 @@ function NavTile({
     <Link
       href={href}
       data-testid={testId}
-      className="flex min-h-20 flex-col items-center justify-center gap-1 rounded-2xl bg-surface p-3 text-base text-fg transition hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-2xl text-center text-sm leading-tight text-fg-muted transition hover:bg-surface hover:text-fg focus-visible:outline-2 focus-visible:outline-accent"
     >
-      <span aria-hidden className="text-fg-muted">
-        {icon}
-      </span>
+      <span aria-hidden>{icon}</span>
       {label}
     </Link>
   );
@@ -68,22 +68,25 @@ export function Launcher() {
   const [busy, setBusy] = useState(false);
   const cloud = isCloudConfigured();
 
+  // What was really played last: the game as it is now, not as it was set up.
   useEffect(() => {
+    if (loadState !== "loaded") return;
     let alive = true;
-    loadLastConfig()
+    loadQuickStart(game)
       .then((c) => alive && setLast(c))
       .catch(() => {});
     return () => {
       alive = false;
     };
-  }, []);
+  }, [game, loadState]);
 
   const quickStart = async () => {
     if (!last || busy) return;
     setBusy(true);
     try {
       // null: the Who-won prompt was closed, so the current game stays (HIST-031)
-      if (await startNewGame(last)) router.push("/play");
+      const config = (await loadQuickStart(await activeGame()).catch(() => null)) ?? last;
+      if (await startNewGame(config)) router.push("/play");
     } finally {
       setBusy(false);
     }
@@ -131,7 +134,7 @@ export function Launcher() {
             data-testid="launcher-resume"
             className="flex items-center gap-4 rounded-3xl bg-accent/15 p-5 ring-1 ring-accent/50 transition hover:bg-accent/25 focus-visible:outline-2 focus-visible:outline-accent"
           >
-            <span className="flex size-12 items-center justify-center rounded-full bg-accent text-accent-fg">
+            <span className="flex size-12 shrink-0 items-center justify-center rounded-full bg-accent text-accent-fg">
               <Play aria-hidden />
             </span>
             <span className="flex flex-col">
@@ -147,75 +150,78 @@ export function Launcher() {
           </Link>
         )}
 
-        {/* Saved setups ("Presets"): one tap starts the usual pod (hidden when there are none). */}
-        <SetupTiles />
-
-        <div className="flex flex-col gap-3">
-          {quick && (
-            <Button
-              size="lg"
-              variant={summary ? "secondary" : "primary"}
-              block
-              icon={<Zap aria-hidden />}
-              onClick={() => void quickStart()}
-              disabled={busy}
-              data-testid="launcher-quick"
-              className="h-auto flex-col py-3"
+        {quick && (
+          <button
+            type="button"
+            onClick={() => void quickStart()}
+            disabled={busy}
+            data-testid="launcher-quick"
+            className={cn(
+              "flex items-center gap-4 rounded-3xl p-5 text-left transition active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40",
+              summary ? "bg-surface hover:bg-surface-2" : "bg-accent text-accent-fg",
+            )}
+          >
+            <span
+              className={cn(
+                "flex size-12 shrink-0 items-center justify-center rounded-full",
+                summary ? "bg-surface-2 text-accent" : "bg-black/15",
+              )}
             >
-              <span>{t("shell.launcher.quickStart")}</span>
-              <span className="text-sm font-normal">
+              <Zap aria-hidden />
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="text-xl font-semibold">{t("shell.launcher.quickStart")}</span>
+              <span className={cn("line-clamp-2 text-sm", summary && "text-fg-muted")}>
                 {t("shell.launcher.quickSummary", {
                   preset: quick.presetName,
-                  players: quick.players,
+                  who: whoPlays(quick),
                 })}
               </span>
-            </Button>
-          )}
-          <Button
-            size="lg"
-            variant={summary || quick ? "secondary" : "primary"}
-            block
-            icon={<Plus aria-hidden />}
-            onClick={() => router.push("/setup")}
-            data-testid="launcher-new"
-          >
-            {t("launcher.newGame")}
-          </Button>
-        </div>
+            </span>
+          </button>
+        )}
 
-        <nav aria-label={t("shell.launcher.more")} className="grid grid-cols-2 gap-3">
-          <NavTile
+        {/* Saved setups ("Presets"): one tap starts the usual pod (hidden when there are none). */}
+        <SetupTiles played={last !== null} />
+
+        <Button
+          size="lg"
+          variant={summary || quick ? "secondary" : "primary"}
+          block
+          icon={<Plus aria-hidden />}
+          onClick={() => router.push("/setup")}
+          data-testid="launcher-new"
+        >
+          {t("launcher.newGame")}
+        </Button>
+
+        <nav aria-label={t("shell.launcher.more")} className="flex gap-1">
+          <NavLink
             href="/history"
-            icon={<History />}
+            icon={<History size={22} />}
             label={t("shell.launcher.history")}
             testId="launcher-link-history"
           />
-          <NavTile
+          <NavLink
             href="/tools"
-            icon={<Dices />}
+            icon={<Dices size={22} />}
             label={t("shell.launcher.tools")}
             testId="launcher-link-tools"
           />
-          <NavTile
-            href="/settings"
-            icon={<Settings />}
-            label={t("shell.launcher.settings")}
-            testId="launcher-link-settings"
-          />
-          <NavTile
+          <NavLink
             href="/profiles"
-            icon={<Users />}
+            icon={<Users size={22} />}
             label={t("shell.launcher.profiles")}
             testId="launcher-link-profiles"
           />
-          <NavTile
-            href="/builder"
-            icon={<Layers />}
-            label={t("shell.launcher.presets")}
-            testId="launcher-link-presets"
+          <NavLink
+            href="/settings"
+            icon={<Settings size={22} />}
+            label={t("shell.launcher.settings")}
+            testId="launcher-link-settings"
           />
         </nav>
-        {/* Pro: below the tiles, so its late arrival (after entitlement sync) never shifts them */}
+        {/* Pro: below the links, so its late arrival (after entitlement sync) never shifts them */}
         <LauncherProCard />
         {loadState === "loading" && (
           <p className="text-center text-sm text-fg-subtle" aria-live="polite">
