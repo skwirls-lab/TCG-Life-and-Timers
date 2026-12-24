@@ -79,7 +79,8 @@ function measure(page: Page): Promise<string[]> {
         const el = q(`seat-${i}-${id}`);
         if (!el) continue;
         const r = parts.get(id)!;
-        if (Math.min(r.r - r.l, r.b - r.t) < 44) problems.push(`${who}: ${id} is under 44 px`);
+        // 44 px, give or take rounding: WebKit measures turned boxes a hair smaller.
+        if (Math.min(r.r - r.l, r.b - r.t) < 43.9) problems.push(`${who}: ${id} is under 44 px`);
       }
       // No visible text below 11 px, and none cut off inside its button.
       for (const el of q(`seat-${i}`)!.querySelectorAll<HTMLElement>("span, button, p")) {
