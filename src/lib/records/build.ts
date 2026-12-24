@@ -268,12 +268,16 @@ export function buildRecord(game: Game, opts: BuildOptions): GameRecord {
   const { winners, outcome } = resolveOutcome(game, opts.decision);
   const winnerSet = new Set(winners);
   const elims = eliminations(game);
-  const elimOrder = new Map(elims.map((e, i) => [e.seatId, i + 1]));
   const positions = turnPositions(game);
   const walls = turnDurations(game);
   const cmd = commanderDamage(game);
 
   const table = roster(game);
+  // Places count the players in the record only (not, say, the first stay of one who came back).
+  const listed = new Set(table.map(({ seat }) => seat.id));
+  const elimOrder = new Map(
+    elims.filter((e) => listed.has(e.seatId)).map((e, i) => [e.seatId, i + 1]),
+  );
   let players: RecordPlayer[] = table.map(({ seat, left }, seatIndex) => {
     const finals: Record<string, number> = left ? departedFinals(game, left) : {};
     for (const v of seatCounters(game, seat.id)) {

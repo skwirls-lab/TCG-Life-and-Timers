@@ -284,7 +284,14 @@ describe("buildRecord", () => {
     const q = new Play(names("Ana", "Ben", "Cy"));
     q.wait(MIN).do({ type: "SEAT_REMOVE", seatId: "s3" });
     q.wait(MIN).do({ type: "SEAT_ADD", seat: { name: "cy" } });
-    expect(buildRecord(q.g, { now: q.now }).playerCount).toBe(3);
+    q.wait(MIN).life("s2", -40);
+    q.wait(MIN).life("s4", -40);
+    const again = buildRecord(q.g, { now: q.now });
+    expect(again.players.map((x) => [x.name, x.place])).toEqual([
+      ["Ana", 1],
+      ["Ben", 3],
+      ["cy", 2],
+    ]);
   });
 
   it("classifies elimination causes", () => {
