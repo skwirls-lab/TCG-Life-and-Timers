@@ -73,8 +73,8 @@ export function ExportFirst() {
       >
         {tData("accountData.exportFirst")}
       </Button>
-      <p role="status" className="text-sm text-fg-muted empty:hidden">
-        {msg}
+      <p role="status" className="text-sm text-fg-muted">
+        {msg ?? tData("accountData.exportFirst.note")}
       </p>
     </div>
   );
