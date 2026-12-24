@@ -18,6 +18,7 @@ import { ThumbnailPicker, layoutThumbOptions } from "@/features/settings/Thumbna
 import { SaveSetupSheet } from "@/features/setups/SaveSetupSheet";
 import { afterSetupStart, loadSetupRefs, resolveGameType } from "@/features/setups/actions";
 import {
+  draftFromGame,
   draftFromSetupState,
   draftsEqual,
   stateFromSetup,
@@ -59,7 +60,7 @@ import {
   toNewGameConfig,
   type SetupState,
 } from "./setupModel";
-import { startNewGame } from "./startGame";
+import { activeGame, startNewGame } from "./startGame";
 import { StepTabs } from "./StepTabs";
 import { useRegulars } from "./useRegulars";
 
@@ -77,7 +78,8 @@ function defaultPreset(): Preset {
   return getBuiltInPreset(DEFAULT_PRESET_ID)!;
 }
 
-const setupIdInUrl = () => new URLSearchParams(window.location.search).get("setup");
+/** `/setup?setup=<id>` opens a preset for changes, `/setup?last=1` the last game. */
+const urlParam = (name: string) => new URLSearchParams(window.location.search).get(name);
 
 export function SetupWizard() {
   usePageBoot({ resume: false });
@@ -102,8 +104,14 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
   const [path, setPath] = useState<number[]>(() => draft?.path ?? [0]);
   const [starting, setStarting] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
-  /** Something else decides what is shown (a restored draft, a preset, the player). */
+  /** What is shown is decided (a restored draft, a preset, or the player changed something). */
   const settled = useRef(draft !== null);
+  /** The player's own changes: from then on nothing that is still loading may replace them. */
+  const change = (next: (s: SetupState) => SetupState) => {
+    settled.current = true;
+    setState(next);
+  };
+  const choice = useRef(0);
   const regulars = useRegulars();
 
   const stepIndex = path.at(-1)!;
@@ -120,24 +128,26 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
   }, [live, path, state, preset, source, starting]);
   useEffect(() => () => leaveSetupDraft(), []);
 
-  // What this setup opens with: the saved setup in the URL ("Edit before starting"), else the
-  // game that was played last with its stored defaults (SET-012).
+  // What this setup opens with: the preset or the last game named in the URL ("Edit before
+  // starting"), else the game type that was played last with its stored defaults (SET-012).
   useEffect(() => {
     if (settled.current) return;
     let alive = true;
     void (async () => {
-      const id = setupIdInUrl();
-      if (id) {
-        const setup = await getSetup(id).catch(() => undefined);
-        const gameType = setup && (await resolveGameType(setup));
-        if (!setup || !gameType) return;
-        const loaded = stateFromSetup(setup, gameType, await loadSetupRefs(setup));
+      const id = urlParam("setup");
+      const game = !id && urlParam("last") ? await activeGame() : null;
+      if (id || game) {
+        const setup = id ? await getSetup(id).catch(() => undefined) : undefined;
+        const opened = setup ?? (game ? draftFromGame(game) : undefined);
+        const gameType = opened && ((await resolveGameType(opened)) ?? game?.preset);
+        if (!opened || !gameType) return;
+        const loaded = stateFromSetup(opened, gameType, await loadSetupRefs(opened));
         if (!alive) return;
         settled.current = true;
         setPreset(gameType);
         setState(loaded);
         setPath([SEATS_STEP]);
-        setSource({ setup, baseline: draftFromSetupState(loaded, gameType) });
+        if (setup) setSource({ setup, baseline: draftFromSetupState(loaded, gameType) });
         return;
       }
       const lastId = await lastPlayedPreset().catch(() => undefined);
@@ -155,8 +165,10 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
 
   const choosePreset = async (p: Preset) => {
     settled.current = true;
-    setPreset(p);
+    const mine = ++choice.current;
     const defaults = await getPresetDefaults(p.id).catch(() => undefined);
+    if (mine !== choice.current) return; // another card was tapped meanwhile
+    setPreset(p);
     setState((s) => switchGame(s, p, defaults));
   };
 
@@ -284,7 +296,7 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
 
       {step === "players" && (
         <div className="pt-3">
-          <PlayersStep state={state} preset={preset} can78={can78} onChange={setState} />
+          <PlayersStep state={state} preset={preset} can78={can78} onChange={change} />
         </div>
       )}
 
@@ -295,14 +307,14 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
             preset={preset}
             data={regulars}
             can78={can78}
-            onChange={setState}
+            onChange={change}
           />
         </div>
       )}
 
       {step === "options" && (
         <div className="pt-3">
-          <OptionsStep state={state} preset={preset} onChange={setState} />
+          <OptionsStep state={state} preset={preset} onChange={change} />
           {verifyItems.length > 0 && (
             <div
               className="mt-4 flex items-start gap-2 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-sm"

@@ -5,7 +5,7 @@
  * Tools, Profiles and Settings.
  * Pro: a dismissible "Go Pro" card for free users, a "Pro" badge for Pro users.
  */
-import { Dices, History, Play, Plus, Settings, Users, Zap } from "lucide-react";
+import { Dices, History, Pencil, Play, Plus, Settings, Users, Zap } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -151,34 +151,48 @@ export function Launcher() {
         )}
 
         {quick && (
-          <button
-            type="button"
-            onClick={() => void quickStart()}
-            disabled={busy}
-            data-testid="launcher-quick"
+          <div
             className={cn(
-              "flex items-center gap-4 rounded-3xl p-5 text-left transition active:scale-[0.99] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-40",
-              summary ? "bg-surface hover:bg-surface-2" : "bg-accent text-accent-fg",
+              "flex items-stretch overflow-hidden rounded-3xl",
+              summary ? "bg-surface" : "bg-accent text-accent-fg",
             )}
           >
-            <span
-              className={cn(
-                "flex size-12 shrink-0 items-center justify-center rounded-full",
-                summary ? "bg-surface-2 text-accent" : "bg-black/15",
-              )}
+            <button
+              type="button"
+              onClick={() => void quickStart()}
+              disabled={busy}
+              data-testid="launcher-quick"
+              className="flex min-w-0 flex-1 items-center gap-4 rounded-3xl p-5 pr-2 text-left transition active:scale-[0.99] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current disabled:opacity-40"
             >
-              <Zap aria-hidden />
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="text-xl font-semibold">{t("shell.launcher.quickStart")}</span>
-              <span className={cn("line-clamp-2 text-sm", summary && "text-fg-muted")}>
-                {t("shell.launcher.quickSummary", {
-                  preset: quick.presetName,
-                  who: whoPlays(quick),
-                })}
+              <span
+                className={cn(
+                  "flex size-12 shrink-0 items-center justify-center rounded-full",
+                  summary ? "bg-surface-2 text-accent" : "bg-black/15",
+                )}
+              >
+                <Zap aria-hidden />
               </span>
-            </span>
-          </button>
+              <span className="flex min-w-0 flex-col">
+                <span className="text-xl font-semibold">{t("shell.launcher.quickStart")}</span>
+                <span className={cn("line-clamp-2 text-sm", summary && "text-fg-muted")}>
+                  {t("shell.launcher.quickSummary", {
+                    preset: quick.presetName,
+                    who: whoPlays(quick),
+                  })}
+                </span>
+              </span>
+            </button>
+            {/* Same people, another deck: the last game opened at its seats. */}
+            <Link
+              href="/setup?last=1"
+              aria-label={t("shell.launcher.quickEdit")}
+              title={t("shell.launcher.quickEdit")}
+              data-testid="launcher-quick-edit"
+              className="flex w-14 shrink-0 items-center justify-center rounded-3xl focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-current"
+            >
+              <Pencil aria-hidden size={22} />
+            </Link>
+          </div>
         )}
 
         {/* Saved setups ("Presets"): one tap starts the usual pod (hidden when there are none). */}

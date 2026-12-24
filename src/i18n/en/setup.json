@@ -12,8 +12,8 @@
   "shell.setup.seat.name": "Seat {n} name",
   "shell.setup.seat.placeholder": "Player {n}",
   "shell.setup.seat.load": "Load a profile into seat {n}",
-  "shell.setup.seat.up": "Move seat {n} up",
-  "shell.setup.seat.down": "Move seat {n} down",
+  "shell.setup.seat.up": "Move up: seat {n}",
+  "shell.setup.seat.down": "Move down: seat {n}",
   "shell.setup.seat.remove": "Remove seat {n}",
   "shell.setup.seat.commander": "Seat {n} commander",
   "shell.setup.seat.partner": "Seat {n} partner commander",
@@ -69,5 +69,6 @@
   "shell.setup.builderLink": "My game types",
   "shell.setup.seat.color": "Seat {n} color",
   "shell.setup.seat.deck": "Deck",
-  "shell.setup.seat.with": "+ {name}"
+  "shell.setup.seat.with": "+ {name}",
+  "shell.setup.seat.useNamed": "Use {name}'s profile"
 }

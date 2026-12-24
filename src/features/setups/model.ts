@@ -29,6 +29,7 @@ import {
 } from "@/features/setup/setupModel";
 import { normalizeLayoutId } from "@/features/settings/layoutVariants";
 import type { Deck, PlayerProfile } from "@/lib/profiles/types";
+import { isDefaultName } from "@/lib/records/identity";
 import {
   MAX_SETUP_NAME,
   SetupDraftSchema,
@@ -114,7 +115,10 @@ export function draftFromSetupState(state: SetupState, preset: Preset): SetupDra
   });
 }
 
-/** "Save as preset" from the game menu: the running game's config and seats. */
+/**
+ * "Save as preset" from the game menu, and "same as last game" opened for changes: the game's
+ * config and seats. ("Player 3" is a seat nobody named, so it stays without a name.)
+ */
 export function draftFromGame(game: Game): SetupDraft {
   const preset = game.preset;
   const primary = primaryCounter(preset);
@@ -122,7 +126,7 @@ export function draftFromGame(game: Game): SetupDraft {
   const seats = game.seats.map((s): SavedSetupSeat => {
     const threshold = game.perSeatThreshold[s.id]?.[primary.id];
     return compact({
-      name: s.name.trim().slice(0, SEAT_NAME_MAX),
+      name: isDefaultName(s.name) ? "" : s.name.trim().slice(0, SEAT_NAME_MAX),
       color: s.color,
       contrast: s.contrast ? true : undefined,
       profileId: s.profileId,

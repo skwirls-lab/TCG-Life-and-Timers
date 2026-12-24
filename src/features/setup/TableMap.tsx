@@ -11,7 +11,9 @@ import type { SetupSeat } from "./setupModel";
 
 /** Every seat stays a comfortable target, however many share the picture. */
 const MIN_TILE = 44;
-const WIDTH = 90;
+/** Space around a tile (px, both sides together). */
+const GAP = 3;
+const WIDTH = 2 * (MIN_TILE + GAP);
 
 const EDGE: Record<number, string> = {
   0: "inset-x-1/4 bottom-1 h-0.5",
@@ -34,7 +36,7 @@ export function TableMap({
   const variants = layoutVariantsFor(seats.length);
   const variant = variants.find((v) => v.id === layoutId) ?? variants[0];
   if (!variant) return null;
-  const size = (min: number, of: number) => Math.max(of, Math.ceil(MIN_TILE / min));
+  const size = (min: number, of: number) => Math.max(of, Math.ceil((MIN_TILE + GAP) / min));
   const rects = variant.seats.map((s) => s.rect);
   const height = size(Math.min(...rects.map((r) => r.h)), WIDTH);
   const width = size(Math.min(...rects.map((r) => r.w)), WIDTH);
@@ -64,10 +66,10 @@ export function TableMap({
               active === i && "ring-2 ring-fg",
             )}
             style={{
-              left: `calc(${x * 100}% + 1.5px)`,
-              top: `calc(${y * 100}% + 1.5px)`,
-              width: `calc(${w * 100}% - 3px)`,
-              height: `calc(${h * 100}% - 3px)`,
+              left: `calc(${x * 100}% + ${GAP / 2}px)`,
+              top: `calc(${y * 100}% + ${GAP / 2}px)`,
+              width: `calc(${w * 100}% - ${GAP}px)`,
+              height: `calc(${h * 100}% - ${GAP}px)`,
               background: seat.color,
             }}
           >

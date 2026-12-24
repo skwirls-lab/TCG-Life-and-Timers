@@ -13,6 +13,7 @@ import { useEntitlements } from "@/lib/entitlements/store";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/setup";
 import { getProfile, saveDeck } from "@/lib/profiles/repo";
+import type { PlayerProfile } from "@/lib/profiles/types";
 import { cn } from "@/lib/ui/cn";
 import { commandersPlayed, deckOf, worthADeck } from "./regulars";
 import {
@@ -77,14 +78,23 @@ export function SeatRow({
   const partnerField = partners && active && (partnerOpen || with2nd);
   const link = seatLink(seat, preset);
   const owner = link.profileId ? (seat.profileName ?? seat.name) : null;
+  /** Somebody typed the name of a saved profile: one tap makes the game count for it. */
+  const known = active && !owner ? data.profileNamed(seat.name) : undefined;
+  const linkKnown = (profile: PlayerProfile) => {
+    const deck = deckOf(seat.commanders, data.decksFor(profile.id, preset).fitting);
+    onChange((s) => applyProfile(s, i, deck ? { profile, deck } : { profile }, preset));
+  };
 
-  const setCommander = (slot: number, name: string) =>
+  const setCommander = (slot: 0 | 1, name: string) => {
+    // Emptying the partner's field must not take it away while it is being typed in.
+    if (slot === 1) setPartnerOpen(true);
     onChange((s) => {
       const list = [...s.seats[i]!.commanders];
       while (list.length < slot) list.push("");
       list[slot] = name;
       return updateSeat(s, i, { commanders: list });
     });
+  };
 
   const recent = useSuggestions({
     index: i,
@@ -219,6 +229,18 @@ export function SeatRow({
                     {t("shell.setup.seat.deck")}
                   </button>
                 </>
+              ) : known ? (
+                <button
+                  type="button"
+                  data-testid={`setup-seat-${i}-known`}
+                  onClick={() => linkKnown(known)}
+                  className={cn(tool, "min-w-0 bg-accent/15 text-accent")}
+                >
+                  <UserRound aria-hidden size={16} className="shrink-0" />
+                  <span className="truncate">
+                    {t("shell.setup.seat.useNamed", { name: known.name })}
+                  </span>
+                </button>
               ) : (
                 <button
                   type="button"

@@ -8,6 +8,7 @@
   "shell.launcher.resume": "Resume game",
   "shell.launcher.resumeSummary": "{preset} · {players} players · {elapsed}",
   "shell.launcher.quickStart": "Same as last game",
+  "shell.launcher.quickEdit": "Change the last game before starting",
   "shell.launcher.quickSummary": "{preset} · {who}",
   "shell.launcher.players": "{players} players",
   "shell.launcher.more": "More",

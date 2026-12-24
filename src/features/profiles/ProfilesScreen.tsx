@@ -412,7 +412,7 @@ function ProfileEditor({
           <HoldButton
             label={t("seat.profiles.delete")}
             testId="profile-delete"
-            className="mt-4 min-h-12 rounded-xl border border-danger/40 px-4 text-danger"
+            className="mt-4 min-h-12 rounded-xl border border-danger/40 px-4 text-danger-text"
             onConfirm={() => void deleteProfile(id).then(onDeleted)}
           >
             {t("seat.profiles.delete")}
