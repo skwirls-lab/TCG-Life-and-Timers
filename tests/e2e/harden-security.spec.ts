@@ -1,6 +1,7 @@
 // T8.4 security headers (PRD §19.6): response headers + zero CSP violations in a broad smoke.
 // @req LEG-001 @req LEG-002 @req LEG-006
 import { expect, test, type Page } from "@playwright/test";
+import { overlaysSettled } from "./support/ready";
 
 const QUICK = "/play?quick=mtg.commander&players=4&seed=7&names=Conner,Josh,JP,Bethany";
 
@@ -88,6 +89,7 @@ test("no CSP violations across a broad smoke of the app", async ({ page }) => {
   await page.getByTestId("seat-0-name").click();
   await expect(page.getByTestId("seat-menu")).toBeVisible();
   await page.getByTestId("seat-menu-close").click();
+  await overlaysSettled(page);
   seen.push(...(await report()));
 
   await visit("/tools", "tools-page");

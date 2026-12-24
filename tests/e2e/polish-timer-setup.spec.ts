@@ -3,6 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { customClock } from "./support/setup";
 import { menuTap } from "./support/menu";
+import { pageReady } from "./support/ready";
 
 const CORNER = { position: { x: 12, y: 12 } };
 
@@ -39,6 +40,7 @@ const storedTimer = async (page: Page) =>
 
 async function toOptions(page: Page) {
   await page.goto("/setup");
+  await pageReady(page);
   await expect(page.getByTestId("setup")).toBeVisible();
   for (let i = 0; i < 3; i++) await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-clock")).toBeVisible();
@@ -90,6 +92,7 @@ test("setup with a 20-min chess clock → START and 20:00 clocks; saved as defau
 // @req SET-010 @req SET-012
 test("without a game, timer rows edit the next game's timer defaults", async ({ page }) => {
   await page.goto("/settings");
+  await pageReady(page);
   await expect(page.getByTestId("settings-scope")).toContainText("next");
   const mode = page.getByTestId("setting-timer.mode-control");
   await expect(mode).toBeEnabled();
@@ -107,6 +110,7 @@ test("without a game, timer rows edit the next game's timer defaults", async ({ 
 // @req TMR-001
 test("every clock mode in setup is free, even with the paywall on", async ({ page }) => {
   await page.goto("/setup?pw=1");
+  await pageReady(page);
   await page.waitForFunction(() => window.__tcgPay?.state().policy === "TIERED");
   for (let i = 0; i < 3; i++) await page.getByTestId("setup-next").click();
   await customClock(page);

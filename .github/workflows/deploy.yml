@@ -1,88 +1,209 @@
 name: Deploy
-# Every push to `main` builds the static export (public config from .env.production) and deploys
-# it to Firebase Hosting together with the Firestore rules and indexes, the Storage rules and the
-# Cloud Functions (DEPLOY.md Parts 4 and 5). Hosting has two targets (.firebaserc): `app` (the PWA,
-# site tcgtempo) and `site` (the marketing site in site/, deployed as-is, site tcgtempo-site). The
-# site deploys in its own step that is skipped with a notice while the tcgtempo-site Hosting site
-# doesn't exist yet, and never fails the run. Pull requests from this repository get a preview
-# channel for each. Authentication is keyless Workload Identity Federation when the
-# GCP_WIF_PROVIDER and GCP_SERVICE_ACCOUNT repository variables are set, or a
-# FIREBASE_SERVICE_ACCOUNT JSON key secret (main only). With neither, the jobs skip.
+# A push to `main` runs the essential checks below in parallel (about 4 minutes) and goes live only
+# when all of them pass (DEPLOY.md Parts 4 and 5). `workflow_dispatch` (Actions → Deploy → Run
+# workflow) does the same by hand: on `main` it checks and deploys, on another branch it only checks.
+# Pull requests run the same checks and, when previews are set up, get a preview URL.
+# The full browser matrix, the emulator e2e tests and Lighthouse run next to this in ci.yml ("Full
+# tests"): they don't hold up a deploy, and a failure there turns the commit red.
+#
+# Docs-only pushes start nothing. CHANGELOG.md is app content (the What's new page is built from it).
 on:
   push:
     branches: [main]
+    paths: ["**", "!**/*.md", "!docs/**", "!LICENSE", "CHANGELOG.md"]
   pull_request:
+    paths: ["**", "!**/*.md", "!docs/**", "!LICENSE", "CHANGELOG.md"]
   workflow_dispatch:
 
+# Releases run one at a time, in push order, and none is ever canceled half-way: a push that arrives
+# while another one is being checked or deployed waits for it (if several wait, only the newest is
+# kept; it contains the others). That also keeps an older commit from landing on top of a newer
+# one. Only a pull request's outdated run is canceled.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('deploy-pr-{0}', github.event.pull_request.number) || format('deploy-{0}', github.ref) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Least privilege: only the two jobs that sign in to Google Cloud add `id-token: write`.
 permissions:
   contents: read
-  id-token: write # needed to mint the GitHub OIDC token for Workload Identity Federation
 
 env:
   FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID || 'tcgtempo' }}
-  # Hosting site behind the `site` target (.firebaserc); created by hand (DEPLOY.md, Marketing site).
+  # Hosting site behind the `site` target (.firebaserc, DEPLOY.md Part 10).
   MARKETING_SITE_ID: tcgtempo-site
 
 jobs:
+  # --- Essential checks -------------------------------------------------------------------------
+  static:
+    name: Types, lint, data
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          functions: "true"
+      - name: Types, lint, formatting (G-STATIC)
+        run: npm run typecheck && npm run lint && npm run format:check
+      - name: Cloud Functions compile
+        run: npm --prefix functions run build
+      - name: Presets (G-PRESETS)
+        run: npm run check:presets
+      - name: Trace (G-TRACE)
+        run: npm run check:trace
+      - name: Hosting config in sync with headers.ts
+        run: npm run check:hosting
+
+  unit:
+    name: Unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Unit + coverage (G-UNIT)
+        run: npm run test:unit -- --coverage
+
+  build:
+    name: Production build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Static export + bundle budget (G-BUILD)
+        # out/ with the production .env; the budget is measured on the exported HTML
+        run: npm run build && npm run check:bundle
+      # The deploy publishes exactly this export; it isn't built a second time.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-export
+          path: out
+          if-no-files-found: error
+          retention-days: 7
+
+  emulators:
+    name: Rules, functions, sync
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          functions: "true"
+          java: "true"
+      - name: Security rules (G-RULES)
+        run: npm run test:rules
+      - name: Cloud Functions (G-FUNCS)
+        run: npm run test:functions
+      - name: Cloud sync between devices
+        run: npm run test:sync
+
+  smoke:
+    name: Smoke tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: chromium
+      - run: npm run build:test
+      # Start a game, life totals, pass turn, resume, offline, paywall, on one phone size.
+      - name: Core flows
+        run: npm run test:e2e:smoke
+      - name: Marketing site
+        run: npm run test:site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: smoke-results
+          path: test-results
+          retention-days: 14
+
+  # --- Production -------------------------------------------------------------------------------
+  # Keyless sign-in (Workload Identity Federation) with the GCP_WIF_PROVIDER and GCP_SERVICE_ACCOUNT
+  # repository variables, or a FIREBASE_SERVICE_ACCOUNT JSON key secret. With neither, it skips.
   deploy:
-    if: github.event_name != 'pull_request'
+    name: Deploy to production
+    needs: [static, unit, build, emulators, smoke]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # One production deploy at a time, in push order; never cancel one half-way.
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write # the GitHub OIDC token for Workload Identity Federation
     env:
       USE_WIF: ${{ vars.GCP_WIF_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != '' }}
-      HAS_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+      HAS_KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
     steps:
+      # Runs are in push order (see `concurrency`), but an old run can still be re-run by hand later.
+      - name: Never put an older commit over a newer one
+        if: github.run_attempt > 1
+        run: |
+          latest=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/heads/main | cut -f1)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "::error title=Outdated run::main has newer commits. Use Actions > Deploy > Run workflow on main instead."
+            exit 1
+          fi
       - name: Skip notice
-        if: env.USE_WIF != 'true' && env.HAS_SA != 'true'
-        run: echo "No deploy credentials configured; skipping deploy (see DEPLOY.md Part 5)."
-      - uses: actions/checkout@v4
-        if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
-      - uses: actions/setup-node@v4
-        if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
+        if: env.USE_WIF != 'true' && env.HAS_KEY != 'true'
+        run: echo "::notice title=Not deployed::No deploy credentials configured (DEPLOY.md Part 5)."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.USE_WIF == 'true' || env.HAS_KEY == 'true'
         with:
-          node-version: 22
-          cache: npm
-      - if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
-        run: npm ci && npm --prefix functions ci
-      - name: Build the static export (out/)
-        if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
-        run: npm run build
-      - name: Authenticate (Workload Identity Federation, keyless)
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: env.USE_WIF == 'true' || env.HAS_KEY == 'true'
+        with:
+          functions: "true"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.USE_WIF == 'true' || env.HAS_KEY == 'true'
+        with:
+          name: production-export
+          path: out
+      - name: Sign in to Google Cloud (keyless)
         if: env.USE_WIF == 'true'
-        uses: google-github-actions/auth@v2
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
-          create_credentials_file: true
-          export_environment_variables: true
-      - name: Write service account key
-        if: env.USE_WIF != 'true' && env.HAS_SA == 'true'
+      - name: Write the service account key
+        if: env.USE_WIF != 'true' && env.HAS_KEY == 'true'
+        env:
+          KEY: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+          (umask 077; printf '%s' "$KEY" > "$RUNNER_TEMP/sa.json")
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/sa.json" >> "$GITHUB_ENV"
       # The payment functions read the Secret Manager secrets STRIPE_SECRET_KEY and
       # STRIPE_WEBHOOK_SECRET at deploy time: if either is missing the whole deploy stops before
       # anything is released, with "no value for the secret …" (DEPLOY.md Part 7, step 2). Non-secret
       # params come from functions/.env. --force lets this non-interactive deploy delete functions
-      # that are no longer in the code (e.g. the old syncEntitlementsOn* triggers).
+      # that are no longer in the code.
       - name: Deploy (app Hosting, rules, indexes, functions)
-        if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
+        if: env.USE_WIF == 'true' || env.HAS_KEY == 'true'
         run: npx firebase deploy --only hosting:app,firestore,storage,functions --project "$FIREBASE_PROJECT_ID" --non-interactive --force
       - name: Summary
-        if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
+        if: env.USE_WIF == 'true' || env.HAS_KEY == 'true'
         run: echo "Deployed to https://$FIREBASE_PROJECT_ID.web.app" >> "$GITHUB_STEP_SUMMARY"
-      # The marketing site (site/, no build). Skipped with a notice until the owner has created the
-      # Hosting site; a failure here is reported but never fails the deploy (continue-on-error).
+      # The marketing site (site/, no build). Skipped with a notice while the Hosting site doesn't
+      # exist; a failure here is reported but never fails the deploy (continue-on-error).
       - name: Deploy the marketing site (hosting:site)
-        if: env.USE_WIF == 'true' || env.HAS_SA == 'true'
+        if: env.USE_WIF == 'true' || env.HAS_KEY == 'true'
         continue-on-error: true
         run: |
-          if ! npx firebase hosting:sites:list --project "$FIREBASE_PROJECT_ID" --json \
-              | grep -q "/sites/$MARKETING_SITE_ID\""; then
+          sites=$(npx firebase hosting:sites:list --project "$FIREBASE_PROJECT_ID" --json)
+          if ! grep -q "/sites/$MARKETING_SITE_ID\"" <<< "$sites"; then
             echo "::notice title=Marketing site skipped::Hosting site $MARKETING_SITE_ID does not exist yet in $FIREBASE_PROJECT_ID. Create it (DEPLOY.md, Marketing site); the next deploy publishes it."
             echo "Marketing site skipped: Hosting site \`$MARKETING_SITE_ID\` does not exist yet." >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -90,46 +211,60 @@ jobs:
           npx firebase deploy --only hosting:site --project "$FIREBASE_PROJECT_ID" --non-interactive
           echo "Marketing site deployed to https://$MARKETING_SITE_ID.web.app" >> "$GITHUB_STEP_SUMMARY"
 
+  # --- Pull-request preview ---------------------------------------------------------------------
+  # Never uses the production deployer: previews have their own Hosting-only service account and
+  # their own identity pool (DEPLOY.md Part 5, "Optional: pull-request previews"). Until both
+  # variables are set the job says so and ends green. Forks and Dependabot never get here.
   preview:
-    # Same-repository pull requests only (forks get no OIDC token or variables), and only with WIF.
+    name: Preview
+    needs: [build]
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      vars.GCP_WIF_PROVIDER != '' && vars.GCP_SERVICE_ACCOUNT != ''
+      github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    concurrency:
-      group: preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write # the GitHub OIDC token for Workload Identity Federation
+    env:
+      READY: ${{ vars.GCP_PREVIEW_WIF_PROVIDER != '' && vars.GCP_PREVIEW_SERVICE_ACCOUNT != '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - name: Skip notice
+        if: env.READY != 'true'
+        run: echo "::notice title=No preview::Pull-request previews are not set up (GCP_PREVIEW_WIF_PROVIDER and GCP_PREVIEW_SERVICE_ACCOUNT; DEPLOY.md Part 5)."
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: env.READY == 'true'
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Build the static export (out/)
-        run: npm run build
-      - name: Authenticate (Workload Identity Federation, keyless)
-        uses: google-github-actions/auth@v2
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        if: env.READY == 'true'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.READY == 'true'
         with:
-          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
-          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
-          create_credentials_file: true
-          export_environment_variables: true
+          name: production-export
+          path: out
+      - name: Sign in to Google Cloud (keyless, previews only)
+        if: env.READY == 'true'
+        uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
+        with:
+          workload_identity_provider: ${{ vars.GCP_PREVIEW_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_PREVIEW_SERVICE_ACCOUNT }}
       - name: Deploy to a preview channel (expires in 7 days)
+        if: env.READY == 'true'
         env:
           CHANNEL: pr-${{ github.event.pull_request.number }}
         run: |
           # The marketing site gets a preview too once its Hosting site exists.
           ONLY=app
-          if npx firebase hosting:sites:list --project "$FIREBASE_PROJECT_ID" --json \
-              | grep -q "/sites/$MARKETING_SITE_ID\""; then
+          sites=$(npx firebase hosting:sites:list --project "$FIREBASE_PROJECT_ID" --json)
+          if grep -q "/sites/$MARKETING_SITE_ID\"" <<< "$sites"; then
             ONLY=app,site
           else
             echo "::notice title=Marketing site preview skipped::Hosting site $MARKETING_SITE_ID does not exist yet."
           fi
-          npx firebase hosting:channel:deploy "$CHANNEL" --only "$ONLY" --expires 7d \
+          # --no-authorized-domains: the preview account may not touch the sign-in settings.
+          npx firebase hosting:channel:deploy "$CHANNEL" --only "$ONLY" --expires 7d --no-authorized-domains \
             --project "$FIREBASE_PROJECT_ID" --non-interactive --json > "$RUNNER_TEMP/channel.json"
           URL=$(node -e 'const r=require(process.argv[1]).result;console.log(Object.values(r).map(s=>s.url).join(" "))' "$RUNNER_TEMP/channel.json")
           echo "Preview: $URL"

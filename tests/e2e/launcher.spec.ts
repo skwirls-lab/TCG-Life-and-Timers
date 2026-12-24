@@ -1,6 +1,7 @@
 // @req GAME-001 @req GAME-016 @req A11Y-002 @req CUS-001
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { pageReady } from "./support/ready";
 
 test("launcher is accessible and offers a new game", async ({ page }) => {
   await page.goto("/");
@@ -35,6 +36,7 @@ test("my game types: in the game picker, not on the home screen", async ({ page 
 
 test("theme setting is applied to the document", async ({ page }) => {
   await page.goto("/settings");
+  await pageReady(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByTestId("setting-theme-control").selectOption("light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");

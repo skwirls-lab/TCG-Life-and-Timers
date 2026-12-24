@@ -4,7 +4,10 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { routeScryfall } from "./support/artRoutes";
+import { routedRequests } from "./support/network";
 import { gotoHarness, openSeatMenu } from "./support/seatHarness";
+
+test.use(routedRequests);
 
 const SOL_C13 =
   "https://cards.scryfall.io/art_crop/front/f/e/fe368d57-c70a-41b1-ab69-629ffa91da67.jpg?1700000000";

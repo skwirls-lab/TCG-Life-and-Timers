@@ -32,6 +32,7 @@
     "build:emu": "tsx scripts/build.ts emu",
     "start:emu": "tsx scripts/serve-hosting.ts --dir out-emu --emulators",
     "test:e2e:only": "playwright test --grep-invert @emu",
+    "test:e2e:smoke": "playwright test --grep-invert @emu --project=pixel7 launcher.spec.ts setup.spec.ts board-touch.spec.ts timer-turns.spec.ts timer-reload.spec.ts acceptance-offline.spec.ts pwa.spec.ts pay-gating.spec.ts",
     "start:site": "tsx scripts/serve-hosting.ts --target site",
     "test:site": "playwright test -c playwright.site.config.ts",
     "lhci:site": "bash scripts/lhci.sh --config=lighthouserc.site.json",

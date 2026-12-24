@@ -5,6 +5,18 @@
 - Start a deterministic game: `/play?quick=mtg.commander&players=4&seed=7&names=Conner,Josh,JP,Bethany`
   (test builds only; see `src/state/testHooks.ts`). `window.__tcg.getState()` / `.dispatch()` are available.
 - Time: use `page.clock` (Playwright clock API). Never `waitForTimeout` > 250 ms.
+- Acting right after `page.goto`: pages are static HTML first, so call `pageReady(page)`
+  (`support/ready.ts`) before the first tap on a control that is already in that HTML.
+
+## The real iPhone engine (`webkit-iphone`, CI only)
+Playwright's WebKit differs from Safari and Chromium in a few ways. Use the helpers, so a spec runs
+on both; skip a test there only when it can't apply to the engine, with the reason in the spec.
+- **Loading a page while offline**: `import { test } from "./support/network"` and
+  `network.goOffline()` / `goOnline()` instead of `context.setOffline()`. `E2E_PLUG=1` runs that
+  path on Chromium.
+- **Mocking another host** (`context.route`): `test.use(routedRequests)` (`support/network.ts`).
+- **More than one finger, swipes**: `touchInput(page)` (`support/touch.ts`), not a CDP session.
+- **Full screen** doesn't exist there, as on an iPhone.
 
 ## data-testid conventions
 | Element | testid |

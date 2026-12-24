@@ -1,5 +1,6 @@
 // @req PWA-001 @req PWA-002 @req ARCH-001
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./support/network";
 
 test.describe("PWA shell", () => {
   test("manifest is served and valid", async ({ request }) => {
@@ -11,7 +12,7 @@ test.describe("PWA shell", () => {
     expect(m.start_url).toBe("/");
   });
 
-  test("service worker registers and the app reloads offline", async ({ page, context }) => {
+  test("service worker registers and the app reloads offline", async ({ page, network }) => {
     await page.goto("/");
     await expect(page.getByTestId("launcher")).toBeVisible();
     await page.waitForFunction(
@@ -26,9 +27,9 @@ test.describe("PWA shell", () => {
     await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
       timeout: 20_000,
     });
-    await context.setOffline(true);
+    await network.goOffline();
     await page.reload();
     await expect(page.getByTestId("launcher")).toBeVisible();
-    await context.setOffline(false);
+    await network.goOnline();
   });
 });

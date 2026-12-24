@@ -3,6 +3,9 @@
 // @req ART-003 @req ART-020 @req ART-022 @req LAY-007 @req PROF-010 @req CMD-003
 import { expect, test, type Page } from "@playwright/test";
 import { artJpeg, routeScryfall } from "./support/artRoutes";
+import { routedRequests } from "./support/network";
+
+test.use(routedRequests);
 
 const BASE = "/play?quick=mtg.commander&players=4&seed=7&names=Conner,Josh,JP,Bethany";
 

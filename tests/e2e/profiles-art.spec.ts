@@ -5,6 +5,9 @@ import { expect, test, type Page, type Route } from "@playwright/test";
 import { routeScryfall } from "./support/artRoutes";
 import { loadProfile } from "./support/setup";
 import { expectNoSeriousA11yViolations } from "./support/axe";
+import { routedRequests } from "./support/network";
+
+test.use(routedRequests);
 
 interface SeedProfile {
   id: string;

@@ -2,6 +2,7 @@
 // mark goes Home from anywhere (owner feedback: Back used to ping-pong between two pages).
 import { expect, test, type Page } from "@playwright/test";
 import { openMenu } from "./support/menu";
+import { pageReady } from "./support/ready";
 
 async function back(page: Page) {
   await page.getByTestId("page-back").click();
@@ -27,6 +28,7 @@ test("a loop between two pages doesn't ping-pong: Back walks out to Home", async
   await expect(page).toHaveURL(/\/builder$/);
   // the page you land on sends you back to Settings, and you go to the builder again
   await page.goto("/settings");
+  await pageReady(page);
   await page.getByTestId("setting-myPresets").click();
   await expect(page).toHaveURL(/\/builder$/);
   await back(page);
