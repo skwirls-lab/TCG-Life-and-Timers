@@ -69,7 +69,6 @@
   "seat.player.updateProfile": "Update profile",
   "seat.player.deck": "Deck: {deck}",
   "seat.player.saved": "Saved {name} as a profile",
-  "seat.player.conceded": "{name} conceded",
   "seat.player.contrast": "Increase contrast",
   "seat.player.contrastHelp": "Stronger scrim and outlined text over busy art.",
   "seat.player.seat": "Seat",

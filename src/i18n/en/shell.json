@@ -102,6 +102,7 @@
   "shell.gameOver.title": "Game over",
   "shell.gameOver.winner": "{names} wins!",
   "shell.gameOver.noWinner": "No winner",
+  "shell.gameOver.draw": "It's a draw",
   "shell.gameOver.duration": "Duration",
   "shell.gameOver.turns": "Turns",
   "shell.gameOver.eliminations": "Elimination order",
@@ -111,6 +112,7 @@
 
   "shell.undo.reset": "Game reset",
   "shell.undo.eliminated": "{names} eliminated",
+  "shell.undo.conceded": "{names} conceded",
 
   "shell.settings.title": "Settings",
   "shell.settings.scope.game": "Game settings apply to the current {preset} game.",

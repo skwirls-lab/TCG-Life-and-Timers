@@ -10,7 +10,7 @@
 import { Minus, Plus, Skull, Trophy } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { RotatedContainer } from "@/components/ui/RotatedContainer";
-import { counterValue, primaryCounter, type Game, type Seat } from "@/engine";
+import { counterValue, nextHitLoses, primaryCounter, type Game, type Seat } from "@/engine";
 import { thresholdFor } from "@/engine/thresholds";
 import type { MiniGrid as MiniGridPlacement } from "@/engine/layout";
 import { useHold } from "@/lib/hooks/useHold";
@@ -64,6 +64,8 @@ function selectView(seat: Seat, game: Game) {
     // A-10 (PRE-013): a labelled limit ("Base HP 28") is shown under the number.
     limitLabel: rule?.label ?? "",
     limitValue: rule?.value ?? 0,
+    // One Piece, Digimon, Sorcery: 0 is still alive, and the tile says so.
+    lastStand: nextHitLoses(game, seat.id),
     name: seat.name,
     color: seat.color,
     art: seat.art,
@@ -167,7 +169,9 @@ export const SeatTile = memo(function SeatTile({
 
   const pipW = wide ? frameW - 2 * (m.glyph + 16) - 16 : frameW * 0.84;
   const limitFont =
-    view && view.limitLabel ? Math.round(Math.max(12, Math.min(20, m.numberH * 0.12))) : 0;
+    view && (view.limitLabel || view.lastStand)
+      ? Math.round(Math.max(12, Math.min(20, m.numberH * 0.12)))
+      : 0;
 
   // INP-005: a vertical swipe (in this player's frame) between the name pill and the bottom row.
   const swipe = useSwipe({
@@ -428,10 +432,15 @@ export const SeatTile = memo(function SeatTile({
                   {limitFont > 0 && (
                     <span
                       data-testid={`seat-${index}-limit`}
-                      className="mt-0.5 whitespace-nowrap rounded-full bg-black/55 px-2.5 font-semibold leading-snug"
+                      className={cn(
+                        "mt-0.5 whitespace-nowrap rounded-full px-2.5 font-semibold leading-snug",
+                        view.lastStand ? "bg-warning text-black" : "bg-black/55",
+                      )}
                       style={{ fontSize: limitFont }}
                     >
-                      {t("board.seat.limit", { label: view.limitLabel, value: view.limitValue })}
+                      {view.lastStand
+                        ? t("engine.nextHitLoses")
+                        : t("board.seat.limit", { label: view.limitLabel, value: view.limitValue })}
                     </span>
                   )}
                   {calcOn && (

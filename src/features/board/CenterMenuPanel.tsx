@@ -233,9 +233,11 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
         ? t("board.menu.status.off")
         : kind === "ended"
           ? t("board.menu.status.ended")
-          : pausedHere
-            ? t("board.menu.status.pausedByMenu")
-            : t("board.menu.status.paused");
+          : kind === "running"
+            ? t("board.menu.status.running")
+            : pausedHere
+              ? t("board.menu.status.pausedByMenu")
+              : t("board.menu.status.paused");
 
   // The clock action: START, keep paused (the menu paused them), resume, or the disabled clock.
   let clock: ReactNode;

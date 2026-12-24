@@ -174,7 +174,7 @@ function eventLabel(event: GameEvent, game: Game): { label: string; icon: string
       return {
         label: winners.length
           ? t("history.ev.gameEnd", { winners: winners.join(", ") })
-          : t("history.ev.gameEndDraw"),
+          : t(m.draw ? "history.ev.gameEndTie" : "history.ev.gameEndDraw"),
         icon: "trophy",
       };
     }
