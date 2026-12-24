@@ -182,17 +182,17 @@ test.describe("A-3 match timer with per-seat clocks off", () => {
     await expect(page.getByTestId("snackbar")).toContainText("TIME");
   });
 
-  test("Yu-Gi-Oh!: 40 min round clock with 2 extra turns; Settings shows the match rows", async ({
+  test("Yu-Gi-Oh!: 50 min round clock, no extra turns; Settings shows the match rows", async ({
     page,
   }) => {
     await page.goto(play("quick=ygo.advanced&players=2"));
-    await expect(page.getByTestId("match-clock-time")).toHaveText("40:00");
+    await expect(page.getByTestId("match-clock-time")).toHaveText("50:00");
     await expect(page.getByTestId("center-menu")).toHaveAttribute("data-clock", "start");
     // Open Settings from the board (the live game is the one being edited).
     await menuTap(page, "toolbar-settings");
     await expect(page.getByTestId("setting-timer.mode-control")).toHaveValue("off");
-    await expect(page.getByTestId("setting-timer.match-control")).toHaveValue("40");
-    await expect(page.getByTestId("setting-timer.extraTurns-control")).toHaveValue("2");
+    await expect(page.getByTestId("setting-timer.match-control")).toHaveValue("50");
+    await expect(page.getByTestId("setting-timer.extraTurns-control")).toHaveValue("0");
   });
 });
 

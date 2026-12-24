@@ -22,6 +22,8 @@ import { FAB } from "./fab/presets";
 import { SORCERY } from "./sorcery/presets";
 import { SWU } from "./swu/presets";
 import { OP } from "./onepiece/presets";
+import { RIFTBOUND } from "./riftbound/presets";
+import { validatePreset } from "./validate";
 
 const rng = seededRng(3);
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
@@ -139,7 +141,8 @@ describe("Yu-Gi-Oh!", () => {
     expect(yugioh.capabilities).toContain("calculator");
     expect(yugioh.quickStartValues).toEqual([4000, 8000]);
     expect(createGame({ preset: yugioh }, rng, 0).options.tapForCalculator).toBe(true);
-    expect(yugioh.defaults.timer.match?.totalMs).toBe(40 * 60_000);
+    // Tournament Policy 2.5: 50 minutes, and the match is over when time runs out.
+    expect(yugioh.defaults.timer.match).toEqual({ totalMs: 50 * 60_000, extraTurns: 0 });
     expect(getBuiltInPreset("ygo.speed")!.counters[0]).toMatchObject({ start: 4000, verify: true });
     expect(getBuiltInPreset("ygo.rush")!.counters[0]).toMatchObject({ start: 8000 });
     expect(getBuiltInPreset("ygo.rush")!.game).not.toBe(yugioh.game);
@@ -227,6 +230,55 @@ describe("other games", () => {
     );
     expect(counterValue(blow, SORCERY.life, "s1")).toBe(-1);
     expect(blow.result?.winners).toEqual(["s2"]);
+  });
+
+  // @req PRE-010
+  it.each([
+    ["onepiece.standard", OP.life],
+    ["digimon.standard", DIGIMON.security],
+  ])("%s: at 0 you are still in; the next hit loses", (id, counterId) => {
+    const p = getBuiltInPreset(id)!;
+    const atZero = play(p, [{ type: "COUNTER_ADD", counterId, seatId: "s1", delta: -5 }]);
+    expect(counterValue(atZero, counterId, "s1")).toBe(0);
+    expect(atZero.status).toBe("running");
+    const hit = reduce(
+      atZero,
+      { type: "COUNTER_ADD", counterId, seatId: "s1", delta: -1, now: 1e6 },
+      { rng },
+    );
+    expect(hit.result?.winners).toEqual(["s2"]);
+    // A copy made from the old game type (loses at 0) keeps its own rule and stays valid.
+    const old = {
+      ...p,
+      id: "custom.old",
+      builtIn: false,
+      counters: p.counters.map((c) =>
+        c.id === counterId ? { ...c, min: 0, threshold: { ...c.threshold!, value: 0 } } : c,
+      ),
+    };
+    expect(validatePreset(old).errors).toEqual([]);
+    const ended = play(old, [{ type: "COUNTER_ADD", counterId, seatId: "s1", delta: -5 }]);
+    expect(ended.status).toBe("ended");
+  });
+
+  // @req PRE-010
+  it("Riftbound: 8 points (1v1 and free-for-all), 11 for a team in 2v2, 60 min + 3 turns", () => {
+    const ffa = getBuiltInPreset("riftbound.standard")!;
+    const score = (seatId: string, delta: number): In => ({
+      type: "COUNTER_ADD",
+      counterId: RIFTBOUND.points,
+      seatId,
+      delta,
+    });
+    expect([ffa.minPlayers, ffa.defaultPlayers, ffa.maxPlayers]).toEqual([2, 2, 4]);
+    const g = play(ffa, [score("s1", 7), score("s3", 7)], { players: 4 });
+    expect(g.status).toBe("running");
+    expect(play(ffa, [score("s3", 8)], { players: 4 }).result?.winners).toEqual(["s3"]);
+    expect(ffa.defaults.timer.match).toEqual({ totalMs: 60 * 60_000, extraTurns: 3 });
+    expect(g.options.turnTracking).toBe(true);
+    const teams = getBuiltInPreset("riftbound.2v2")!;
+    expect(play(teams, [score("s1", 10)]).status).toBe("running");
+    expect(play(teams, [score("s1", 11)]).result?.winners).toEqual(["s1"]);
   });
 
   it("One Piece DON!! is capped at 10 and not reset on pass", () => {

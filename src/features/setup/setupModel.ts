@@ -4,6 +4,7 @@
  */
 import {
   SEAT_COLORS,
+  defaultStart,
   primaryCounter,
   type ArtRef,
   type FirstPlayerRule,
@@ -221,7 +222,7 @@ export function toggleCounter(state: SetupState, counterId: string, on: boolean)
 
 /** The effective primary start shown in the options step. */
 export function effectiveStart(state: SetupState, preset: Preset): number {
-  return state.startValue ?? primaryCounter(preset).start;
+  return state.startValue ?? defaultStart(preset, state.players);
 }
 
 /** Engine seat id for setup seat `index` (matches createGame's default ids). */

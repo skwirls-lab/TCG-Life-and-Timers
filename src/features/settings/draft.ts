@@ -4,6 +4,7 @@
  */
 import {
   defaultGameOptions,
+  needsTurnTracking,
   type Game,
   type GameOptions,
   type NewGameConfig,
@@ -63,7 +64,7 @@ function structuredCloneRecord<T extends Record<string, Record<string, number | 
 /** Options a new game of `preset` gets (mirrors createGame's precedence). */
 export function presetOptions(preset: Preset, extra?: Partial<GameOptions>): GameOptions {
   return defaultGameOptions({
-    turnTracking: preset.defaults.timer.mode !== "off",
+    turnTracking: needsTurnTracking(preset.defaults.timer),
     firstPlayerRule: preset.defaults.firstPlayerRule,
     ...preset.defaults.options,
     ...extra,
@@ -151,15 +152,15 @@ export function seatsForPlayers(seats: readonly SeatInput[], players: number): S
 }
 
 /**
- * §13.1-C: apply a timer patch to a next-game draft (no active game). Any clock mode turns turn
- * tracking on, as TIMER_SET_CONFIG does for a game.
+ * §13.1-C: apply a timer patch to a next-game draft (no active game). Any clock mode, or extra turns
+ * after a round timer, turns turn tracking on, as TIMER_SET_CONFIG does for a game.
  */
 export function draftWithTimer(draft: GameDraft, patch: Partial<TimerConfig>): GameDraft {
   const { match, ...rest } = { ...draft.timer, ...patch };
   // `{ match: undefined }` turns the round timer off (no undefined key is stored).
   const timer: TimerConfig = match ? { ...rest, match } : rest;
   const options =
-    timer.mode !== "off" && !draft.options.turnTracking
+    needsTurnTracking(timer) && !draft.options.turnTracking
       ? { ...draft.options, turnTracking: true }
       : draft.options;
   return { ...draft, timer, options };

@@ -22,7 +22,7 @@ import type {
   TurnOrder,
   TimerConfig,
 } from "@/engine";
-import { FIRST_PLAYER_RULES, primaryCounter } from "@/engine";
+import { defaultStart, FIRST_PLAYER_RULES, primaryCounter } from "@/engine";
 import type { ProFeature } from "@/lib/entitlements/features";
 import { t, type MessageKey } from "@/lib/i18n";
 import type { AppSettings, SettingsPatch } from "@/state/settingsStore";
@@ -409,11 +409,12 @@ const BASE_ROWS: SettingDef[] = [
     subtitleKey: "shell.settings.start.subtitle",
     get: (ctx) => {
       const p = primaryCounter(ctx.preset);
-      return ctx.draft.startOverrides[p.id] ?? p.start;
+      return ctx.draft.startOverrides[p.id] ?? defaultStart(ctx.preset, ctx.draft.players);
     },
     set: (ctx, v) => {
       const p = primaryCounter(ctx.preset);
-      const startOverrides = setOrOmit(ctx.draft.startOverrides, p.id, Number(v), p.start);
+      const start = defaultStart(ctx.preset, ctx.draft.players);
+      const startOverrides = setOrOmit(ctx.draft.startOverrides, p.id, Number(v), start);
       return { kind: "game", draft: { ...ctx.draft, startOverrides } };
     },
   },

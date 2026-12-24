@@ -8,7 +8,7 @@
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 import { Button, IconButton, PageShell, Stepper, Toggle } from "@/components/ui";
-import { primaryCounter, type TimerConfig } from "@/engine";
+import { defaultStart, primaryCounter, type TimerConfig } from "@/engine";
 import { setPerSeatValue } from "@/features/setup/setupModel";
 import { StartValuePicker } from "@/features/setup/StartValuePicker";
 import { WarningsPage } from "@/features/timer/WarningsPage";
@@ -254,7 +254,7 @@ function PerSeatStartPage({
 }) {
   const primary = primaryCounter(ctx.preset);
   const chips = perSeatChips(ctx.preset);
-  const base = ctx.draft.startOverrides[primary.id] ?? primary.start;
+  const base = ctx.draft.startOverrides[primary.id] ?? defaultStart(ctx.preset, ctx.draft.players);
   const baseThreshold = primary.threshold
     ? primary.id in ctx.draft.thresholdOverrides
       ? (ctx.draft.thresholdOverrides[primary.id] ?? null)

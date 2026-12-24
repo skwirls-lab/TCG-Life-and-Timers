@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_PRESETS, DEFAULT_PRESET_ID, getBuiltInPreset, listBuiltInPresets } from "./index";
 import {
+  builtInErrors,
   semanticErrors,
   validateAllBuiltInPresets,
   validatePreset,
@@ -9,6 +10,7 @@ import {
 } from "./validate";
 import { commander } from "./mtg/presets";
 import {
+  counterValue,
   createGame,
   primaryCounter,
   seededRng,
@@ -46,6 +48,8 @@ describe("built-in presets", () => {
       "ygo.rush",
       "fftcg.standard",
       "lorcana.standard",
+      "riftbound.standard",
+      "riftbound.2v2",
       "onepiece.standard",
       "swu.premier",
       "digimon.standard",
@@ -113,12 +117,45 @@ describe("built-in presets", () => {
     expect(byId["mtg.storm"]).toMatchObject({ scope: "global", resetOnTurnPass: true });
     const brawl = getBuiltInPreset("mtg.brawl")!;
     expect(brawl.counters.some((c) => c.scope === "playerVsOpponent")).toBe(false);
-    expect(brawl.counters[0]).toMatchObject({ start: 25, verify: true });
+    expect(brawl.counters[0]).toMatchObject({ start: 25 });
     const oath = getBuiltInPreset("mtg.oathbreaker")!;
     expect(oath.counters.filter((c) => c.category === "tax").map((c) => c.id)).toEqual([
       "mtg.taxOathbreaker",
       "mtg.taxSignature",
     ]);
+  });
+});
+
+describe("rule values that depend on the table", () => {
+  // @req PRE-010 @req GAME-013
+  it("Brawl starts at 25 for two players and 30 for more; overrides and copies win", () => {
+    const brawl = getBuiltInPreset("mtg.brawl")!;
+    const start = (players: number, preset = brawl, startOverrides = {}) => {
+      const g = createGame({ preset, players, startOverrides }, seededRng(1), 0);
+      return counterValue(g, "mtg.life", g.seats[0]!.id);
+    };
+    expect([2, 3, 4, 5, 6].map((n) => start(n))).toEqual([25, 30, 30, 30, 30]);
+    expect(start(4, brawl, { "mtg.life": 25 })).toBe(25);
+    // A house-rules copy with its own starting life uses it at every table size.
+    const copy = withCounter(brawl, "mtg.life", { start: 30 });
+    expect([start(2, copy), start(4, copy)]).toEqual([30, 30]);
+    expect(start(4, getBuiltInPreset("mtg.commander")!)).toBe(40);
+  });
+
+  // @req TMR-032
+  it("extra turns after a round timer need turn tracking (built-ins); old copies still load", () => {
+    const pkm = getBuiltInPreset("pokemon.standard")!;
+    const old = { ...pkm, defaults: { ...pkm.defaults, options: {} } };
+    expect(builtInErrors(old).join()).toContain("extra turns");
+    expect(validatePreset(old).ok).toBe(true);
+    expect(createGame({ preset: old }, seededRng(1), 0).options.turnTracking).toBe(true);
+    const brawl = getBuiltInPreset("mtg.brawl")!;
+    const gaps = {
+      ...brawl,
+      maxPlayers: 7,
+      defaults: { ...brawl.defaults, startByPlayers: { "2": 20, "3": 30 } },
+    };
+    expect(builtInErrors(gaps).join()).toMatch(/misses 7.*disagree/s);
   });
 });
 
@@ -142,6 +179,15 @@ describe("semantic validation catches broken presets", () => {
       "quick start out of range",
       { ...withCounter(p, "mtg.life", { min: 0, max: 50 }) },
       "quickStartValue 60",
+    ],
+    [
+      "start by players out of range",
+      {
+        ...withCounter(p, "mtg.life", { max: 40 }),
+        quickStartValues: [40],
+        defaults: { ...p.defaults, startByPlayers: { "3": 50 } },
+      },
+      "startByPlayers 50",
     ],
     ["duplicate id", { ...p, counters: [...p.counters, p.counters[1]!] }, "duplicate counter id"],
     ["start outside", withCounter(p, "mtg.speed", { start: 9 }), "start outside"],

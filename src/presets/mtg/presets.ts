@@ -126,19 +126,19 @@ export const limited: Preset = {
 
 export const brawl: Preset = {
   id: "mtg.brawl",
-  version: 1,
+  version: 2,
   name: "Brawl",
   game: GAME,
   format: "Brawl",
   description: "Commander-style singleton with a smaller deck. No commander damage.",
   rulesSummary:
-    "Lose at 0 life or 10 poison. Commander tax applies; commander damage does not count. Starting life 25.",
+    "Lose at 0 life or 10 poison. Commander tax applies; commander damage does not count. Starting life 25 for two players, 30 for more.",
   rulesUrl: RULES_URL,
   minPlayers: 2,
   maxPlayers: 6,
   defaultPlayers: 2,
   counters: [
-    life(25, { verify: true }),
+    life(25),
     poison({ enabledByDefault: false }),
     commanderTax(),
     monarch({ enabledByDefault: false }),
@@ -149,6 +149,8 @@ export const brawl: Preset = {
   capabilities: ["partners", "commanderTax", ...SHARED_CAPS],
   defaults: {
     timer: defaultTimerConfig({ mode: "off", blockersWindow: true, bankMs: 25 * MIN }),
+    // Comprehensive Rules (August 2026) 119.1d: 25 life in a two-player Brawl game, 30 with more.
+    startByPlayers: { "2": 25, "3": 30, "4": 30, "5": 30, "6": 30 },
     firstPlayerRule: "random",
   },
   builtIn: true,
