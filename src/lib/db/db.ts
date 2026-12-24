@@ -7,6 +7,8 @@ export interface StoredGame {
   id: string;
   schemaVersion: number;
   updatedAt: number;
+  /** Wall time of the last change (updatedAt = the last logged event, which an undo moves back). */
+  changedAt?: number;
   game: Game;
 }
 

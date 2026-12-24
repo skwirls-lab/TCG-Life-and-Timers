@@ -12,6 +12,7 @@
  */
 import { createSession, GameSchema, type Game, type GameSession } from "@/engine";
 import { getDb, type StoredGame, type TcgDb } from "./db";
+import { changedAtOf, newerGame, readLastMoment, type LastMoment } from "./lastMoment";
 import { migrateGame } from "./migrations";
 
 export const ACTIVE_GAME_KEY = "activeGameId";
@@ -22,6 +23,8 @@ export interface LoadActiveResult {
   /** A stored game failed migration/validation; it was backed up and cleared (show a notice). */
   corrupt: boolean;
   backupKey?: string;
+  /** When the loaded game last changed. */
+  changedAt?: number;
 }
 
 /** The active game id each connection (tab) last loaded or wrote (null = none). */
@@ -37,13 +40,14 @@ export type SaveActiveResult = "saved" | "conflict";
 export async function saveActive(
   session: GameSession,
   db: TcgDb = getDb(),
-  opts: { takeOver?: boolean } = {},
+  opts: { takeOver?: boolean; changedAt?: number } = {},
 ): Promise<SaveActiveResult> {
   const game = session.game;
   const row: StoredGame = {
     id: game.id,
     schemaVersion: game.schemaVersion,
     updatedAt: game.activity.lastAt ?? game.createdAt,
+    ...(opts.changedAt !== undefined ? { changedAt: opts.changedAt } : {}),
     game,
   };
   const result = await db.transaction("rw", db.games, db.kv, async () => {
@@ -87,7 +91,7 @@ export async function loadActive(
   try {
     const session = createSession(parseStoredGame(row.game));
     owned.set(db, row.id);
-    return { session, corrupt: false };
+    return { session, corrupt: false, changedAt: changedAtOf(row) };
   } catch {
     const backupKey = `${CORRUPT_BACKUP_PREFIX}${now}`;
     await db.transaction("rw", db.games, db.kv, async () => {
@@ -97,6 +101,38 @@ export async function loadActive(
     });
     return { session: null, corrupt: true, backupKey };
   }
+}
+
+export interface LoadLatestResult extends LoadActiveResult {
+  /** When the loaded game last changed (0 without a game). */
+  changedAt: number;
+  /** The game came from the last-moment record: the database doesn't have this state yet. */
+  recovered: boolean;
+}
+
+/**
+ * The active game in its newest state: the stored one, or the last-moment record written when a
+ * page was closed before its save finished (see `lastMoment.ts`).
+ */
+export async function loadLatest(
+  db: TcgDb = getDb(),
+  now: number = Date.now(),
+  record: LastMoment | null = readLastMoment(),
+): Promise<LoadLatestResult> {
+  const stored = await loadActive(db, now);
+  if (record) {
+    const row = stored.session ? await db.games.get(stored.session.game.id) : undefined;
+    const game = newerGame(record, row);
+    if (game) {
+      try {
+        const session = createSession(parseStoredGame(game));
+        return { session, corrupt: false, changedAt: record.at, recovered: true };
+      } catch {
+        // An unreadable record: the stored game stands.
+      }
+    }
+  }
+  return { ...stored, changedAt: stored.changedAt ?? 0, recovered: false };
 }
 
 /** Drop this tab's active game. Another tab's active game (B-2) is left alone. */
