@@ -6,7 +6,8 @@
  */
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect } from "react";
-import { backPlan, visit, type NavKind, type TrailEntry } from "./trail";
+import { overlayStack } from "@/lib/hooks/overlayStack";
+import { backPlan, normalizePath, visit, type NavKind, type TrailEntry } from "./trail";
 
 const KEY = "tcg.nav.trail.v1";
 let memory: TrailEntry[] | null = null;
@@ -14,6 +15,8 @@ let memory: TrailEntry[] | null = null;
 let replacing = false;
 /** Set by popstate (browser Back/Forward, router.back()) before the route change is rendered. */
 let popped = false;
+/** The page last recorded (path + search): a popstate that stays on it is a sheet or a step. */
+let shown: string | null = null;
 /** Set when this document came from a full page load that wasn't Back/Forward (see NavKind). */
 let loaded = false;
 let listening = false;
@@ -22,7 +25,9 @@ function listen(): void {
   if (listening || typeof window === "undefined") return;
   listening = true;
   window.addEventListener("popstate", () => {
-    popped = true;
+    if (shown !== normalizePath(location.pathname) + location.search) popped = true;
+    // Forward onto a sheet or step that is closed by now: there is nothing there, step back.
+    else overlayStack().settle();
   });
   // A full page load that came from Back/Forward counts as a pop too. Any other full load (and a
   // reload of a page another site sent us to) may sit on top of another site's history entry.
@@ -66,6 +71,8 @@ export function recordVisit(path: string, href: string): void {
   replacing = false;
   popped = false;
   loaded = false;
+  const at = href.indexOf("?");
+  shown = normalizePath(path) + (at < 0 ? "" : href.slice(at));
   save(visit(load(), path, href, kind));
 }
 
@@ -83,6 +90,10 @@ export function NavTracker(): null {
     if (!pathname) return;
     const q = search?.toString();
     recordVisit(pathname, q ? `${pathname}?${q}` : pathname);
+    // History entries of sheets or steps this page had open before a reload (or before we came
+    // back to it) and that it didn't take over again: step over them, or Back would seem dead.
+    const settle = setTimeout(() => overlayStack().settle(), 0);
+    return () => clearTimeout(settle);
   }, [pathname, search]);
   return null;
 }
@@ -91,6 +102,14 @@ export function NavTracker(): null {
 export function replaceRoute(router: { replace: (href: string) => void }, href: string): void {
   replacing = true;
   router.replace(href);
+}
+
+/**
+ * Leave the page through `go` (a router call) once the history entries of its open steps and
+ * sheets are gone, so the next page sits right on top of this one and Back from it isn't a detour.
+ */
+export function leavePage(go: () => void): void {
+  void overlayStack().collapse().then(go);
 }
 
 /**
@@ -105,10 +124,12 @@ export function useUpNavigation(fallbackHref?: string): () => void {
     if (fallbackHref && plan.kind === "replace" && load().length < 2) {
       plan = { kind: "replace", href: fallbackHref };
     }
-    if (plan.kind === "history") router.back();
-    else if (plan.kind === "replace") {
-      replacing = true;
-      router.replace(plan.href);
-    }
+    leavePage(() => {
+      if (plan.kind === "history") router.back();
+      else if (plan.kind === "replace") {
+        replacing = true;
+        router.replace(plan.href);
+      }
+    });
   }, [router, pathname, fallbackHref]);
 }

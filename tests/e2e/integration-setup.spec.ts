@@ -82,11 +82,11 @@ test("a custom preset from the builder appears in setup, starts, and quick-start
   await expect(page.getByTestId("seat-0-value")).toHaveText("15");
   await expect(page.getByTestId("seat-1-value")).toHaveText("15");
 
-  // Recorded as Recent at Start (not on select).
+  // Recorded as Recent at Start (not on select), and the next setup opens with it.
   await page.goto("/setup");
   await expect(
     page.getByTestId("preset-section-recent").getByTestId(`preset-row-${id}`),
-  ).toBeVisible();
+  ).toHaveAttribute("data-selected", "true");
 
   // Quick start: same as last game, with the custom preset.
   await page.goto("/");

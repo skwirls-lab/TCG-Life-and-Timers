@@ -1,9 +1,9 @@
 /** Preset picker logic (PRE-003, PRE-012): search, grouping, recent and favorites lists. */
 import type { Preset } from "@/engine";
 
-export const RECENT_KEY = "presets.recent";
+export { MAX_RECENT, RECENT_KEY, idList, pushRecent } from "./recent";
+
 export const FAVORITES_KEY = "presets.favorites";
-export const MAX_RECENT = 5;
 
 /** Lower-case, accents stripped ("Pokémon" matches "pokemon"), punctuation collapsed. */
 export function normalize(s: string): string {
@@ -50,11 +50,6 @@ export function groupByGame(presets: readonly Preset[]): PresetGroup[] {
   return groups;
 }
 
-/** Move `id` to the front of the recent list (deduplicated, capped). */
-export function pushRecent(list: readonly string[], id: string, max = MAX_RECENT): string[] {
-  return [id, ...list.filter((x) => x !== id)].slice(0, max);
-}
-
 export function toggleFavorite(list: readonly string[], id: string): string[] {
   return list.includes(id) ? list.filter((x) => x !== id) : [...list, id];
 }
@@ -72,9 +67,4 @@ export function resolveIds(ids: readonly string[], presets: readonly Preset[]): 
 /** Slug for test ids: "Magic: The Gathering" → "magic-the-gathering". */
 export function slug(s: string): string {
   return normalize(s).replaceAll(" ", "-");
-}
-
-/** Parse a stored id list (kv values are unknown). */
-export function idList(v: unknown): string[] {
-  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }

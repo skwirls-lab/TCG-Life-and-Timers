@@ -13,6 +13,8 @@
   --color-accent: #38bdf8;
   --color-accent-fg: #00111a;
   --color-danger: #f43f5e;
+  /* danger as text, on the page or on a danger tint (AA in every theme) */
+  --color-danger-text: #fb7185;
   --color-success: #22c55e;
   --color-warning: #f59e0b;
   --color-poison: #a855f7;
@@ -49,6 +51,7 @@
   --color-fg-muted: #4b5260;
   --color-fg-subtle: #6b7180;
   --color-accent: #0369a1;
+  --color-danger-text: #be123c;
   --color-accent-fg: #ffffff;
 }
 

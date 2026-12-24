@@ -1,6 +1,7 @@
 /** Launcher summaries (GAME-016 resume card, GAME-001 quick start). Pure helpers. */
 import { activeDuration, type Game, type NewGameConfig } from "@/engine";
 import { t } from "@/lib/i18n";
+import { isDefaultName } from "@/lib/records/identity";
 
 /** "<1 min", "34 min", "1 h 05 min". */
 export function formatElapsed(ms: number): string {
@@ -43,7 +44,15 @@ export function resumeSummary(game: Game, now: number): ResumeSummary {
 export interface QuickStartSummary {
   presetName: string;
   players: number;
+  /** The people with a name ("Player 3" is a seat, not a name). */
   names: string[];
+}
+
+/** "Dana, Josh, Marcus +1", or "4 players" when nobody has a name. */
+export function whoPlays({ players, names }: Pick<QuickStartSummary, "players" | "names">): string {
+  if (names.length === 0) return t("shell.launcher.players", { players });
+  const others = players - names.length;
+  return `${names.join(", ")}${others > 0 ? ` +${others}` : ""}`;
 }
 
 export function quickStartSummary(config: NewGameConfig): QuickStartSummary {
@@ -51,6 +60,6 @@ export function quickStartSummary(config: NewGameConfig): QuickStartSummary {
   const names = (config.seats ?? [])
     .slice(0, players)
     .map((s) => s.name?.trim() ?? "")
-    .filter(Boolean);
+    .filter((name) => name && !isDefaultName(name));
   return { presetName: config.preset.name, players, names };
 }

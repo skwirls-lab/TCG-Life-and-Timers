@@ -13,6 +13,8 @@ interface Props<T extends string | number> {
   value: T | null;
   onChange: (value: T) => void;
   label: string;
+  /** Always one line: the chips share the width (up to eight of them on a phone). */
+  fill?: boolean;
   testId?: string;
 }
 
@@ -22,6 +24,7 @@ export function ChipRow<T extends string | number>({
   value,
   onChange,
   label,
+  fill = false,
   testId,
 }: Props<T>) {
   return (
@@ -29,7 +32,10 @@ export function ChipRow<T extends string | number>({
       role="radiogroup"
       aria-label={label}
       data-testid={testId}
-      className="flex flex-wrap items-center gap-2 rounded-[1.75rem] bg-surface p-1.5"
+      className={cn(
+        "flex items-center rounded-[1.75rem] bg-surface p-1.5",
+        fill ? "justify-between gap-1" : "flex-wrap gap-2",
+      )}
     >
       {options.map((o) => {
         const selected = o.value === value;
@@ -43,7 +49,8 @@ export function ChipRow<T extends string | number>({
             data-testid={testId ? `${testId}-${o.value}` : undefined}
             onClick={() => onChange(o.value)}
             className={cn(
-              "relative inline-flex size-12 items-center justify-center rounded-full text-base tabular transition",
+              fill ? "h-12 min-w-0 max-w-12 flex-1" : "size-12",
+              "relative inline-flex items-center justify-center rounded-full text-base tabular transition",
               "focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40",
               selected ? "bg-surface-2 ring-2 ring-accent" : "bg-surface-2/70 hover:bg-surface-3",
             )}

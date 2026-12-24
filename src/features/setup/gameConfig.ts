@@ -1,7 +1,7 @@
 /**
  * New-game config helpers shared by the launcher, the setup wizard and settings (GAME-001,
- * GAME-016, SET-011). The last config is stored (without the preset snapshot) in Dexie `kv` so
- * "Quick start: same as last game" is one tap.
+ * GAME-016, SET-011). The config a game was started with is stored in Dexie `kv` (without the
+ * preset snapshot); "same as last game" (./quickStart.ts) uses it when the game itself is gone.
  */
 import { z } from "zod";
 import {
@@ -97,7 +97,7 @@ export async function saveLastConfig(config: NewGameConfig, db: TcgDb = getDb())
   await db.kv.put({ key: LAST_CONFIG_KEY, value: toStoredConfig(config) });
 }
 
-/** "Quick start: same as last game" config; custom presets resolve from the same db. */
+/** The config the last game was started with; custom presets resolve from the same db. */
 export async function loadLastConfig(
   db: TcgDb = getDb(),
   lookup: PresetLookup = (id) => getAnyPreset(id, db),
@@ -128,7 +128,8 @@ export function configFromGame(game: Game): NewGameConfig {
     seats: seatsFromGame(game),
     layoutId: game.layoutId,
     options: { ...game.options },
-    timer: { ...game.timer.config },
+    // `match` is spelled out: without the key a new game would get the game type's own round timer.
+    timer: { ...game.timer.config, match: game.timer.config.match },
     startOverrides: { ...game.startOverrides },
     thresholdOverrides: { ...game.thresholdOverrides },
     perSeatStart: { ...game.perSeatStart },

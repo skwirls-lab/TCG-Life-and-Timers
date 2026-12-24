@@ -72,5 +72,13 @@
   "timer.blockersUp": "Blockers time is up",
   "timer.blockersUpShort": "Time up",
   "timer.blockersTimeout.wait": "Just alert, keep waiting",
-  "timer.blockersTimeout.return": "Return the clock to the attacker"
+  "timer.blockersTimeout.return": "Return the clock to the attacker",
+  "timer.quick.off": "Off",
+  "timer.quick.casual": "Casual",
+  "timer.quick.casual.hint": "25 min each",
+  "timer.quick.fast": "Fast",
+  "timer.quick.fast.hint": "15 min each",
+  "timer.quick.round": "Round",
+  "timer.quick.round.hint": "50 min, whole table",
+  "timer.quick.custom": "Custom"
 }

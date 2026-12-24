@@ -18,7 +18,11 @@ async function closePaywall(page: Page) {
   await page.getByTestId("paywall-close").click();
   await expect(page.getByTestId("paywall")).toHaveCount(0);
   // Closing steps the browser history back; a goto() before that lands would be aborted.
-  await page.waitForFunction(() => !(window.history.state as { overlay?: string } | null)?.overlay);
+  // (A step inside the page, such as Setup's `setup.1`, keeps its own entry.)
+  await page.waitForFunction(() => {
+    const top = (window.history.state as { overlay?: string } | null)?.overlay;
+    return !top || /^[a-z]+\.\d+$/.test(top);
+  });
 }
 
 async function tiered(page: Page, path: string) {

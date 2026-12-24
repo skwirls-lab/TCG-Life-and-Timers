@@ -30,6 +30,7 @@ import {
   type GameRecord,
   type RecordEdit,
 } from "@/lib/records";
+import { leavePage } from "@/lib/nav/useUpNavigation";
 import { cn } from "@/lib/ui/cn";
 import { causeText, dateText, durationText, outcomeText } from "./format";
 import { BackButton, Card, Section } from "./parts";
@@ -291,7 +292,7 @@ export function GameDetail({ record: r, number, onBack }: Props) {
       return;
     }
     // startNewGame routes the current game through the Who-won flow (HIST-031).
-    if (await startNewGame(config)) router.push("/play");
+    if (await startNewGame(config)) leavePage(() => router.push("/play"));
   };
 
   const remove = async () => {

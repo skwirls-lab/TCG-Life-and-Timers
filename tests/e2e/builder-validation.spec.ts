@@ -56,12 +56,12 @@ test("counters reorder with the up/down buttons (CUS-010)", async ({ page }) => 
 test("unsaved changes ask before leaving", async ({ page }) => {
   await page.getByTestId("editor-name").fill("Changed");
   await page.getByTestId("page-back").click();
-  await expect(page.getByTestId("editor-discard-dialog")).toBeVisible();
-  await page.getByTestId("editor-discard-cancel").click();
-  await expect(page.getByTestId("editor-discard-dialog")).toBeHidden();
+  await expect(page.getByTestId("leave-guard")).toBeVisible();
+  await page.getByTestId("leave-guard-stay").click();
+  await expect(page.getByTestId("leave-guard")).toBeHidden();
   await expect(page.getByTestId("editor-name")).toHaveValue("Changed");
   await page.getByTestId("page-back").click();
-  await page.getByTestId("editor-discard-confirm").click();
+  await page.getByTestId("leave-guard-leave").click();
   await expect(page).toHaveURL(/\/builder$/);
   await expect(page.getByTestId("builder-empty")).toBeVisible();
 });

@@ -2,8 +2,8 @@
 /**
  * Launcher "Presets" (saved setups): large tiles near the top of `/`. Tap = Start (straight to the
  * board with everything applied); the pencil = Edit before starting (setup at the seats step);
- * the overflow = rename, move up/down, delete. Hidden when there are none: a subtle hint shows in
- * its place, once. A preset whose (custom) game type was deleted shows "Game type missing" and
+ * the overflow = rename, move up/down, delete. Hidden when there are none: after a first game a
+ * subtle hint shows in its place, once. A preset whose (custom) game type was deleted shows "Game type missing" and
  * offers delete.
  */
 import { liveQuery } from "dexie";
@@ -58,7 +58,7 @@ function useSetups(): { setups: SavedSetup[] | null; types: GameTypes } {
   return { setups, types };
 }
 
-/** The hint shows the first time the launcher has no presets, then never again. */
+/** The hint shows once: the first time there was a game but no preset yet. */
 function useHintOnce(show: boolean): boolean {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
@@ -80,14 +80,15 @@ function useHintOnce(show: boolean): boolean {
   return show && visible;
 }
 
-export function SetupTiles() {
+/** @param played a game has been played on this device (there is a setup worth saving). */
+export function SetupTiles({ played }: { played: boolean }) {
   const router = useRouter();
   const { setups, types } = useSetups();
   const [busy, setBusy] = useState(false);
   const [manage, setManage] = useState<{ setup: SavedSetup; mode: Mode } | null>(null);
   const show = useSnackbar((s) => s.show);
   const headingId = useId();
-  const hint = useHintOnce(setups !== null && setups.length === 0);
+  const hint = useHintOnce(played && setups !== null && setups.length === 0);
 
   if (setups === null) return null;
   if (setups.length === 0)

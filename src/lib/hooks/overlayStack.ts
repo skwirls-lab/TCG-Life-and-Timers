@@ -1,10 +1,10 @@
 /**
  * Overlay stack for Back-button handling (SEAT-005, D-043).
  *
- * Every open overlay (sheet, dialog, paywall…) owns one history entry, pushed when it opens, so
- * Android/browser Back closes the TOP overlay only. Entries are kept in a stack that mirrors the
- * history entries:
- * - `push(close)` adds an entry and pushes `{ overlay: id }` onto history.
+ * Every open overlay (sheet, dialog, paywall…) and every step inside a page (src/lib/nav/
+ * backLevels.ts) owns one history entry, pushed when it opens, so Android/browser Back closes the
+ * TOP one only. Entries are kept in a stack that mirrors the history entries:
+ * - `push(close)` adds an entry and pushes `{ overlay: id, overlays: [ids so far] }` onto history.
  * - `release(id)` (programmatic close / unmount) marks the entry closed. Closed entries at the top
  *   of the stack are trimmed on the next task with ONE `history.go(-k)`. Deferring the trim means
  *   an overlay opened in the same tick (close A → open B) stacks above A's entry instead of being
@@ -15,6 +15,11 @@
  *   entries were popped, the top open overlay closes instead (one Back = one visible close).
  * - When the page navigated meanwhile (the current history entry isn't our top entry), trimmed
  *   entries are dropped without going back, so closing an overlay never undoes a navigation.
+ *
+ * Entries outlive the page's memory (a reload, or coming back from another page, lands on a
+ * marked entry while the stack is empty). They are taken in again as closed entries: a page that
+ * restores its step claims its own back with `claim(id)`, and `settle()` steps over the rest in
+ * one go, so Back never needs a press that does nothing.
  */
 
 export interface OverlayHistory {
@@ -37,6 +42,8 @@ interface Entry {
 
 export interface OverlayStack {
   push(close: () => void): string;
+  /** `push` with a fixed id; takes over the history entry of that id when there still is one. */
+  claim(id: string, close: () => void): void;
   release(id: string): void;
   /**
    * Drop an entry whose history entry the page is about to replace or leave (MENU: a page opened
@@ -44,17 +51,30 @@ export interface OverlayStack {
    * the `{ overlay: id }` mark from the current history entry.
    */
   forget(id: string): void;
+  /** Step over entries left behind by an earlier life of this page that nobody claimed. */
+  settle(): void;
+  /**
+   * Leave for another page: drops every entry (nothing is closed) and resolves once history is
+   * back on the page's own entry, so the next page sits right on top of it.
+   */
+  collapse(): Promise<void>;
+  /** Resolves once no trim is waiting or on its way (history.state is the final one). */
+  idle(): Promise<void>;
   /** Ids from bottom to top, with open flags (tests/diagnostics). */
   snapshot(): { id: string; open: boolean }[];
 }
 
-const overlayIdOf = (state: unknown): string | undefined => {
-  if (state && typeof state === "object" && "overlay" in state) {
-    const v = (state as { overlay: unknown }).overlay;
-    return typeof v === "string" ? v : undefined;
-  }
-  return undefined;
-};
+/** The ids of our entries up to and including the current one ([] on a page's own entry). */
+function overlayIdsOf(state: unknown): string[] {
+  if (!state || typeof state !== "object") return [];
+  const { overlay, overlays } = state as { overlay?: unknown; overlays?: unknown };
+  if (typeof overlay !== "string") return [];
+  const ids = Array.isArray(overlays) ? overlays.filter((x) => typeof x === "string") : [];
+  return ids.at(-1) === overlay ? ids : [overlay];
+}
+
+/** history.go() that never lands (out of range) must not keep anyone waiting. */
+const TRAVERSE_TIMEOUT_MS = 500;
 
 export function createOverlayStack(env: OverlayEnv): OverlayStack {
   const stack: Entry[] = [];
@@ -64,6 +84,7 @@ export function createOverlayStack(env: OverlayEnv): OverlayStack {
   let expected = 0;
   let trimScheduled = false;
   let unlisten: (() => void) | null = null;
+  let waiting: (() => void)[] = [];
 
   const listen = () => {
     unlisten ??= env.addPopListener(onPop);
@@ -74,19 +95,44 @@ export function createOverlayStack(env: OverlayEnv): OverlayStack {
       unlisten = null;
     }
   };
+  const wake = () => {
+    if (trimScheduled || expected > 0) return;
+    const run = waiting;
+    waiting = [];
+    for (const fn of run) fn();
+  };
+
+  const ghost = (id: string): Entry => ({ id, open: false, close: () => {} });
+
+  /** Take in the entries of an earlier life of this page (see the header). */
+  function absorb(): void {
+    if (stack.length > 0 || expected > 0) return;
+    const ids = overlayIdsOf(env.history.state);
+    if (ids.length === 0) return;
+    listen();
+    stack.push(...ids.map(ghost));
+  }
+
+  /** Drop the top `k` entries and step history back over them (unless the page navigated). */
+  function drop(k: number): void {
+    if (k > 0) {
+      const topId = stack[stack.length - 1]!.id;
+      stack.splice(stack.length - k, k);
+      if (overlayIdsOf(env.history.state).at(-1) === topId) {
+        listen();
+        expected++;
+        env.history.go(-k);
+      }
+    }
+    maybeUnlisten();
+  }
 
   function trim(): void {
     trimScheduled = false;
     let k = 0;
     while (k < stack.length && !stack[stack.length - 1 - k]!.open) k++;
-    if (k === 0) return;
-    const topId = stack[stack.length - 1]!.id;
-    stack.splice(stack.length - k, k);
-    if (overlayIdOf(env.history.state) === topId) {
-      expected++;
-      env.history.go(-k);
-    }
-    maybeUnlisten();
+    drop(k);
+    wake();
   }
 
   function scheduleTrim(): void {
@@ -104,15 +150,24 @@ export function createOverlayStack(env: OverlayEnv): OverlayStack {
     if (expected > 0) {
       expected--;
       maybeUnlisten();
+      wake();
       return;
     }
     if (stack.length === 0) return;
-    const landed = overlayIdOf(state);
+    const ids = overlayIdsOf(state);
+    const landed = ids.at(-1);
     const idx = landed === undefined ? -1 : stack.findIndex((e) => e.id === landed);
+    if (idx < 0 && ids.length > stack.length && stack.every((e, i) => e.id === ids[i])) {
+      // Forward, onto something that is closed by now: nothing to show there, so come back.
+      stack.push(...ids.slice(stack.length).map(ghost));
+      scheduleTrim();
+      return;
+    }
     const popped = stack.splice(idx + 1);
     const openPopped = popped.filter((e) => e.open);
     for (const e of openPopped.reverse()) closeEntry(e);
-    if (openPopped.length === 0) {
+    // (Nothing popped at all: we came back to our top entry from another page.)
+    if (popped.length > 0 && openPopped.length === 0) {
       const top = [...stack].reverse().find((e) => e.open);
       if (top) closeEntry(top);
     }
@@ -120,13 +175,32 @@ export function createOverlayStack(env: OverlayEnv): OverlayStack {
     maybeUnlisten();
   }
 
+  function add(id: string, close: () => void): void {
+    listen();
+    stack.push({ id, close, open: true });
+    env.history.pushState({ overlay: id, overlays: stack.map((e) => e.id) }, "");
+  }
+
+  const idle = () =>
+    new Promise<void>((resolve) => {
+      if (!trimScheduled && expected === 0) return resolve();
+      waiting.push(resolve);
+    });
+
   return {
     push(close) {
-      listen();
+      absorb();
       const id = `${prefix}-${++seq}`;
-      stack.push({ id, close, open: true });
-      env.history.pushState({ overlay: id }, "");
+      add(id, close);
       return id;
+    },
+    claim(id, close) {
+      absorb();
+      const e = stack.find((x) => x.id === id);
+      if (e) {
+        e.open = true;
+        e.close = close;
+      } else add(id, close);
     },
     release(id) {
       const e = stack.find((x) => x.id === id);
@@ -140,6 +214,21 @@ export function createOverlayStack(env: OverlayEnv): OverlayStack {
       stack.splice(i, 1);
       maybeUnlisten();
     },
+    settle() {
+      absorb();
+      if (stack.length > 0 && !stack[stack.length - 1]!.open) scheduleTrim();
+    },
+    async collapse() {
+      await idle();
+      absorb();
+      drop(stack.length);
+      if (expected === 0) return;
+      await Promise.race([
+        idle(),
+        new Promise<void>((resolve) => setTimeout(resolve, TRAVERSE_TIMEOUT_MS)),
+      ]);
+    },
+    idle,
     snapshot: () => stack.map((e) => ({ id: e.id, open: e.open })),
   };
 }
@@ -160,4 +249,9 @@ export function overlayStack(): OverlayStack {
     },
   });
   return shared;
+}
+
+/** Test hook: start over with an empty stack. */
+export function resetOverlayStackForTests(): void {
+  shared = null;
 }
