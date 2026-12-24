@@ -80,6 +80,42 @@ describe("B-4 paywall enabled — Pro-only cloud features are enforced server-si
     await assertFails(setDoc(doc(pro().firestore(), "users/proUser/games/g2"), valid.game()));
   });
 
+  // @req PAY-003
+  it("a subscription counts until 3 days after its paid period; other grants don't expire", async () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const ent = (over: Record<string, unknown>) =>
+      admin("users/proUser/private/entitlements", {
+        pro: true,
+        source: "subscription",
+        currentPeriodEnd: Date.now() - 4 * DAY,
+        ...over,
+      });
+    let n = 0;
+    const save = () =>
+      setDoc(doc(pro().firestore(), `users/proUser/games/exp${++n}`), valid.game());
+
+    await ent({});
+    await assertFails(save());
+    await assertFails(
+      setDoc(doc(pro().firestore(), "sharedPresets/Abcd1290"), valid.share("Abcd1290", "proUser")),
+    );
+    await ent({ currentPeriodEnd: Date.now() - 2 * DAY }); // within the grace
+    await assertSucceeds(save());
+    await ent({ currentPeriodEnd: Date.now() + 20 * DAY });
+    await assertSucceeds(save());
+    await ent({ currentPeriodEnd: Date.now() + 20 * DAY, pro: false });
+    await assertFails(save());
+    // Lifetime and gifts never expire, even with a leftover date; a null date is no date.
+    await ent({ source: "lifetime" });
+    await assertSucceeds(save());
+    await ent({ source: "manual" });
+    await assertSucceeds(save());
+    await ent({ currentPeriodEnd: null });
+    await assertSucceeds(save());
+    await admin("users/proUser/private/entitlements", { pro: true }); // as old as they get
+    await assertSucceeds(save());
+  });
+
   it("share links require Pro (presetShareLinks)", async () => {
     await assertFails(
       setDoc(

@@ -1,6 +1,6 @@
 /**
  * Feedback (SET-041/042): one create-only document in `feedback/{id}`. Works for guests: an
- * anonymous auth user is created lazily first (AUTH-002); App Check guards it in production.
+ * anonymous auth user is created lazily first (AUTH-002), because the rules want the sender's uid.
  * Offline there is no queue: the caller keeps the draft and shows "You're offline".
  */
 import { feedbackDataSchema, paths, type FeedbackData } from "@/lib/firebase/docs";
