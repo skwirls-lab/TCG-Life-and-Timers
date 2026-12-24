@@ -131,9 +131,11 @@ test.describe("pause rules", () => {
     await page.getByTestId("seat-0-minus").click();
     await expect(page.getByTestId("seat-0-value")).toHaveText("39");
     await openMenu(page);
-    // A tap only hints.
+    // A tap asks first.
     await page.getByTestId("toolbar-reset").click();
-    await expect(page.getByTestId("snackbar")).toContainText("Hold to reset");
+    await expect(page.getByTestId("reset-dialog")).toBeVisible();
+    await page.getByTestId("reset-dialog-close").click();
+    await expect(page.getByTestId("reset-dialog")).toHaveCount(0);
     await expect(panel(page)).toBeVisible();
     await page.getByTestId("toolbar-reset").click({ delay: 1300 });
     await expect(panel(page)).toHaveCount(0);

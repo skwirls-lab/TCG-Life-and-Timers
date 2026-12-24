@@ -2,7 +2,7 @@
 /**
  * Toolbar clock controls (T2.5 / T2.7), mounted by the board Toolbar in place of the W2 Clock
  * placeholder:
- * - nothing configured: the disabled Clock button (configure in Settings → Timers)
+ * - nothing configured (or stopped): opens the clock sheet to turn one on
  * - clocks or a match timer configured, not started: a big START pill (TMR-001/002); a compact
  *   44 px START when the strip is narrow (A-5, ENV-003)
  * - running / paused: Pause / Resume (TMR-020)
@@ -15,7 +15,9 @@ import { matchRemaining, formatClock, type Game } from "@/engine";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameStore, useGameValue } from "@/state/gameStore";
+import { openCenterMenu } from "@/features/board/centerMenu";
 import { startClocks } from "./actions";
+import { timeCalled } from "./model";
 
 export type ClockControlKind = "off" | "start" | "running" | "paused" | "ended";
 
@@ -46,7 +48,7 @@ export function ClockControl({ vertical, compact }: { vertical: boolean; compact
         title={label}
         data-testid="toolbar-clock"
         className={btn}
-        disabled
+        onClick={() => openCenterMenu("clock")}
       >
         <Timer size={24} />
       </button>
@@ -113,9 +115,7 @@ export function MatchClock({ vertical, compact }: { vertical: boolean; compact: 
       data-called={m.timeCalled || undefined}
       role="timer"
       aria-label={
-        m.timeCalled
-          ? t("timer.match.calledLabel", { n: m.extraTurnsRemaining })
-          : t("timer.match.label", { time })
+        m.timeCalled ? timeCalled(m.extraTurnsRemaining).label : t("timer.match.label", { time })
       }
       className={cn(
         "inline-flex shrink-0 items-center justify-center rounded-full font-bold tabular",
@@ -128,9 +128,7 @@ export function MatchClock({ vertical, compact }: { vertical: boolean; compact: 
       )}
     >
       {m.timeCalled ? (
-        <span data-testid="match-time-called">
-          {t("timer.match.called", { n: m.extraTurnsRemaining })}
-        </span>
+        <span data-testid="match-time-called">{timeCalled(m.extraTurnsRemaining).text}</span>
       ) : (
         <span data-testid="match-clock-time">{time}</span>
       )}

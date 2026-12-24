@@ -1,10 +1,11 @@
 "use client";
 /**
- * MENU: the center menu panel (lazy, PERF-003). A card over the dimmed board — brand header with
- * the clock status, a grid of labelled round actions (everything the toolbar strip offers,
- * including its "More" overflow, plus Full screen), and a big Resume. Closes on tap outside, Back
- * (top overlay only, D-070), Escape / M and Resume; see centerMenu.ts for the pause rules.
- * Test ids match the strip's (`toolbar-*`, `timer-start`, `match-clock`), so specs can use either.
+ * MENU: the center menu panel (lazy, PERF-003). A card over the dimmed board: brand header with
+ * the clock status, Undo / Redo with what they change (GAME-015), a grid of labelled round
+ * actions, and the way back to the game (with START, or "Keep paused", when there is a clock).
+ * Closes on tap outside, Back (top overlay only, D-070), Escape / M and Resume; see centerMenu.ts
+ * for the pause rules. Test ids match the strip's (`toolbar-*`, `timer-start`, `match-clock`), so
+ * specs can use either.
  */
 import {
   BookmarkPlus,
@@ -15,17 +16,20 @@ import {
   Minimize,
   Pause,
   Play,
+  Redo2,
   RotateCcw,
   Settings,
   Sparkles,
   Timer,
+  Undo2,
   Users,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { AppMark } from "@/components/brand/AppMark";
 import { GameIcon } from "@/components/icons/GameIcon";
-import { aliveSeats, enumLabel, globalValue } from "@/engine";
+import { TapButton } from "@/components/ui/TapButton";
+import { aliveSeats, enumLabel, globalValue, type HistoryStep } from "@/engine";
 import { shouldOpenCalculator } from "@/features/calculator/calc";
 
 import { MatchClock, clockControlKind } from "@/features/timer/ClockToolbar";
@@ -35,12 +39,14 @@ import { overlayStack } from "@/lib/hooks/overlayStack";
 import { useHold } from "@/lib/hooks/useHold";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/table";
 import "@/lib/i18n/scoped/setups";
 import { tPro } from "@/lib/i18n/pro";
 import { historyVisible } from "@/lib/records/policy";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameStore, useGameValue } from "@/state/gameStore";
 import { useSettingsStore } from "@/state/settingsStore";
+import { stepLabel, useUndoSteps } from "@/state/undoSteps";
 import { enumStateIcon, toolbarGlobals } from "./boardHelpers";
 import { useBoardUi } from "./boardStore";
 import {
@@ -53,10 +59,11 @@ import {
 import { ResetButton } from "./ResetButton";
 
 const tileCls =
-  "relative flex min-h-[4.75rem] min-w-0 select-none flex-col items-center justify-start gap-1 rounded-2xl px-1 pt-1 pb-1.5 text-fg transition active:scale-95 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";
+  "relative flex min-h-[4.6rem] min-w-0 select-none flex-col items-center justify-start gap-1 rounded-2xl px-1 pt-1 pb-1.5 text-fg transition active:scale-95 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";
 const iconCls =
   "relative flex size-12 shrink-0 items-center justify-center rounded-full bg-surface-2 text-fg";
-const labelCls = "relative w-full truncate text-center text-[0.72rem] font-medium leading-tight";
+const labelCls =
+  "relative line-clamp-2 w-full text-center text-[0.75rem] font-medium leading-[1.05]";
 
 function Tile({
   testId,
@@ -65,7 +72,7 @@ function Tile({
   icon,
   className,
   iconClassName,
-  labelClassName,
+  onTap,
   ...rest
 }: {
   testId: string;
@@ -74,12 +81,11 @@ function Tile({
   icon: ReactNode;
   className?: string;
   iconClassName?: string;
-  /** Replaces the label's single-line truncation. */
-  labelClassName?: string;
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
+  onTap: () => void;
+} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "type">) {
   return (
-    <button
-      type="button"
+    <TapButton
+      onTap={onTap}
       data-testid={testId}
       aria-label={label}
       title={label}
@@ -89,13 +95,10 @@ function Tile({
       <span aria-hidden className={cn(iconCls, iconClassName)}>
         {icon}
       </span>
-      <span
-        aria-hidden
-        className={labelClassName ? labelCls.replace("truncate", labelClassName) : labelCls}
-      >
+      <span aria-hidden className={labelCls}>
         {text}
       </span>
-    </button>
+    </TapButton>
   );
 }
 
@@ -144,6 +147,44 @@ function trapTab(e: React.KeyboardEvent<HTMLElement>) {
     e.preventDefault();
     first.focus();
   }
+}
+
+const footCls =
+  "flex min-h-14 min-w-0 select-none items-center justify-center gap-2 rounded-full px-3 text-lg font-bold shadow-lg transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg";
+
+/** Undo / Redo, saying what it changes ("Josh −3 life"). */
+function StepButton({
+  dir,
+  step,
+  onTap,
+}: {
+  dir: "undo" | "redo";
+  step: HistoryStep | null;
+  onTap: () => void;
+}) {
+  const undo = dir === "undo";
+  const what = step ? stepLabel(step) : null;
+  const nothing = t(undo ? "board.menu.nothingUndo" : "board.menu.nothingRedo");
+  const Icon = undo ? Undo2 : Redo2;
+  return (
+    <TapButton
+      data-testid={`center-menu-${dir}`}
+      disabled={!step}
+      onTap={onTap}
+      className={cn(
+        "flex min-h-13 min-w-0 select-none items-center gap-2.5 rounded-2xl bg-surface-2 px-3 py-1.5 transition active:scale-[0.98] disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-accent",
+        undo ? "text-left" : "flex-row-reverse text-right",
+      )}
+    >
+      <Icon aria-hidden size={22} className="shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.95rem] font-bold leading-tight">
+          {t(undo ? "board.menu.undo" : "board.menu.redo")}
+        </span>
+        <span className="line-clamp-2 text-xs leading-tight text-fg-muted">{what ?? nothing}</span>
+      </span>
+    </TapButton>
+  );
 }
 
 export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
@@ -240,71 +281,24 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
               ? t("board.menu.status.pausedByMenu")
               : t("board.menu.status.paused");
 
-  // The clock action: START, keep paused (the menu paused them), resume, or the disabled clock.
-  let clock: ReactNode;
-  if (kind === "start") {
-    clock = (
-      <button
-        type="button"
-        data-testid="timer-start"
-        aria-label={t("timer.start")}
-        onClick={() => {
-          startClocks();
-          closeWithoutResume();
-        }}
-        className="col-span-2 flex min-h-[4.75rem] select-none items-center justify-center gap-2 rounded-2xl bg-success px-3 text-base font-extrabold uppercase tracking-wider text-black shadow-lg transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-      >
-        <Play aria-hidden size={22} />
-        {t("timer.start")}
-      </button>
-    );
-  } else if (kind === "paused" || kind === "running") {
-    const keep = pausedHere || kind === "running";
-    clock = (
-      <Tile
-        testId="toolbar-clock"
-        data-state={keep ? "running" : "paused"}
-        label={keep ? t("timer.toolbar.pause") : t("timer.toolbar.resume")}
-        text={keep ? t("board.menu.item.pause") : t("board.menu.item.resume")}
-        icon={keep ? <Pause size={24} /> : <Play size={24} />}
-        iconClassName={keep ? undefined : "bg-accent text-accent-fg"}
-        onClick={() => {
-          if (keep) {
-            if (kind === "running") dispatch({ type: "TIMER_PAUSE", reason: "user" });
-            keepClocksPaused();
-          } else {
-            dispatch({ type: "TIMER_RESUME" });
-            closeWithoutResume();
-          }
-        }}
-      />
-    );
-  } else {
-    clock = (
-      <Tile
-        testId="toolbar-clock"
-        disabled
-        label={kind === "off" ? t("timer.toolbar.off") : t("timer.toolbar.ended")}
-        text={kind === "off" ? t("board.menu.item.clockOff") : t("board.menu.item.clockEnded")}
-        icon={<Timer size={24} />}
-      />
-    );
-  }
-
+  const steps = useUndoSteps();
   if (leaving) return null;
   const globals = (globalsKey ?? []).map(
     (k) => JSON.parse(k) as [string, string, string, string, string],
   );
+  const pausedByHand = kind === "paused" && !pausedHere;
+  // Clock, end, players, dice, settings, save, and those that depend on the game or the device.
+  const actions =
+    6 + globals.length + [showHistory, calcOn, fullscreen !== null, !pro].filter(Boolean).length;
 
   return (
     <div className="fixed inset-0 z-[45]" data-testid="center-menu-root">
-      <button
-        type="button"
+      <TapButton
         tabIndex={-1}
         aria-label={t("board.menu.close")}
         data-testid="center-menu-backdrop"
         className="absolute inset-0 bg-black/70 backdrop-blur-[2px]"
-        onClick={() => closeCenterMenu()}
+        onTap={() => closeCenterMenu()}
       />
       <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-3">
         <div
@@ -332,8 +326,26 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
             {hasMatch && <MatchClock vertical={false} compact={false} />}
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2 pt-3">
-            <div className="grid grid-cols-4 gap-1 landscape:grid-cols-6">
-              {clock}
+            <div className="mb-2 grid grid-cols-2 gap-2">
+              <StepButton dir="undo" step={steps.undo} onTap={() => dispatch({ type: "UNDO" })} />
+              <StepButton dir="redo" step={steps.redo} onTap={() => dispatch({ type: "REDO" })} />
+            </div>
+            <div
+              className={cn(
+                "grid gap-1 landscape:grid-cols-6",
+                // Never more than two rows of actions on a phone.
+                actions > 8 ? "grid-cols-5" : "grid-cols-4",
+              )}
+              data-testid="center-menu-actions"
+            >
+              <Tile
+                testId="center-menu-clock"
+                data-clock={kind}
+                label={t("board.toolbar.clock")}
+                text={t("board.menu.item.clock")}
+                icon={<Timer size={24} />}
+                onTap={() => openCenterSub("clock")}
+              />
               <ResetButton className={tileCls} onDone={() => closeWithoutResume()}>
                 <span aria-hidden className={iconCls}>
                   <RotateCcw size={24} />
@@ -347,7 +359,7 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
                 label={t("board.toolbar.players", { count: players })}
                 text={t("board.menu.item.players", { count: players })}
                 icon={<Users size={24} />}
-                onClick={() => openCenterSub("players")}
+                onTap={() => openCenterSub("players")}
               />
               {showHistory && (
                 <Tile
@@ -355,7 +367,7 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
                   label={t("board.toolbar.history")}
                   text={t("board.menu.item.history")}
                   icon={<History size={24} />}
-                  onClick={() => go("/history")}
+                  onTap={() => go("/history")}
                 />
               )}
               <button
@@ -381,16 +393,14 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
                 label={t("board.toolbar.settings")}
                 text={t("board.menu.item.settings")}
                 icon={<Settings size={24} />}
-                onClick={() => go("/settings")}
+                onTap={() => go("/settings")}
               />
               <Tile
                 testId="center-menu-save-preset"
                 label={t("setups.save.action")}
                 text={t("setups.save.action")}
-                // Two lines rather than "Save as pre…" (the visible text must match the name).
-                labelClassName="line-clamp-2 whitespace-normal"
                 icon={<BookmarkPlus size={24} />}
-                onClick={() => openCenterSub("savePreset")}
+                onTap={() => openCenterSub("savePreset")}
               />
               {calcOn && (
                 <Tile
@@ -398,7 +408,7 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
                   label={t("board.menu.item.calculator")}
                   text={t("board.menu.item.calculator")}
                   icon={<Calculator size={24} />}
-                  onClick={openCalculator}
+                  onTap={openCalculator}
                 />
               )}
               {fullscreen && (
@@ -412,7 +422,7 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
                       : t("board.menu.item.fullscreen")
                   }
                   icon={fullscreen.on ? <Minimize size={24} /> : <Maximize size={24} />}
-                  onClick={fullscreen.toggle}
+                  onTap={fullscreen.toggle}
                 />
               )}
               {globals.map(([id, name, icon, label, baseIcon]) => (
@@ -423,7 +433,7 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
                   label={t("board.toolbar.global", { name, state: label })}
                   text={label || name}
                   icon={<GameIcon id={icon} size={24} />}
-                  onClick={() => dispatch({ type: "ENUM_NEXT", counterId: id })}
+                  onTap={() => dispatch({ type: "ENUM_NEXT", counterId: id })}
                 />
               ))}
               {/* Pro (this panel is a lazy chunk, so /play's first load doesn't carry it) */}
@@ -433,22 +443,70 @@ export function CenterMenuPanel({ leaving = false }: { leaving?: boolean }) {
                   label={tPro("pro.menu.label")}
                   text={tPro("pro.menu.tile")}
                   icon={<Sparkles size={24} />}
-                  onClick={() => go("/pro")}
+                  onTap={() => go("/pro")}
                 />
               )}
             </div>
           </div>
-          <div className="px-4 pb-4 pt-1">
-            <button
+          <div className="flex gap-2 px-4 pb-4 pt-1">
+            {kind === "start" && (
+              <TapButton
+                data-testid="timer-start"
+                aria-label={t("timer.start")}
+                onTap={() => {
+                  startClocks();
+                  closeWithoutResume();
+                }}
+                className={cn(footCls, "flex-[1.4] bg-success uppercase tracking-wider text-black")}
+              >
+                <Play aria-hidden size={22} />
+                {t("timer.start")}
+              </TapButton>
+            )}
+            {(kind === "running" || pausedHere) && (
+              // The clocks run on when the menu closes; this keeps them stopped (pizza, a judge).
+              <TapButton
+                data-testid="toolbar-clock"
+                data-state="running"
+                title={t("timer.toolbar.pause")}
+                onTap={() => {
+                  if (kind === "running") dispatch({ type: "TIMER_PAUSE", reason: "user" });
+                  keepClocksPaused();
+                }}
+                className={cn(footCls, "flex-1 bg-surface-2 text-[0.95rem] leading-tight text-fg")}
+              >
+                <Pause aria-hidden size={20} />
+                {t("board.menu.item.pause")}
+              </TapButton>
+            )}
+            <TapButton
               ref={resumeRef}
-              type="button"
               data-testid="center-menu-resume"
-              onClick={() => closeCenterMenu()}
-              className="flex min-h-14 w-full select-none items-center justify-center gap-2 rounded-full bg-accent px-6 text-lg font-bold text-accent-fg shadow-lg transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg"
+              onTap={() => closeCenterMenu()}
+              className={cn(
+                footCls,
+                pausedByHand || kind === "start"
+                  ? "flex-1 bg-surface-2 text-[0.95rem] leading-tight text-fg"
+                  : "flex-[1.4] bg-accent text-accent-fg",
+              )}
             >
               {pausedHere && <Play aria-hidden size={22} />}
               {pausedHere ? t("board.menu.resume") : t("board.menu.back")}
-            </button>
+            </TapButton>
+            {pausedByHand && (
+              <TapButton
+                data-testid="toolbar-clock"
+                data-state="paused"
+                onTap={() => {
+                  dispatch({ type: "TIMER_RESUME" });
+                  closeWithoutResume();
+                }}
+                className={cn(footCls, "flex-[1.4] bg-accent text-accent-fg")}
+              >
+                <Play aria-hidden size={22} />
+                {t("board.menu.item.resume")}
+              </TapButton>
+            )}
           </div>
         </div>
       </div>

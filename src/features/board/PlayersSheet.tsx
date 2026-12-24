@@ -1,17 +1,22 @@
 "use client";
 /**
- * Toolbar player-count popover (LAY-001, LAY-003, SET-011, CMD-006): player-count chips, layout
- * variant thumbnails, and the quick commander-damage mode switch. Changing the count starts a new
- * game (same preset/options, seats kept by index) after a confirm; switching variant doesn't reset.
+ * Players & layout (LAY-001, LAY-003, LAY-009, SET-011, CMD-006): who is at the table, with
+ * somebody joining or leaving without a reset; the seating layouts; the quick commander-damage
+ * mode; and a new game with another number of players (after a confirm).
  */
-import { Swords } from "lucide-react";
-import { useState } from "react";
+import { Swords, UserMinus, UserPlus } from "lucide-react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { ChipRow, type ChipOption } from "@/components/ui/ChipRow";
 import { HoldButton } from "@/components/ui/HoldButton";
 import { Sheet } from "@/components/ui/Sheet";
+import { TapButton } from "@/components/ui/TapButton";
+import { LockBadge } from "@/components/ui/LockBadge";
+import { SnackbarDock, useSnackbar } from "@/components/ui/Snackbar";
+import { canAddSeat, canRemoveSeat } from "@/engine";
 import { getLayout, layoutVariants, type BoardLayout } from "@/engine/layout";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/table";
 import { cn } from "@/lib/ui/cn";
 // PAY (T7.1): 7–8 players are Pro (§17.2); a locked chip opens the paywall.
 import { openPaywall } from "@/lib/entitlements/paywall";
@@ -20,7 +25,7 @@ import { FREE_MAX_PLAYERS } from "@/lib/entitlements/features";
 import { useGameValue } from "@/state/gameStore";
 import { useSetting } from "@/state/settingsStore";
 import { afterOverlayClose } from "@/features/settings/afterOverlayClose";
-import { changePlayerCount, setLayoutVariant } from "./boardActions";
+import { addPlayer, changePlayerCount, removePlayer, setLayoutVariant } from "./boardActions";
 import { hasCommanderDamage } from "./boardHelpers";
 import { useBoardUi } from "./boardStore";
 
@@ -36,14 +41,49 @@ export function PlayersSheet({ open, onClose }: Props) {
     min: g.preset.minPlayers,
     max: g.preset.maxPlayers,
     cmd: hasCommanderDamage(g),
+    canAdd: canAddSeat(g),
+    canRemove: canRemoveSeat(g) && g.seats.length > Math.max(2, g.preset.minPlayers),
   }));
+  const seatsKey = useGameValue((g) =>
+    JSON.stringify(g.seats.map((s) => [s.id, s.name, s.color, s.eliminated])),
+  );
+  /** Somebody about to be taken out of the game. */
+  const [leaving, setLeaving] = useState<string | null>(null);
   const confirmStyle = useSetting("confirmStyle");
   const can78 = useCan("players7to8");
   const setCmdMode = useBoardUi((s) => s.setCmdMode);
   const [pending, setPending] = useState<number | null>(null);
   const [variant, setVariant] = useState<string | null>(null);
 
+  const seats = JSON.parse(seatsKey ?? "[]") as [string, string, string, boolean][];
+  // One offer at a time, inside this sheet; the menu's Undo has it afterwards.
+  const offer = useRef<number | null>(null);
+  const dropOffer = () => {
+    if (offer.current !== null) useSnackbar.getState().dismiss(offer.current);
+    offer.current = null;
+  };
+  const offerUndo = (done: { message: string; undo: () => void } | null) => {
+    if (!done) return;
+    dropOffer();
+    offer.current = useSnackbar.getState().show({
+      message: done.message,
+      actionLabel: t("common.undo"),
+      durationMs: 5000,
+      onAction: done.undo,
+    });
+  };
+  const add = () => {
+    if (info && info.players >= FREE_MAX_PLAYERS && !can78) return openPaywall("players7to8");
+    offerUndo(addPlayer());
+  };
+  const remove = (seatId: string) => {
+    setLeaving(null);
+    offerUndo(removePlayer(seatId));
+  };
+
   const close = () => {
+    dropOffer();
+    setLeaving(null);
     setPending(null);
     setVariant(null);
     onClose();
@@ -71,20 +111,93 @@ export function PlayersSheet({ open, onClose }: Props) {
   };
 
   return (
-    <Sheet open={open} onClose={close} title={t("board.players.title")} testId="players-popover">
+    <Sheet
+      open={open}
+      onClose={close}
+      title={t("board.players.title")}
+      testId="players-popover"
+      footer={<SnackbarDock />}
+    >
       <div className="flex flex-col gap-4">
-        <ChipRow
-          label={t("board.players.count")}
-          testId="players-count"
-          options={options}
-          value={count}
-          onChange={(n) => {
-            if (n > FREE_MAX_PLAYERS && !can78 && n !== info.players)
-              return openPaywall("players7to8");
-            setPending(n);
-            setVariant(null);
-          }}
-        />
+        <section aria-labelledby="players-here">
+          <h3 id="players-here" className="mb-2 text-sm font-semibold text-fg-muted">
+            {t("board.players.here")}
+          </h3>
+          <ul className="grid grid-cols-2 gap-1.5">
+            {seats.map(([id, name, color, out]) => (
+              <li
+                key={id}
+                className={cn(
+                  "flex min-h-12 min-w-0 items-center gap-2 rounded-xl bg-surface-2 pl-3",
+                  leaving === id && "ring-2 ring-danger",
+                )}
+              >
+                <span
+                  aria-hidden
+                  className="size-3.5 shrink-0 rounded-full"
+                  style={{ background: color }}
+                />
+                <span className={cn("min-w-0 flex-1 truncate font-medium", out && "line-through")}>
+                  {name}
+                </span>
+                {info.canRemove && (
+                  <TapButton
+                    aria-label={t("board.players.remove", { name })}
+                    title={t("board.players.remove", { name })}
+                    data-testid={`players-remove-${id}`}
+                    aria-expanded={leaving === id}
+                    onTap={() => setLeaving(leaving === id ? null : id)}
+                    className="flex size-12 shrink-0 items-center justify-center rounded-xl text-fg-muted focus-visible:outline-2 focus-visible:outline-accent"
+                  >
+                    <UserMinus aria-hidden size={19} />
+                  </TapButton>
+                )}
+              </li>
+            ))}
+            {info.canAdd && (
+              <li>
+                <TapButton
+                  data-testid="players-add"
+                  onTap={add}
+                  className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-dashed border-border px-3 text-left font-medium text-accent focus-visible:outline-2 focus-visible:outline-accent"
+                >
+                  <UserPlus aria-hidden size={19} className="shrink-0" />
+                  <span className="min-w-0 flex-1">{t("board.players.add")}</span>
+                  {info.players >= FREE_MAX_PLAYERS && !can78 && <LockBadge />}
+                </TapButton>
+              </li>
+            )}
+          </ul>
+          {leaving && seats.some(([id]) => id === leaving) ? (
+            <div
+              className="mt-2 flex flex-col gap-2 rounded-xl bg-surface-2 p-3"
+              data-testid="players-remove-ask"
+            >
+              <p className="text-sm">
+                {t("board.players.removeAsk", {
+                  name: seats.find(([id]) => id === leaving)![1],
+                })}
+              </p>
+              <div className="flex gap-2">
+                <Button className="flex-1" onTap={() => setLeaving(null)}>
+                  {t("common.cancel")}
+                </Button>
+                <Button
+                  className="flex-1"
+                  variant="danger"
+                  data-testid="players-remove-ok"
+                  onTap={() => remove(leaving)}
+                >
+                  {t("board.players.removeOk")}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            info.canAdd && (
+              <p className="mt-1.5 text-sm text-fg-muted">{t("board.players.addHint")}</p>
+            )
+          )}
+        </section>
         <div>
           <h3 className="mb-2 text-sm font-semibold text-fg-muted">{t("board.players.layout")}</h3>
           <div
@@ -118,6 +231,23 @@ export function PlayersSheet({ open, onClose }: Props) {
             })}
           </div>
         </div>
+        <section aria-labelledby="players-new">
+          <h3 id="players-new" className="mb-2 text-sm font-semibold text-fg-muted">
+            {t("board.players.newGame")}
+          </h3>
+          <ChipRow
+            label={t("board.players.count")}
+            testId="players-count"
+            options={options}
+            value={count}
+            onChange={(n) => {
+              if (n > FREE_MAX_PLAYERS && !can78 && n !== info.players)
+                return openPaywall("players7to8");
+              setPending(n);
+              setVariant(null);
+            }}
+          />
+        </section>
         {changing && (
           <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-3">
             <p className="text-sm text-fg-muted">{t("board.players.resetWarning")}</p>

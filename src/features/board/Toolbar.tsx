@@ -14,6 +14,7 @@ import { enumLabel, globalValue, type CounterDefinition } from "@/engine";
 import { ClockControl, MatchClock, clockControlKind } from "@/features/timer/ClockToolbar";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/table";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameValue } from "@/state/gameStore";
 import { historyVisible } from "@/lib/records/policy";

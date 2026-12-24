@@ -10,6 +10,7 @@
  *   called `finalizeBeforeReset` for it (a reset path that bypassed the Who-won flow), the
  *   previous game is saved with no winner (or discarded when trivial).
  *
+ * `resaveEnded(game)` follows corrections of the players on the end-of-game screen (GAME-014).
  * `finalizeBeforeReset(game, decision)` is the Who-won flow's explicit save (HIST-031).
  */
 import type { Game } from "@/engine";
@@ -97,6 +98,11 @@ export function finalizeBeforeReset(
 function onEnded(game: Game, replace = false) {
   if (!historyEnabled(game) || shouldDiscard(game, env.now())) return;
   void enqueue(() => persist(game, { kind: "auto" }, replace));
+}
+
+/** Who played was corrected on the end-of-game screen: the saved game follows. */
+export function resaveEnded(game: Game): void {
+  if (game.status === "ended") onEnded(game, true);
 }
 
 /** Previous unfinished game replaced without going through the Who-won flow. */

@@ -24,12 +24,16 @@ export function registerCenterButton(el: HTMLElement | null): void {
   buttonEl = el;
 }
 
-export function openCenterMenu(): void {
+/** Open the menu, or (toolbar strip) one of its sheets directly. */
+export function openCenterMenu(sub?: CenterMenuSub): void {
   const g = game();
   if (!g || useBoardUi.getState().menu) return;
   const running = g.timer.status === "running" && g.status !== "ended";
   // Menu first, then pause: the PAUSED overlay never sees a paused game without a menu.
-  useBoardUi.setState({ menu: { kind: "center" }, menuPaused: running ? g.id : null });
+  useBoardUi.setState({
+    menu: sub ? { kind: "center", sub } : { kind: "center" },
+    menuPaused: running ? g.id : null,
+  });
   if (running) dispatch({ type: "TIMER_PAUSE", reason: "menu" });
   // A round timer on its own keeps running (only a manual pause stops it): nothing to resume.
   if (game()?.timer.status !== "paused") useBoardUi.setState({ menuPaused: null });

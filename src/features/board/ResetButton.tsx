@@ -1,33 +1,33 @@
 "use client";
 /**
- * GAME-010 / LAY-011: hold-to-confirm (default) or a confirm dialog, then RESET_GAME. Shared by the
- * toolbar strip and the center menu (MENU), which keep the same test ids and behaviour.
+ * "End / reset" (GAME-010, LAY-011), shared by the toolbar strip and the center menu (MENU): a tap
+ * opens the sheet that ends or resets the game; with the "hold" confirm style, holding it for a
+ * second resets right away.
  */
 import { useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/Button";
-import { Sheet } from "@/components/ui/Sheet";
-import { useSnackbar } from "@/components/ui/Snackbar";
 import { requestReset } from "@/features/history-past/whoWon";
 import { afterOverlayClose } from "@/features/settings/afterOverlayClose";
 import { useHold } from "@/lib/hooks/useHold";
+import { useTap } from "@/lib/hooks/useTap";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/table";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameStore } from "@/state/gameStore";
 import { useSetting } from "@/state/settingsStore";
+import { EndGameSheet } from "./lazySheets";
 
 export const RESET_HOLD_MS = 1000;
 
 interface Props {
   className: string;
   children: ReactNode;
-  /** Called once the reset is confirmed (before the Who-won flow), e.g. to close the menu. */
+  /** The game was reset or has ended, e.g. to close the menu (before the Who-won flow). */
   onDone?: () => void;
 }
 
 export function ResetButton({ className, children, onDone }: Props) {
-  const style = useSetting("confirmStyle");
+  const holdMode = useSetting("confirmStyle") === "hold";
   const dispatch = useDispatch();
-  const show = useSnackbar((s) => s.show);
   const [dialog, setDialog] = useState(false);
   const [holding, setHolding] = useState(false);
 
@@ -40,33 +40,26 @@ export function ResetButton({ className, children, onDone }: Props) {
     void requestReset({ game, proceed: () => dispatch({ type: "RESET_GAME" }) });
   };
 
+  const open = () => setDialog(true);
   const hold = useHold({
     delay: RESET_HOLD_MS,
     onPress: setHolding,
-    onTap: () => {
-      show({ message: t("board.reset.holdHint"), durationMs: 2000 });
-    },
-    onHold: () => doReset(),
+    onTap: open,
+    onHold: doReset,
   });
+  const tap = useTap<HTMLButtonElement>(open);
 
-  const label = t("board.toolbar.reset");
-  const holdMode = style === "hold";
+  const label = t(holdMode ? "board.toolbar.resetHold" : "board.toolbar.reset");
   return (
     <>
       <button
         type="button"
-        aria-label={holdMode ? t("board.toolbar.resetHold") : label}
-        title={holdMode ? t("board.toolbar.resetHold") : label}
+        aria-label={label}
+        title={label}
         data-testid="toolbar-reset"
         className={cn(className, "overflow-hidden")}
-        {...(holdMode
-          ? {
-              ...hold,
-              onClick: (e: React.MouseEvent) => {
-                if (e.detail === 0) setDialog(true); // keyboard: confirm via dialog
-              },
-            }
-          : { onClick: () => setDialog(true) })}
+        {...tap}
+        {...(holdMode ? hold : {})}
       >
         <span
           aria-hidden
@@ -78,30 +71,20 @@ export function ResetButton({ className, children, onDone }: Props) {
         />
         {children}
       </button>
-      <Sheet
-        open={dialog}
-        onClose={() => setDialog(false)}
-        title={t("board.reset.title")}
-        testId="reset-dialog"
-      >
-        <p className="mb-4 text-fg-muted">{t("board.reset.body")}</p>
-        <div className="flex justify-end gap-2">
-          <Button variant="ghost" onClick={() => setDialog(false)}>
-            {t("common.cancel")}
-          </Button>
-          <Button
-            variant="danger"
-            data-testid="reset-confirm"
-            onClick={() => {
-              setDialog(false);
-              // The Who-won prompt may open next: wait until this sheet has left history.
-              afterOverlayClose(doReset);
-            }}
-          >
-            {t("common.reset")}
-          </Button>
-        </div>
-      </Sheet>
+      {dialog && (
+        <EndGameSheet
+          onClose={() => setDialog(false)}
+          onEnded={() => {
+            setDialog(false);
+            onDone?.();
+          }}
+          onReset={() => {
+            setDialog(false);
+            // The Who-won prompt may open next: wait until this sheet has left history.
+            afterOverlayClose(doReset);
+          }}
+        />
+      )}
     </>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useRef } from "react";
-import { insideControl } from "./press";
+import { dropFollowingClick, insideControl } from "./press";
 
 interface Options {
   /** ms before the hold fires */
@@ -105,7 +105,9 @@ export function useHold({ delay, onHold, onTap, repeat, cancelMove, onPress }: O
       // A second finger that merely rested there is no tap either.
       const rested = !first && Date.now() - press.at >= delay;
       if (press.held || rested || !insideControl(e.currentTarget, e)) return;
-      cbs.current.onTap?.();
+      if (!cbs.current.onTap) return;
+      dropFollowingClick(e.currentTarget, e.pointerType);
+      cbs.current.onTap();
     },
     [delay, drop],
   );

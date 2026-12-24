@@ -5,7 +5,7 @@
  *   the "Choose manually" picker (GAME-012)
  * - the first-turn reminder (PRD §10.3)
  * - threshold prompts for autoKO 'prompt' (CTR-003)
- * - game-over overlay with Rematch / New setup / Close (GAME-014)
+ * - the end-of-game screen (GAME-014)
  * - 5 s "Undo" snackbar after a reset or an elimination (GAME-015)
  * - the corrupt-save notice (REL-004)
  * - the "open in another tab" notice with "Use here" (B-2; see src/lib/db/tabGuard.ts)
@@ -33,8 +33,8 @@ const FirstPlayerOverlay = lazyComponent(() =>
   import("./FirstPlayerOverlay").then((m) => m.FirstPlayerOverlay),
 );
 const FirstTurnHint = lazyComponent(() => import("./FirstTurnHint").then((m) => m.FirstTurnHint));
-const GameOverOverlay = lazyComponent(() =>
-  import("./GameOverOverlay").then((m) => m.GameOverOverlay),
+const GameOverScreen = lazyComponent(() =>
+  import("./GameOverScreen").then((m) => m.GameOverScreen),
 );
 
 export const UNDO_SNACK_MS = 5000;
@@ -158,7 +158,7 @@ export function GameFlowOverlays() {
           )}
           {firstTurnReminderDue(game) && <FirstTurnHint game={game} />}
           {game.pendingPrompts.length > 0 && <PromptDialog game={game} />}
-          {game.status === "ended" && <GameOverOverlay game={game} />}
+          {game.status === "ended" && <GameOverScreen game={game} />}
         </>
       )}
       <CorruptNotice />

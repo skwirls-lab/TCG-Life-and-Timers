@@ -106,8 +106,15 @@ test("game over on the last elimination; Rematch resets values", async ({ page }
   const over = page.getByTestId("game-over");
   await expect(over).toBeVisible();
   await expect(page.getByTestId("game-over-winner")).toHaveText("A wins!");
-  await expect(page.getByTestId("game-over-eliminations")).toContainText("B");
-  await expect(page.getByTestId("game-over-turns")).toHaveText("1");
+  // Everybody is listed: the winner first, then the others by how long they lasted.
+  await expect(page.getByTestId("game-over-players").locator("> li")).toHaveText([
+    /^A/,
+    /^D.*Out/,
+    /^C.*Out/,
+    /^B.*Out/,
+    /Draw/,
+  ]);
+  await expect(page.getByTestId("game-over-facts")).toContainText("1 turn");
   const ended = await game(page);
   expect(ended.status).toBe("ended");
 
@@ -132,5 +139,6 @@ test("game over can be closed to view the board, and New setup opens /setup", as
   await page.getByTestId("harness-eliminate-3").click();
   await expect(page.getByTestId("game-over")).toBeVisible();
   await page.getByTestId("game-over-new").click();
-  await expect(page).toHaveURL(/\/setup$/);
+  // The setup starts from the game just played.
+  await expect(page).toHaveURL(/\/setup(\?last=1)?$/);
 });

@@ -15,6 +15,7 @@ import {
   type TimerConfig,
   type TimerMode,
 } from "@/engine";
+import { t } from "@/lib/i18n";
 
 export const MIN = 60_000;
 export const SEC = 1000;
@@ -146,6 +147,16 @@ export function clockChars(game: Game, seatId: SeatId): number {
   const c = game.timer.clocks[seatId];
   if (!c || game.timer.mode === "off") return 0;
   return Math.abs(clockDisplayMs(c, game.timer.config)) >= 60 * MIN ? 7 : 5;
+}
+
+/** TMR-032: once time is called, "TIME · 3" while there are extra turns, then "TIME". */
+export function timeCalled(extraTurns: number): { text: string; label: string } {
+  return extraTurns > 0
+    ? {
+        text: t("timer.match.called", { n: extraTurns }),
+        label: t("timer.match.calledLabel", { n: extraTurns }),
+      }
+    : { text: t("timer.match.calledOnly"), label: t("timer.match.calledOnlyLabel") };
 }
 
 // ---------------------------------------------------------------------------------------------

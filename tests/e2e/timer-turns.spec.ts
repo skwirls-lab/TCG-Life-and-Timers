@@ -7,9 +7,11 @@ test("turn tracking without clocks: ▶ Turn chip, pass, undo, eliminated seats 
   page,
 }) => {
   await gotoClockBoard(page, "");
-  // Clocks off: the toolbar clock stays the disabled placeholder.
+  // No clock: nothing to pause or start, only the way to turn one on.
   await openMenu(page);
-  await expect(page.getByTestId("toolbar-clock")).toBeDisabled();
+  await expect(page.getByTestId("toolbar-clock")).toHaveCount(0);
+  await expect(page.getByTestId("timer-start")).toHaveCount(0);
+  await expect(page.getByTestId("center-menu-clock")).toBeEnabled();
   await closeMenu(page);
   await expect(page.getByTestId("seat-0-timerbar")).toHaveCount(0);
   await page.evaluate(() =>

@@ -26,5 +26,6 @@ test("match timer: toolbar clock, pause freezes it, TIME banner and extra-turn c
   await expect(page.getByTestId("match-time-called")).toHaveText("TIME · 1");
   a = (await timerState(page)).active;
   await page.getByTestId(`seat-${a}-pass`).click();
-  await expect(page.getByTestId("match-time-called")).toHaveText("TIME · 0");
+  // None left: just "TIME".
+  await expect(page.getByTestId("match-time-called")).toHaveText("TIME");
 });

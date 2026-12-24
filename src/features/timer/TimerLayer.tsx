@@ -82,8 +82,9 @@ function useTimerServices() {
           playTone("timeout");
           buzz("timeout");
           const g = useGameStore.getState().session?.game;
+          const extra = g?.timer.match?.extraTurnsRemaining ?? 0;
           useSnackbar.getState().show({
-            message: t("timer.match.banner", { n: g?.timer.match?.extraTurnsRemaining ?? 0 }),
+            message: extra ? t("timer.match.banner", { n: extra }) : t("timer.match.over"),
             durationMs: 6000,
           });
         }

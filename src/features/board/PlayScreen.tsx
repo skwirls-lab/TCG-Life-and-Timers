@@ -16,7 +16,7 @@ import { enterFullscreen, isStandalone } from "@/lib/device/fullscreen";
 import { browserWakeLock } from "@/lib/device/wakeLock";
 import { t } from "@/lib/i18n";
 import { GameErrorBoundary } from "@/state/GameErrorBoundary";
-import { useGameStore } from "@/state/gameStore";
+import { useGameStore, useGameValue } from "@/state/gameStore";
 import { mergeSettings, useSettingsStore } from "@/state/settingsStore";
 import { TEST_HOOKS_ENABLED } from "@/state/testHooksFlag";
 import { Board } from "./Board";
@@ -40,13 +40,18 @@ const CommanderArtLayer = lazyComponent(() =>
   import("@/features/profiles/CommanderArtLayer").then((m) => m.CommanderArtLayer),
 );
 
+/** LIFE-005: one shower of about 4 s (2.6 s plus the pieces' delays), not a battery drain. */
 const BOARD_CSS = `
 @keyframes board-confetti {
   0% { transform: translateY(-10%) rotate(0deg); opacity: 1; }
-  100% { transform: translateY(110cqh) rotate(540deg); opacity: 0.2; }
+  85% { opacity: 1; }
+  100% { transform: translateY(110cqh) rotate(540deg); opacity: 0; }
 }
-.board-confetti { animation: board-confetti 2.6s linear infinite; }
+.board-confetti { animation: board-confetti 2.6s linear both; }
 `;
+
+/** PWA-005: a finished game lets the screen go dark after this long. */
+const AWAKE_AFTER_END_MS = 3 * 60_000;
 
 async function loadSession(search: URLSearchParams): Promise<boolean> {
   const settings = useSettingsStore.getState();
@@ -71,13 +76,22 @@ async function loadSession(search: URLSearchParams): Promise<boolean> {
 function useDeviceServices(active: boolean) {
   const keepAwake = useSettingsStore((s) => s.settings.keepAwake);
   const fallback = useSettingsStore((s) => s.settings.keepAwakeFallback);
+  const ended = useGameValue((g) => (g.status === "ended" ? `${g.id}:${g.endedAt}` : null)) ?? null;
+  /** The finished game that has been on the table long enough. */
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ended) return;
+    const timer = setTimeout(() => setDone(ended), AWAKE_AFTER_END_MS);
+    return () => clearTimeout(timer);
+  }, [ended]);
+  const mayRest = ended !== null && done === ended;
 
   useEffect(() => {
-    if (!active || !keepAwake) return;
+    if (!active || !keepAwake || mayRest) return;
     const wl = browserWakeLock();
     void wl.enable({ fallback }).catch(() => undefined);
     return () => void wl.disable().catch(() => undefined);
-  }, [active, keepAwake, fallback]);
+  }, [active, keepAwake, fallback, mayRest]);
 
   useEffect(() => {
     if (!active) return;

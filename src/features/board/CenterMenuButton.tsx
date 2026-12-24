@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { TapButton } from "@/components/ui/TapButton";
 import { formatClock, matchRemaining } from "@/engine";
 import { clockControlKind } from "@/features/timer/ClockToolbar";
+import { timeCalled } from "@/features/timer/model";
 import { useTickNow } from "@/features/timer/useTickNow";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
@@ -43,9 +44,7 @@ function MatchPill() {
       data-called={m.timeCalled || undefined}
       role="timer"
       aria-label={
-        m.timeCalled
-          ? t("timer.match.calledLabel", { n: m.extraTurnsRemaining })
-          : t("timer.match.label", { time })
+        m.timeCalled ? timeCalled(m.extraTurnsRemaining).label : t("timer.match.label", { time })
       }
       style={{ top: PILL_OFFSET_PX + CENTER_BUTTON_PX / 2 }}
       className={cn(
@@ -54,9 +53,7 @@ function MatchPill() {
       )}
     >
       {m.timeCalled ? (
-        <span data-testid="match-time-called">
-          {t("timer.match.called", { n: m.extraTurnsRemaining })}
-        </span>
+        <span data-testid="match-time-called">{timeCalled(m.extraTurnsRemaining).text}</span>
       ) : (
         <span data-testid="match-clock-time">{time}</span>
       )}

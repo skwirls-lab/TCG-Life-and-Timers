@@ -25,12 +25,14 @@ import timer from "@/i18n/en/timer.json";
 import type account from "@/i18n/en/account.json";
 import type artPages from "@/i18n/en/artPages.json";
 import type builder from "@/i18n/en/builder.json";
+import type gameOver from "@/i18n/en/gameOver.json";
 import type history from "@/i18n/en/history.json";
 import type historyPast from "@/i18n/en/historyPast.json";
 import type pay from "@/i18n/en/pay.json";
 import type profiles from "@/i18n/en/profiles.json";
 import type settings from "@/i18n/en/settings.json";
 import type setup from "@/i18n/en/setup.json";
+import type table from "@/i18n/en/table.json";
 import type timerSettings from "@/i18n/en/timerSettings.json";
 import type tools from "@/i18n/en/tools.json";
 
@@ -49,12 +51,14 @@ type ScopedDictionaries = [
   typeof account,
   typeof artPages,
   typeof builder,
+  typeof gameOver,
   typeof history,
   typeof historyPast,
   typeof pay,
   typeof profiles,
   typeof settings,
   typeof setup,
+  typeof table,
   typeof timerSettings,
   typeof tools,
 ];

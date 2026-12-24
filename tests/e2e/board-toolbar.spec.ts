@@ -28,13 +28,16 @@ test("navigation buttons open their pages", async ({ page }) => {
   }
 });
 
-test("holding Tools opens the quick menu instead of navigating; Clock is a disabled placeholder", async ({
+test("holding Tools opens the quick menu instead of navigating; Clock offers a clock", async ({
   page,
 }) => {
   await page.clock.install();
   await page.goto(BASE);
   await expect(page.getByTestId("seat-0-name")).toBeVisible();
-  await expect(page.getByTestId("toolbar-clock")).toBeDisabled();
+  await page.getByTestId("toolbar-clock").click();
+  await expect(page.getByTestId("clock-sheet")).toBeVisible();
+  await page.getByTestId("clock-sheet-close").click();
+  await page.clock.runFor(500);
   await holdOn(page, "toolbar-tools", () => page.clock.runFor(700));
   await page.clock.runFor(500);
   await expect(page).toHaveURL(/\/play/);
@@ -46,10 +49,12 @@ test("reset requires a hold (default) and keeps names", async ({ page }) => {
   await expect(page.getByTestId("seat-0-name")).toBeVisible();
   await page.getByTestId("seat-0-minus").click();
   await expect(page.getByTestId("seat-0-value")).toHaveText("39");
-  // A plain tap does not reset.
+  // A plain tap asks (end the game, or reset); nothing has changed yet.
   await page.getByTestId("toolbar-reset").click();
-  await expect(page.getByTestId("snackbar")).toContainText("Hold");
+  await expect(page.getByTestId("reset-dialog")).toBeVisible();
   await expect(page.getByTestId("seat-0-value")).toHaveText("39");
+  await page.getByTestId("reset-dialog-close").click();
+  await expect(page.getByTestId("reset-dialog")).toHaveCount(0);
   await holdOn(page, "toolbar-reset", () =>
     expect(page.getByTestId("seat-0-value")).toHaveText("40", { timeout: 3000 }),
   );

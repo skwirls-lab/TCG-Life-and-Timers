@@ -64,7 +64,10 @@ export interface SeatTileProps {
   notch?: readonly [number, number] | null;
 }
 
-/** An eliminated seat keeps the bar's place for the cause and the "… eliminated · Undo" message. */
+/**
+ * An eliminated seat keeps the bar's place for the cause and the "… eliminated · Undo" message; the
+ * winner's says so there.
+ */
 const OUT_BAR = { min: 110, want: 170 };
 
 function selectView(seat: Seat, game: Game) {
@@ -192,7 +195,7 @@ export const SeatTile = memo(function SeatTile({
   const turnChip = !!timer?.show && !timer.clocks && timer.isTurn;
   const notchKey = notch?.join();
   const barKey = buttons.join();
-  const out = view?.eliminated ?? false;
+  const out = !!view && (view.eliminated || view.winner);
   const l = useMemo(
     () =>
       tileLayout({
@@ -588,12 +591,26 @@ export const SeatTile = memo(function SeatTile({
                   {out ? (
                     <p
                       data-testid={`seat-${index}-out`}
-                      className="flex size-full items-center justify-center gap-1.5 rounded-[1.35rem] bg-black/45 px-3 text-center text-sm font-semibold leading-tight"
+                      className={cn(
+                        "flex size-full items-center justify-center gap-1.5 rounded-[1.35rem] px-3 text-center text-sm font-semibold leading-tight",
+                        view.winner ? "bg-warning font-extrabold text-black" : "bg-black/45",
+                      )}
                     >
-                      <Skull aria-hidden size={16} className="shrink-0" />
-                      <span className="line-clamp-2">
-                        {view.cause || t("board.seat.eliminated")}
-                      </span>
+                      {view.winner ? (
+                        <>
+                          <Trophy aria-hidden size={20} className="shrink-0" />
+                          <span className="text-lg uppercase tracking-wide">
+                            {t("board.seat.winner")}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <Skull aria-hidden size={16} className="shrink-0" />
+                          <span className="line-clamp-2">
+                            {view.cause || t("board.seat.eliminated")}
+                          </span>
+                        </>
+                      )}
                     </p>
                   ) : (
                     <SeatActions
@@ -627,7 +644,7 @@ export const SeatTile = memo(function SeatTile({
 
 const CONFETTI = Array.from({ length: 18 }, (_, i) => i);
 
-/** LIFE-005 winner overlay with confetti (static when motion is reduced). */
+/** LIFE-005 winner frame with a few seconds of confetti (none when motion is reduced). */
 function WinnerOverlay({ index }: { index: number }) {
   const [animate] = useState(() => !reducedMotion());
   return (
@@ -648,12 +665,6 @@ function WinnerOverlay({ index }: { index: number }) {
             }}
           />
         ))}
-      <div className="absolute inset-x-0 top-[22cqh] flex flex-col items-center text-warning">
-        <Trophy aria-hidden className="size-[min(22cqh,22cqw)]" strokeWidth={1.75} />
-        <span className="rounded-full bg-black/60 px-3 text-sm font-bold uppercase tracking-wide">
-          {t("board.seat.winner")}
-        </span>
-      </div>
     </div>
   );
 }

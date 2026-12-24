@@ -14,6 +14,7 @@ import type { CSSProperties } from "react";
 import { globalValue, type CounterDefinition } from "@/engine";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/table";
 import { cn } from "@/lib/ui/cn";
 import type { Rotation } from "@/lib/ui/rotation";
 import { useDispatch, useGameValue } from "@/state/gameStore";

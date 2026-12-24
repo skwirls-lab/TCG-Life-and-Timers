@@ -17,6 +17,12 @@ export const Toolbar = lazyComponent(() => import("./Toolbar").then((m) => m.Too
 export const CenterMenuPanel = lazyComponent(() =>
   import("./CenterMenuPanel").then((m) => m.CenterMenuPanel),
 );
+/** The game menu's "Clock": turn a clock on or off, pause, change it. */
+export const ClockSheet = lazyComponent(() => import("./ClockSheet").then((m) => m.ClockSheet));
+/** The game menu's "End / reset". */
+export const EndGameSheet = lazyComponent(() =>
+  import("./EndGameSheet").then((m) => m.EndGameSheet),
+);
 /** Saved setups: the game menu's "Save as preset" sheet (its own chunk, PERF-003). */
 export const GameSaveSetupSheet = lazyComponent(() =>
   import("@/features/setups/GameSaveSetupSheet").then((m) => m.GameSaveSetupSheet),

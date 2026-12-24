@@ -169,7 +169,8 @@ export function SnackbarDock() {
 
 export function SnackbarHost() {
   const items = useSnackbar((s) => s.items);
-  const hidden = useSnackbar((s) => s.suppressed > 0 || s.docks > 0);
+  const hidden = useSnackbar((s) => s.suppressed > 0);
+  if (useSnackbar((s) => s.docks > 0)) return null;
   return (
     <div
       className="pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center gap-2 p-4"
