@@ -84,10 +84,11 @@ export function SetupWizard() {
   // The exported page can't know about a setup that was left half done: look once we're live.
   const mounted = useMounted();
   const draft = useMemo(() => (mounted ? readSetupDraft() : null), [mounted]);
-  return <Wizard key={draft ? "continued" : "new"} draft={draft} />;
+  return <Wizard key={draft ? "continued" : "new"} draft={draft} live={mounted} />;
 }
 
-function Wizard({ draft }: { draft: WizardDraft | null }) {
+/** @param live false for the exported page's first render, which mustn't replace the draft. */
+function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
   const router = useRouter();
   const can78 = useCan("players7to8");
   const showSnack = useSnackbar((s) => s.show);
@@ -115,8 +116,8 @@ function Wizard({ draft }: { draft: WizardDraft | null }) {
   );
 
   useEffect(() => {
-    if (!starting) saveSetupDraft({ path, state, preset, source });
-  }, [path, state, preset, source, starting]);
+    if (live && !starting) saveSetupDraft({ path, state, preset, source });
+  }, [live, path, state, preset, source, starting]);
   useEffect(() => () => leaveSetupDraft(), []);
 
   // What this setup opens with: the saved setup in the URL ("Edit before starting"), else the

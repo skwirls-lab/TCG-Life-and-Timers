@@ -52,7 +52,7 @@ export function ProfilePicker({
   ...body
 }: ProfilePickerProps) {
   if (!open) return null;
-  if (embedded) return <PickerBody onClose={onClose} {...body} />;
+  if (embedded) return <PickerBody titled onClose={onClose} {...body} />;
   return (
     <Sheet
       open={open}
@@ -78,7 +78,11 @@ function PickerBody({
   preset,
   seat,
   profileId,
-}: Pick<ProfilePickerProps, "onPick" | "onClose" | "preset" | "seat" | "profileId">) {
+  titled = false,
+}: Pick<ProfilePickerProps, "onPick" | "onClose" | "preset" | "seat" | "profileId"> & {
+  /** It has no sheet of its own to carry the title and a way out. */
+  titled?: boolean;
+}) {
   const [profiles, setProfiles] = useState<PlayerProfile[] | null>(null);
   const [chosen, setChosen] = useState<PlayerProfile | null>(null);
   const [decks, setDecks] = useState<GameDecks | null>(null);
@@ -155,14 +159,20 @@ function PickerBody({
 
   return (
     <div className="flex flex-col gap-2" data-testid="profile-picker">
-      <div className="flex items-center gap-2">
-        <IconButton label={t("common.back")} onClick={back} data-testid="profile-picker-back">
-          <ArrowLeft size={24} />
-        </IconButton>
-        <h3 className="flex-1 truncate text-lg font-semibold">
-          {chosen ? t("seat.picker.chooseDeck", { name: chosen.name }) : t("seat.picker.title")}
-        </h3>
-      </div>
+      {(titled || chosen || adding) && (
+        <div className="flex items-center gap-2">
+          <IconButton label={t("common.back")} onClick={back} data-testid="profile-picker-back">
+            <ArrowLeft size={24} />
+          </IconButton>
+          <h3 className="flex-1 truncate text-lg font-semibold">
+            {chosen
+              ? t("seat.picker.chooseDeck", { name: chosen.name })
+              : adding
+                ? t("seat.profiles.new")
+                : t("seat.picker.title")}
+          </h3>
+        </div>
+      )}
 
       {!chosen && nobody && (
         <p className="text-fg-muted" data-testid="profile-picker-empty">
