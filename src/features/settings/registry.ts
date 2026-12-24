@@ -29,7 +29,7 @@ import type {
 } from "@/engine";
 import { defaultStart, FIRST_PLAYER_RULES, primaryCounter } from "@/engine";
 import type { ProFeature } from "@/lib/entitlements/features";
-import { t, type MessageKey } from "@/lib/i18n";
+import { hasKey, t, type MessageKey } from "@/lib/i18n";
 import "@/lib/i18n/scoped/settings";
 import "@/lib/i18n/scoped/profiles";
 import type { AppSettings, SettingsPatch } from "@/state/settingsStore";
@@ -148,8 +148,6 @@ export interface SettingDef {
   subtitleVars?: (ctx: SettingsContext) => Record<string, string | number>;
   /** SET-015 "?" help popover. */
   helpKey?: MessageKey;
-  /** Other words people search for ("vibrate", "sleep"). Never shown. */
-  keywordsKey?: MessageKey;
   /** Row applies to this preset/game (SET-010). Default: always. */
   visibleIf?: (preset: Preset, game: Game | null, ctx: SettingsContext) => boolean;
   /** Disabled reason (badge text key, e.g. "Not supported on this device"), or null. */
@@ -893,6 +891,8 @@ const plain = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLocaleL
 /** What the search looks at: section, title, subtitle and the choices ("dark" finds Theme). */
 function searchText(def: SettingDef, ctx: SettingsContext): string {
   const c = def.control;
+  /** Other words people look for ("vibrate", "sleep"); never shown. */
+  const keywords = `shell.settings.${def.id}.keywords`;
   const choices =
     c.kind === "select" || c.kind === "thumbnails" ? c.options(ctx).map((o) => o.label) : [];
   return plain(
@@ -900,7 +900,7 @@ function searchText(def: SettingDef, ctx: SettingsContext): string {
       t(SECTION_TITLES[def.section]),
       settingTitle(def, ctx),
       settingSubtitle(def, ctx),
-      ...(def.keywordsKey ? [t(def.keywordsKey)] : []),
+      ...(hasKey(keywords) ? [t(keywords)] : []),
       ...choices,
     ].join(" "),
   );

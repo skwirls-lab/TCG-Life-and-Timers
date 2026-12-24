@@ -8,7 +8,14 @@ import {
   saveDeck,
   saveProfile,
 } from "@/lib/profiles/repo";
-import { buildRecord, deleteRecord, listRecords, saveRecord, updateRecord } from "@/lib/records";
+import {
+  type GameRecord,
+  buildRecord,
+  deleteRecord,
+  listRecords,
+  saveRecord,
+  updateRecord,
+} from "@/lib/records";
 import { toCustom } from "@/lib/customPresets";
 import { createSetup, listSetups } from "@/lib/setups/repo";
 import { dexieKv } from "@/lib/sync/dexieLocal";
@@ -198,6 +205,19 @@ describe("restore from a backup", () => {
     );
     expect((await planRestore(file, { db: b })).counts.records.updated).toBe(1);
     await updateRecord("g1", { names: { s2: "Robin" } }, { db: b, now: T + 20 });
+    expect((await planRestore(file, { db: b })).counts.records.updated).toBe(0);
+  });
+
+  it("fills in a synced game without details, but never takes back a correction", async () => {
+    await fill(a);
+    const file = await fileOf(a);
+    const full = (await a.records.get("g1")) as unknown as GameRecord;
+    const { id, schemaVersion, presetId, game, startedAt, endedAt, durationMs, seats } = full;
+    const synced = { id, schemaVersion, presetId, game, startedAt, endedAt, durationMs };
+    await b.records.put({ ...synced, seats, partial: true });
+    expect((await planRestore(file, { db: b })).counts.records.updated).toBe(1);
+    const corrected = seats.map((s) => ({ ...s, winner: !s.winner }));
+    await b.records.put({ ...synced, seats: corrected, partial: true });
     expect((await planRestore(file, { db: b })).counts.records.updated).toBe(0);
   });
 

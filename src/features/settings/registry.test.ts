@@ -325,6 +325,9 @@ describe("settings search", () => {
     expect(found("commander damage")).toContain("commanderDamageLifeLoss");
     expect(found("volume")).toEqual(["sounds.volume"]);
     expect(found("vibrat")).toEqual(["haptics"]);
+    // Words that aren't on the row ("sleep", the old names).
+    expect(found("sleep")).toEqual(["keepAwake"]);
+    expect(found("haptic")).toEqual(["haptics"]);
     expect(found("")).toEqual([]);
     expect(found("zzz")).toEqual([]);
   });

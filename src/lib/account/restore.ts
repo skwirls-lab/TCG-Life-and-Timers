@@ -39,6 +39,7 @@ import { fromSetupRow } from "@/lib/setups/repo";
 import { SAVED_SETUP_SCHEMA_VERSION } from "@/lib/setups/types";
 import { dexieKv } from "@/lib/sync/dexieLocal";
 import { readShadows } from "@/lib/sync/engine";
+import { jsonEqual } from "@/lib/sync/json";
 import { PresetDefaultsSchema } from "@/state/presetDefaults";
 import { defaultAppSettings, mergeSettings } from "@/state/settingsStore";
 import { EXPORT_FORMAT, EXPORT_VERSION } from "./export";
@@ -372,10 +373,11 @@ export async function planRestore(
     "records",
     records as StoredRecord[],
     undefined,
-    // A game doesn't change by itself: only a later correction, or a fuller copy, replaces it.
+    // A game doesn't change by itself: only a later correction, or the details of the very same
+    // result (from the cloud it came without them), replaces it.
     (r, here) =>
       (r.edited === true && timeOf(r) > timeOf(here)) ||
-      (here.partial === true && r.partial !== true),
+      (here.partial === true && !here.log && !r.partial && jsonEqual(r.seats, here.seats)),
   );
 
   const settings = new Map((await db.settings.toArray()).map((s) => [s.key, s]));
