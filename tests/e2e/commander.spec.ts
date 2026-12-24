@@ -1,7 +1,7 @@
 // @req CMD-001 @req CMD-002 @req CMD-003 @req CMD-004 @req CMD-005 @req SEAT-002 @req GAME-015
 // PRD Appendix B Scenario 1 (commander parts) and Scenario 2 (partners) through the seat menu.
 import { expect, test } from "@playwright/test";
-import { gotoHarness, hold, keypadSet, openSeatMenu } from "./support/seatHarness";
+import { addNumber, gotoHarness, openSeatMenu } from "./support/seatHarness";
 
 const CONNER = 0;
 const JP = 2;
@@ -11,7 +11,13 @@ test.describe("commander damage", () => {
   test("Scenario 1: JP takes 5 from Conner → life 35; undo reverts both", async ({ page }) => {
     await gotoHarness(page);
     await openSeatMenu(page, JP, "commander");
-    await expect(page.getByTestId(`cmd-seat-${JP}`)).toContainText("me");
+    await expect(page.getByTestId(`cmd-seat-${JP}`)).toContainText("Me");
+    // Opponents first, clockwise from JP's left; JP's own commander last.
+    const order = await page
+      .getByTestId("cmd-grid")
+      .locator("section")
+      .evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset.testid));
+    expect(order).toEqual(["cmd-seat-3", "cmd-seat-0", "cmd-seat-1", "cmd-seat-2"]);
     const cell = page.getByTestId(`cmd-cell-${CONNER}-0`);
     for (let i = 0; i < 5; i++) await cell.click();
     await expect(cell).toHaveAttribute("data-value", "5");
@@ -24,26 +30,57 @@ test.describe("commander damage", () => {
     await expect(page.getByTestId(`harness-value-${JP}`)).toHaveText("40");
   });
 
-  test("self-inflicted damage on the 'me' cell; hold options −1 / set / reset", async ({
-    page,
-  }) => {
+  test("self-inflicted damage; −1, +5 and a typed number, each with its life", async ({ page }) => {
     await gotoHarness(page);
     await openSeatMenu(page, JP, "commander");
     const me = page.getByTestId(`cmd-cell-${JP}-0`);
     await me.click();
     await expect(me).toHaveAttribute("data-value", "1");
-    await hold(me);
-    await expect(page.getByTestId("cmd-options")).toBeVisible();
-    await keypadSet(page, "cmd-options-keypad", "6");
+    const life = page.getByTestId(`harness-value-${JP}`);
+    await page.getByTestId(`cmd-plus5-${JP}-0`).click();
     await expect(me).toHaveAttribute("data-value", "6");
-    await expect(page.getByTestId(`harness-value-${JP}`)).toHaveText("34");
-    await hold(me);
-    await page.getByTestId("cmd-options-minus").click();
-    await expect(page.getByTestId("cmd-options-value")).toHaveText("5");
-    await page.getByTestId("cmd-options-reset").click();
-    await expect(page.getByTestId("cmd-options-value")).toHaveText("0");
-    await page.getByTestId("cmd-options-back").click();
-    await expect(page.getByTestId(`harness-value-${JP}`)).toHaveText("40");
+    await expect(life).toHaveText("34");
+    await page.getByTestId(`cmd-minus-${JP}-0`).click();
+    await expect(me).toHaveAttribute("data-value", "5");
+    await expect(life).toHaveText("35");
+
+    // "Add number" adds to what is there.
+    await addNumber(page, `${JP}-0`, "12");
+    await expect(me).toHaveAttribute("data-value", "17");
+    await expect(life).toHaveText("23");
+    await addNumber(page, `${JP}-0`, "4", "sub");
+    await expect(me).toHaveAttribute("data-value", "13");
+    await expect(life).toHaveText("27");
+    await addNumber(page, `${JP}-0`, "2", "set");
+    await expect(me).toHaveAttribute("data-value", "2");
+    await expect(life).toHaveText("38");
+    // Back without a number changes nothing.
+    await page.getByTestId(`cmd-amount-${JP}-0`).click();
+    await expect(page.getByTestId("cmd-amount-value")).toHaveText("2");
+    await page.getByTestId("cmd-amount-back").click();
+    await expect(me).toHaveAttribute("data-value", "2");
+  });
+
+  // @req INP-004
+  test("holding the value keeps adding and stops at the last point before 21", async ({ page }) => {
+    const t0 = new Date("2026-01-01T12:00:00Z");
+    await page.clock.install({ time: t0 });
+    await gotoHarness(page);
+    await openSeatMenu(page, JP, "commander");
+    await page.clock.pauseAt(new Date(t0.getTime() + 60_000));
+    const cell = page.getByTestId(`cmd-cell-${CONNER}-0`);
+    const box = (await cell.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.clock.runFor(1000);
+    const some = Number(await cell.getAttribute("data-value"));
+    expect(some).toBeGreaterThanOrEqual(3);
+    await page.clock.runFor(10_000);
+    await page.mouse.up();
+    await expect(cell).toHaveAttribute("data-value", "20");
+    await expect(page.getByTestId(`harness-value-${JP}`)).toHaveText("20");
+    await cell.click();
+    await expect(page.getByTestId(`harness-seat-${JP}`)).toHaveAttribute("data-eliminated", "true");
   });
 
   // @req CMD-003 @req CMD-005
@@ -66,13 +103,10 @@ test.describe("commander damage", () => {
     await expect(a).toContainText("A");
     await expect(b).toContainText("B");
 
-    await hold(a);
-    await keypadSet(page, "cmd-options-keypad", "12");
-    await hold(b);
-    await keypadSet(page, "cmd-options-keypad", "12");
+    await addNumber(page, `${CONNER}-0`, "12");
+    await addNumber(page, `${CONNER}-1`, "12");
     await expect(a).toHaveAttribute("data-value", "12");
     await expect(b).toHaveAttribute("data-value", "12");
-    await expect(page.getByTestId(`cmd-total-${CONNER}`)).toContainText("24");
     await expect(page.getByTestId(`harness-value-${JP}`)).toHaveText("16");
     await expect(page.getByTestId(`harness-seat-${JP}`)).toHaveAttribute(
       "data-eliminated",

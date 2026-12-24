@@ -40,6 +40,8 @@ interface SnackStore {
   /** A-8: full-screen overlays (PAUSED) hide snackbars while they are up (a count). */
   suppressed: number;
   suppress: () => () => void;
+  /** Open panels that show the messages themselves (SnackbarDock) instead of under a float. */
+  docks: number;
   show: (item: Omit<SnackItem, "id" | "durationMs"> & { durationMs?: number }) => number;
   dismiss: (id: number) => void;
 }
@@ -47,6 +49,7 @@ interface SnackStore {
 let nextId = 1;
 export const useSnackbar = create<SnackStore>((set) => ({
   items: [],
+  docks: 0,
   suppressed: 0,
   suppress: () => {
     set((s) => ({ suppressed: s.suppressed + 1 }));
@@ -102,23 +105,32 @@ function anchoredStyle(item: SnackItem): CSSProperties | null {
   };
 }
 
-function SnackView({ item }: { item: SnackItem }) {
+function SnackView({ item, docked = false }: { item: SnackItem; docked?: boolean }) {
   const dismiss = useSnackbar((s) => s.dismiss);
   useEffect(() => {
     const timer = setTimeout(() => dismiss(item.id), item.durationMs);
     return () => clearTimeout(timer);
   }, [item.id, item.durationMs, dismiss]);
-  const anchored = anchoredStyle(item);
+  const anchored = docked ? null : anchoredStyle(item);
   return (
     <div
       role="status"
       data-testid="snackbar"
       data-anchored={anchored ? "1" : undefined}
-      style={anchored ?? { transform: `rotate(${item.anchor?.rotation ?? item.rotation ?? 0}deg)` }}
+      data-docked={docked || undefined}
+      style={
+        docked
+          ? undefined
+          : (anchored ?? {
+              transform: `rotate(${item.anchor?.rotation ?? item.rotation ?? 0}deg)`,
+            })
+      }
       className={cn(
         "pointer-events-auto flex min-h-12 items-center rounded-2xl bg-surface-3 text-fg shadow-xl",
         // In the place of a tile's action bar: no taller than the bar.
-        item.anchor?.region === "edge" ? "gap-1 pl-4 pr-1 leading-tight" : "gap-3 px-4 py-2",
+        docked || item.anchor?.region === "edge"
+          ? "gap-1 pl-4 pr-1 leading-tight"
+          : "gap-3 px-4 py-2",
       )}
     >
       <span className="flex-1">{item.message}</span>
@@ -138,9 +150,26 @@ function SnackView({ item }: { item: SnackItem }) {
   );
 }
 
+/**
+ * Messages inside an open panel, in a line of their own: a floating message would cover the
+ * controls somebody is tapping. While one of these is mounted nothing floats.
+ */
+export function SnackbarDock() {
+  const last = useSnackbar((s) => s.items.at(-1));
+  useEffect(() => {
+    useSnackbar.setState((s) => ({ docks: s.docks + 1 }));
+    return () => useSnackbar.setState((s) => ({ docks: Math.max(0, s.docks - 1) }));
+  }, []);
+  return last ? (
+    <div className="shrink-0 px-2 pb-2">
+      <SnackView key={last.id} item={last} docked />
+    </div>
+  ) : null;
+}
+
 export function SnackbarHost() {
   const items = useSnackbar((s) => s.items);
-  const hidden = useSnackbar((s) => s.suppressed > 0);
+  const hidden = useSnackbar((s) => s.suppressed > 0 || s.docks > 0);
   return (
     <div
       className="pointer-events-none fixed inset-0 z-[60] flex flex-col items-center justify-center gap-2 p-4"

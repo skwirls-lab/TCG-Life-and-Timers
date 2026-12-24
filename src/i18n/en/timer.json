@@ -35,7 +35,7 @@
   "timer.paused.title": "PAUSED",
   "timer.paused.user": "All clocks are stopped.",
   "timer.paused.background": "Paused because the app was in the background.",
-  "timer.paused.menu": "Paused while menus or settings were open.",
+  "timer.paused.menu": "Paused while the app was away.",
   "timer.mode.off": "Off",
   "timer.mode.countup": "Count-up (stopwatch only)",
   "timer.mode.bank": "Chess clock",

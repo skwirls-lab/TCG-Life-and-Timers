@@ -155,6 +155,7 @@ export function PlayScreen() {
   const hasSession = useGameStore((s) => s.session !== null);
   const menu = useBoardUi((s) => s.menu);
   const closeMenu = useBoardUi((s) => s.closeMenu);
+  const setMenuTab = useBoardUi((s) => s.setMenuTab);
   const calc = useBoardUi((s) => s.calc);
   const closeCalc = useBoardUi((s) => s.closeCalc);
 
@@ -209,6 +210,7 @@ export function PlayScreen() {
               seatId={menu.seatId}
               open
               onClose={closeMenu}
+              onTab={setMenuTab}
               {...(menu.tab ? { initialTab: menu.tab } : {})}
               {...(menu.focusCounterId ? { focusCounterId: menu.focusCounterId } : {})}
               {...(menu.rotation !== undefined ? { rotation: menu.rotation } : {})}

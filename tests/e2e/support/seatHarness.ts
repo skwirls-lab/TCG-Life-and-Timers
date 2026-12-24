@@ -24,6 +24,18 @@ export async function hold(target: Locator) {
   await target.click({ delay: 800 });
 }
 
+/** Commander damage panel: "Add number" for a source (`{seat}-{commander}`), then add / sub / set. */
+export async function addNumber(
+  page: Page,
+  source: string,
+  digits: string,
+  how: "add" | "sub" | "set" = "add",
+) {
+  await page.getByTestId(`cmd-amount-${source}`).click();
+  for (const d of digits) await page.getByTestId(`cmd-amount-key-${d}`).click();
+  await page.getByTestId(`cmd-amount-${how}`).click();
+}
+
 /** Type digits on a set-mode keypad and submit. */
 export async function keypadSet(page: Page, testId: string, digits: string) {
   const pad = page.getByTestId(testId);

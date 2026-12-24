@@ -38,38 +38,59 @@ test("PAUSED overlay is accessible", async ({ page }) => {
   await expectNoSeriousA11yViolations(page);
 });
 
-test("opening Settings pauses the clocks; the board asks to resume on return (SET-013)", async ({
+test("the app was closed while Settings was open: the board waits for somebody to resume", async ({
   page,
 }) => {
   await gotoClockBoard(page, BANK);
-  const a = (await timerState(page)).active;
   await menuTap(page, "timer-start");
-  await page.clock.runFor(5_000);
   await menuTap(page, "toolbar-settings");
-  await expect(page).toHaveURL(/\/settings/);
   await expect(page.getByTestId("settings")).toBeVisible();
   await expect.poll(async () => (await timerState(page)).pausedReason).toBe("menu");
-  await page.clock.runFor(30_000);
-  expect((await timerState(page)).remaining[a]).toBe(600_000 - 5_000);
-  // Back to the board (a full load resumes the saved game; the quick-start URL would start anew).
+  await page.clock.runFor(1_000);
+  // A full load resumes the saved game; the quick-start URL would start anew.
   await page.goto("/play");
   const overlay = page.getByTestId("timer-paused");
-  await expect(overlay).toHaveAttribute("data-reason", "menu");
-  await expect(overlay).toContainText("menus or settings");
+  await expect(overlay).toContainText("while the app was away");
   await page.getByTestId("timer-resume").click();
   expect((await timerState(page)).status).toBe("running");
 });
 
-test("opening a seat menu pauses; closing it shows the resume prompt", async ({ page }) => {
+test("logging damage or a counter doesn't stop the clocks (SET-013)", async ({ page }) => {
+  await gotoClockBoard(page, BANK);
+  const a = (await timerState(page)).active;
+  await menuTap(page, "timer-start");
+  await page.getByTestId("seat-0-cmdgrid").click();
+  await expect(page.getByTestId("seat-menu-panel-commander")).toBeVisible();
+  await page.getByTestId("cmd-plus5-1-0").click();
+  await page.clock.runFor(4_000);
+  await page.getByTestId("seat-menu-tab-counters").click();
+  await page.getByTestId("counter-mtg.poison").click();
+  await page.clock.runFor(4_000);
+  let s = await timerState(page);
+  expect(s.status).toBe("running");
+  expect(s.remaining[a]).toBe(600_000 - 8_000);
+  await page.getByTestId("seat-menu-close").click();
+  await expect(page.getByTestId("timer-paused")).toHaveCount(0);
+  s = await timerState(page);
+  expect(s.status).toBe("running");
+});
+
+test("a player's own options pause; closing them (or going on to damage) resumes", async ({
+  page,
+}) => {
   await gotoClockBoard(page, BANK);
   await menuTap(page, "timer-start");
   await page.getByTestId("seat-0-name").click();
   await expect(page.getByTestId("seat-menu")).toBeVisible();
   expect((await timerState(page)).pausedReason).toBe("menu");
-  // The overlay waits until the menu is closed.
   await expect(page.getByTestId("timer-paused")).toHaveCount(0);
+  await page.getByTestId("seat-menu-tab-commander").click();
+  expect((await timerState(page)).status).toBe("running");
+  await page.getByTestId("seat-menu-tab-player").click();
+  expect((await timerState(page)).status).toBe("paused");
   await page.getByTestId("seat-menu-close").click();
-  await expect(page.getByTestId("timer-paused")).toBeVisible();
+  expect((await timerState(page)).status).toBe("running");
+  await expect(page.getByTestId("timer-paused")).toHaveCount(0);
 });
 
 test("with auto-pause for menus off, Settings does not pause", async ({ page }) => {

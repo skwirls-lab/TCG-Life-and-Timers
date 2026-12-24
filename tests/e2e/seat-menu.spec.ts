@@ -22,7 +22,7 @@ test.describe("seat menu", () => {
   test("counter tap increments; hold options: −1, set exact, reset", async ({ page }) => {
     await gotoHarness(page);
     await openSeatMenu(page, 0, "counters");
-    await expect(page.getByText("Tap to increment. Hold for additional options.")).toBeVisible();
+    await expect(page.getByText("Tap to add 1. Hold for more options.")).toBeVisible();
     const poison = page.getByTestId("counter-mtg.poison");
     await poison.click();
     await poison.click();

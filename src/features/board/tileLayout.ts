@@ -373,9 +373,11 @@ function arrange(
   // The clock's line runs between the chips, or between what sits in the corners.
   const bandX = chipLine ? TILE_PAD + chipW + 4 : cornered ? column : TILE_PAD;
   if (sideBadges) {
-    // Whole columns beside the digits (wide) or beside the − (tall).
+    // Whole columns beside the digits (or, with the clock below the number, in the side column) or beside the − (tall).
     const digits = fontPx * DIGIT * chars;
-    const room = wide ? (bodyW - digits) / 2 - TILE_PAD - 4 : bodyW / 2 - glyph / 2 - TILE_PAD - 4;
+    const room = wide
+      ? (bandH ? column : (bodyW - digits) / 2) - TILE_PAD - 4
+      : bodyW / 2 - glyph / 2 - TILE_PAD - 4;
     const cols = Math.floor((room + 2) / (BADGE_W + 2));
     if (cols < 1) return null;
     const boxH = wide ? bodyBottom - (plus.cy + glyph / 2 + 3) : minusRow - 4;
@@ -413,9 +415,8 @@ function arrange(
   const score =
     value(fontPx, clockPx) +
     (grid ? 26 + p.cell * 0.8 - p.shape * 6 : 0) +
-    // Two badges in full before anything is folded into "+2".
-    Math.min(badgeSlots, i.badges, 2) * 11 +
-    Math.min(badgeSlots, i.badges, 4) * 3 +
+    // Badges in full where possible, rather than folded into "+2".
+    Math.min(badgeSlots, i.badges, 3) * 12 +
     // Buttons narrower than a comfortable thumb target cost a lot; wider ones help a little.
     (bar ? Math.min(bar.w, 260) * 0.05 - short * (p.barAtSide ? 0.2 : 0.9) : 0) -
     (p.barAtSide ? 12 : 0);
@@ -465,5 +466,6 @@ function arrange(
 function value(fontPx: number, clockPx: number): number {
   const f = Math.min(fontPx, 200) + Math.max(0, fontPx - 200) * 0.3;
   if (!clockPx) return f * 1.4;
-  return Math.min(f, clockPx * 3) + f * 0.4 + clockPx * 1.2;
+  const c = Math.min(clockPx, f / 2.6, 60);
+  return Math.min(f, clockPx * 3) + f * 0.3 + c * 2;
 }

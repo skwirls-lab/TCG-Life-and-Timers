@@ -175,11 +175,12 @@ function ClockChip({
             : responder
               ? t("timer.responding")
               : null;
-  // The turn number is only worth a line where there is one to spare.
-  const label =
-    caption ?? (view.isTurn && height >= 56 ? t("timer.turnChip", { n: view.turnNumber }) : null);
+  const label = caption ?? (view.isTurn ? t("timer.turnChip", { n: view.turnNumber }) : null);
+  // The turn number is only worth a line where there is one to spare; it is always read out.
+  const showLabel =
+    !!label && captionWidth(label) <= room - 16 && (caption !== null || height >= 56);
   let px = holding ? holderPx : restPx;
-  const lines = (label && captionWidth(label) <= room - 16 ? 1 : 0) + (showTurnTime ? 1 : 0);
+  const lines = (showLabel ? 1 : 0) + (showTurnTime ? 1 : 0);
   // Captions share the height with the time.
   if (lines) px = Math.min(px, Math.max(15, Math.floor((height - 4 - lines * 13) / 0.8)));
   const icon = holding && iconFits;
@@ -211,7 +212,7 @@ function ClockChip({
         <span
           className={cn(
             "max-w-full truncate text-[11px] font-bold uppercase leading-[13px] tracking-wide text-white/90",
-            captionWidth(label) > room - 16 && "sr-only",
+            !showLabel && "sr-only",
           )}
         >
           {label}

@@ -152,7 +152,7 @@ describe("tileLayout", () => {
       const l = tileLayout({ ...t, ...base });
       const bar = l.bar!;
       expect(bar.h, t.name).toBeGreaterThanOrEqual(44);
-      expect(bar.w, t.name).toBeGreaterThanOrEqual(90);
+      expect(bar.w, t.name).toBeGreaterThanOrEqual(PASS.min);
       expect(bar.y + bar.h, t.name).toBeCloseTo(t.h - BAR_INSET, 5);
     }
   });
