@@ -36,6 +36,7 @@ test("my game types: in the game picker, not on the home screen", async ({ page 
 test("theme setting is applied to the document", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByTestId("settings-scope")).toContainText("next"); // hydrated
   await page.getByTestId("setting-theme-control").selectOption("light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.goto("/");

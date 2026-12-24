@@ -1,6 +1,6 @@
 "use client";
 /**
- * T1.17 "Dice & Misc" page (PRD §16, LifeTap baseline): randomize player / opponent, coin,
+ * T1.17 "Dice & tools" page (PRD §16, LifeTap baseline): randomize player / opponent, coin,
  * custom die (Set N → Roll), d4–d20 + d100, ×1…×10 multi-dice stepper, result overlay,
  * quick-access tip and links to the Mana & Storm and scratch counters (TOOL-012) pages.
  */

@@ -148,8 +148,12 @@ test("long-press a row opens undo to here", async ({ page }) => {
 
 test("empty state without a game and an empty Past Games list", async ({ page }) => {
   await page.goto("/history");
-  await expect(page.getByTestId("history-empty")).toContainText("No game in progress");
-  await page.getByTestId("history-segment-past").click();
+  // Nothing in progress: past games first (owner review 4.18), and both say what to do next.
   await expect(page.getByTestId("past-games")).toContainText("No past games yet");
+  await expect(page.getByTestId("history-go")).toHaveText("New game");
   await expectNoSeriousA11yViolations(page);
+  await page.getByTestId("history-segment-current").click();
+  await expect(page.getByTestId("history-empty")).toContainText("No game in progress");
+  await page.getByTestId("history-go").click();
+  await expect(page).toHaveURL(/\/setup/);
 });

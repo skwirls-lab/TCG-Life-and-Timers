@@ -19,7 +19,7 @@ import {
   type IdentityChange,
 } from "@/lib/records";
 import { playerDetail, playerRows, type IdentityRow, type StatsOptions } from "@/lib/stats";
-import { causeText, durationText, pctText } from "./format";
+import { causeText, durationText, pctText, wlText } from "./format";
 import { BackButton, BucketRow, Card, Empty, Locked, Section } from "./parts";
 
 function PlayerRow({
@@ -55,7 +55,7 @@ function PlayerRow({
           <span className="truncate text-sm text-fg-muted">
             {tp("historyPast.players.games", row.games)} ·{" "}
             <span className="whitespace-nowrap" data-testid="player-wl">
-              {t("historyPast.players.wl", { wins: row.wins, losses: row.losses })}
+              {wlText(row)}
             </span>
           </span>
         </span>
@@ -282,9 +282,7 @@ export function PlayerDetailView({
           {d.row.name}
         </h2>
         <p className="text-fg-muted">
-          {tp("historyPast.players.games", d.row.games)} ·{" "}
-          {t("historyPast.players.wl", { wins: d.row.wins, losses: d.row.losses })} ·{" "}
-          {pctText(d.row.winPct)}
+          {tp("historyPast.players.games", d.row.games)} · {wlText(d.row)} · {pctText(d.row.winPct)}
         </p>
       </Card>
       <Locked allowed={allowed} testId="player-detail-locked">

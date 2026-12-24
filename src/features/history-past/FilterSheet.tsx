@@ -208,19 +208,22 @@ export function FilterSheet({
           }}
         />
       </Group>
-      <div className="mt-4 flex min-h-12 items-center justify-between gap-3">
-        <span className="flex items-center gap-2">
-          {t("historyPast.f.winnerOnly")}
-          {locked && <LockBadge />}
-        </span>
-        <Toggle
-          checked={f.winnerOnly === true}
+      <Group title={t("historyPast.f.outcome")} locked={locked}>
+        <Chips
+          label={t("historyPast.f.outcome")}
+          testId="filter-outcome"
           disabled={locked}
-          onChange={(v) => setF({ ...f, winnerOnly: v })}
-          label={t("historyPast.f.winnerOnly")}
-          testId="filter-winner-only"
+          options={(["any", "win", "draw", "none"] as const).map((v) => ({
+            value: v,
+            label: t(`historyPast.f.outcome.${v}`),
+          }))}
+          selected={[f.outcome ?? "any"]}
+          onToggle={(v) => {
+            const { outcome: _o, ...rest } = f;
+            setF(v === "any" ? rest : { ...rest, outcome: v });
+          }}
         />
-      </div>
+      </Group>
       <div className="mt-2 flex min-h-12 items-center justify-between gap-3">
         <span>{t("historyPast.f.defaultNames")}</span>
         <Toggle
@@ -267,8 +270,8 @@ function chipLabel(key: FilterChipKey, f: RecordFilter, names: Map<string, strin
       return t("historyPast.chip.date");
     case "presetIds":
       return t("historyPast.chip.presetIds");
-    case "winnerOnly":
-      return t("historyPast.chip.winnerOnly");
+    case "outcome":
+      return t(`historyPast.chip.outcome.${f.outcome ?? "win"}`);
     default:
       return t("historyPast.chip.includeDefaultNames");
   }

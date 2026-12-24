@@ -19,7 +19,7 @@
   "timer.settings.custom": "Custom…",
   "timer.settings.mode.title": "Clock",
   "timer.settings.mode.subtitle": "Chess clock, turn clock or stopwatch",
-  "timer.settings.mode.help": "Chess clock: each player has a time bank that runs only while they hold the clock. Increment adds time on every pass; delay makes the first seconds of each hold free. Per-turn timers reset every turn. Changing the mode after the clocks started restarts them.",
+  "timer.settings.mode.help": "Chess clock: each player has a time bank that runs only while they hold the clock. Increment adds time on every pass; delay makes the first seconds of each hold free. Turn clock: the time starts again every turn. Changing the clock during a game restarts it.",
   "timer.settings.bank.title": "Time per player",
   "timer.settings.bank.subtitle": "Each player starts with {time} on their clock",
   "timer.settings.step.title": "{kind}",

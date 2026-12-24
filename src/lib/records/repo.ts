@@ -8,6 +8,7 @@
  */
 import { getDb, normalizeName, type StoredRecord, type TcgDb } from "@/lib/db/db";
 import { deleteByUser } from "@/lib/db/deletions";
+import { sameProfileName } from "@/lib/profiles/link";
 import { assignPlaces, buildRecord, syncSeats } from "./build";
 import { decodeLog } from "./compress";
 import { hydrateRecord } from "./hydrate";
@@ -119,10 +120,15 @@ export interface RecordEdit {
   /** New winners (seat ids); [] with outcome 'draw' / 'none'. */
   winners?: string[];
   outcome?: RecordOutcome;
-  /** seatId → name */
+  /**
+   * seatId → name. Another name is another person (the rule of `lib/profiles/link`): the game then
+   * leaves the profile and its deck, unless `profiles` / `decks` say who it was.
+   */
   names?: Record<string, string>;
   /** seatId → deck (undefined fields clear) */
   decks?: Record<string, { deckId?: string; deckName?: string }>;
+  /** seatId → commanders */
+  commanders?: Record<string, string[]>;
   /** seatId → profile id (null unlinks) */
   profiles?: Record<string, string | null>;
 }
@@ -154,10 +160,18 @@ export function applyEdit(r: GameRecord, edit: RecordEdit, now: number): GameRec
         if (idx >= 0) q.eliminatedOrder = idx + 1;
       }
     }
-    const name = edit.names?.[p.seatId];
-    if (name !== undefined && name.trim()) {
-      q.name = name.trim();
-      if (!q.profileId) q.identity = identityOf(q);
+    const name = edit.names?.[p.seatId]?.trim().replace(/\s+/g, " ");
+    if (name) {
+      q.name = name;
+      if (!sameProfileName(p.name, name)) {
+        const { profileId: _p, deckId: _d, ...rest } = q;
+        q = rest;
+      }
+    }
+    if (edit.profiles && p.seatId in edit.profiles) {
+      const pid = edit.profiles[p.seatId];
+      const { profileId: _p, ...rest } = q;
+      q = pid ? { ...rest, profileId: pid } : rest;
     }
     const deck = edit.decks?.[p.seatId];
     if (deck) {
@@ -166,12 +180,10 @@ export function applyEdit(r: GameRecord, edit: RecordEdit, now: number): GameRec
       if (deck.deckId) q.deckId = deck.deckId;
       if (deck.deckName?.trim()) q.deckName = deck.deckName.trim();
     }
-    if (edit.profiles && p.seatId in edit.profiles) {
-      const pid = edit.profiles[p.seatId];
-      const { profileId: _p, ...rest } = q;
-      q = pid ? { ...rest, profileId: pid } : rest;
-      q.identity = identityOf(q);
-    }
+    const commanders = edit.commanders?.[p.seatId];
+    if (commanders) q.commanders = commanders.map((c) => c.trim()).filter(Boolean);
+    // A merged identity (HIST-034) stays while neither the name nor the profile changed.
+    if (q.profileId !== p.profileId || !sameProfileName(p.name, q.name)) q.identity = identityOf(q);
     return q;
   });
   if (edit.winners) {

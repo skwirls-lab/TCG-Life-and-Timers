@@ -1,6 +1,6 @@
 /** HIST-024 record filter (applies to Games, Players, Decks and Insights). Pure. */
 import { normalizeName } from "@/lib/db/db";
-import type { GameRecord, RecordPlayer } from "@/lib/records/types";
+import type { GameRecord, RecordOutcome, RecordPlayer } from "@/lib/records/types";
 
 export interface RecordFilter {
   /** endedAt ≥ from (epoch ms, inclusive). */
@@ -15,7 +15,8 @@ export interface RecordFilter {
   decks?: string[];
   startValues?: number[];
   timer?: "on" | "off";
-  winnerOnly?: boolean;
+  /** How the game ended: somebody won, a draw, or no result. */
+  outcome?: RecordOutcome;
   /** HIST-033: show default "Player N" names in Players / Decks / Insights. */
   includeDefaultNames?: boolean;
 }
@@ -40,7 +41,7 @@ export function matchesFilter(r: GameRecord, f: RecordFilter): boolean {
   if (has(f.startValues) && !f.startValues.includes(r.startValue)) return false;
   if (f.timer === "on" && r.timerMode === "off") return false;
   if (f.timer === "off" && r.timerMode !== "off") return false;
-  if (f.winnerOnly && r.outcome !== "win") return false;
+  if (f.outcome && r.outcome !== f.outcome) return false;
   if (has(f.identities)) {
     const ids = new Set(r.players.map((p) => p.identity));
     if (!f.identities.every((id) => ids.has(id))) return false;
@@ -64,7 +65,7 @@ export type FilterChipKey =
   | "decks"
   | "startValues"
   | "timer"
-  | "winnerOnly"
+  | "outcome"
   | "includeDefaultNames";
 
 /** Active filter parts, in display order (the UI turns them into chips). */
@@ -77,7 +78,7 @@ export function activeFilterKeys(f: RecordFilter): FilterChipKey[] {
   if (has(f.decks)) out.push("decks");
   if (has(f.startValues)) out.push("startValues");
   if (f.timer) out.push("timer");
-  if (f.winnerOnly) out.push("winnerOnly");
+  if (f.outcome) out.push("outcome");
   if (f.includeDefaultNames) out.push("includeDefaultNames");
   return out;
 }

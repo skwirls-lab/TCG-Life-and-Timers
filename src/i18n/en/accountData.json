@@ -6,8 +6,8 @@
   "accountData.rows.profiles.other": "{count} profiles",
   "accountData.rows.decks.one": "{count} deck",
   "accountData.rows.decks.other": "{count} decks",
-  "accountData.rows.presets.one": "{count} game type",
-  "accountData.rows.presets.other": "{count} game types",
+  "accountData.rows.presets.one": "{count} custom game type",
+  "accountData.rows.presets.other": "{count} custom game types",
   "accountData.rows.setups.one": "{count} preset",
   "accountData.rows.setups.other": "{count} presets",
   "accountData.rows.records.one": "{count} past game",
@@ -16,8 +16,8 @@
   "accountData.rows.art.other": "{count} images",
   "accountData.what.title": "This is removed from this device:",
   "accountData.what.people": "Profiles, decks and images",
-  "accountData.what.types": "Presets and your own game types",
-  "accountData.what.history": "Game history and stats",
+  "accountData.what.types": "Presets and custom game types",
+  "accountData.what.history": "History and stats",
   "accountData.what.settings": "Settings (back to the defaults)",
   "accountData.what.game": "A game you're still playing stays.",
   "accountData.synced": "Your account keeps its copy. It comes back when you sign in again.",
@@ -38,7 +38,7 @@
   "accountData.remove.failed": "Not everything could be removed. It continues the next time you open the app.",
   "accountData.delete.guest": "You're not signed in, so there's no account to delete. If you have one, sign in first. To clear this device, use “Remove my data from this device”.",
   "accountData.delete.device": "It also removes your data from this device.",
-  "accountData.delete.keepHistory": "Keep my game history on this device",
+  "accountData.delete.keepHistory": "Keep my history on this device",
   "accountData.merge.other.title": "This device has another account's data",
   "accountData.merge.other.body": "{list} on this device were last used with a different account. Nothing has been uploaded. What should happen to them?",
   "accountData.merge.other.mine": "Use only my account's data",
@@ -64,5 +64,5 @@
   "accountData.merge.merge": "Merge (recommended)",
   "accountData.merge.mergeHint": "Keep both. When the same item exists in both places, the most recently changed version wins.",
   "accountData.merge.cloudOnly": "Keep cloud only",
-  "accountData.merge.cloudOnlyHint": "Replace this device's profiles, decks, presets, game types and settings with the cloud copy. Game history stays."
+  "accountData.merge.cloudOnlyHint": "Replace this device's profiles, decks, presets, custom game types and settings with the cloud copy. Your history stays."
 }

@@ -2,6 +2,7 @@
 export * from "./types";
 export * from "./build";
 export * from "./compress";
+export * from "./corrected";
 export * from "./hydrate";
 export * from "./identity";
 export * from "./repo";

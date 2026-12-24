@@ -1,5 +1,5 @@
 "use client";
-/** Free-tier custom preset limit (§17.2): Pro lock badge + "See Pro" (opens the paywall, T7.1). */
+/** Free-tier custom preset limit (§17.2): Pro lock badge + "Upgrade to Pro" (opens the paywall, T7.1). */
 import { Button, LockBadge } from "@/components/ui";
 import { openPaywall } from "@/lib/entitlements/paywall";
 import { t } from "@/lib/i18n";

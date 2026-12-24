@@ -49,12 +49,12 @@ test.describe("Pro entry points (paywall off: framed as support)", () => {
     await expect(page.getByTestId("launcher-pro-card")).toBeVisible();
   });
 
-  test("paywall on: the launcher card says Go Pro; Pro users get a badge instead", async ({
+  test("paywall on: the launcher card says Upgrade to Pro; Pro users get a badge instead", async ({
     page,
   }) => {
     await page.goto("/?pw=1");
     await expect(page.getByTestId("launcher-pro-card")).toHaveAttribute("data-policy", "TIERED");
-    await expect(page.getByTestId("launcher-pro-card")).toContainText("Go Pro");
+    await expect(page.getByTestId("launcher-pro-card")).toContainText("Upgrade to Pro");
     await page.goto("/?pw=pro");
     await expect(page.getByTestId("launcher-pro-badge")).toBeVisible();
     await expect(page.getByTestId("launcher-pro-card")).toHaveCount(0);
@@ -62,7 +62,7 @@ test.describe("Pro entry points (paywall off: framed as support)", () => {
     await expect(page.getByTestId("pro-pro-state")).toBeVisible();
   });
 
-  test("Settings: the Pro card is first; Go Pro for free users, Pro · Manage for Pro", async ({
+  test("Settings: the Pro card is first; Upgrade for free users, Pro · Manage for Pro", async ({
     page,
   }) => {
     await page.goto("/settings");
@@ -70,7 +70,7 @@ test.describe("Pro entry points (paywall off: framed as support)", () => {
     await expect(card).toBeVisible();
     await expect(card).toHaveAttribute("data-pro", "0");
     await expect(card).toContainText("TCGTempo Pro");
-    await expect(card).toContainText("Go Pro");
+    await expect(card).toContainText("Upgrade");
     // above the settings sections, and the only Pro entry on the page
     const cardBox = (await card.boundingBox())!;
     const firstSection = (await page

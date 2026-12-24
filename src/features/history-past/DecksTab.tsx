@@ -7,7 +7,7 @@ import { t, tp } from "@/lib/i18n";
 import "@/lib/i18n/scoped/historyPast";
 import type { GameRecord } from "@/lib/records";
 import { deckDetail, deckRows, type DeckRow, type StatsOptions } from "@/lib/stats";
-import { pctText } from "./format";
+import { pctText, wlText } from "./format";
 import { BackButton, BucketRow, Card, Empty, Locked, Section } from "./parts";
 
 function Thumb({ row }: { row: DeckRow }) {
@@ -29,8 +29,7 @@ function DeckItem({ row, onOpen }: { row: DeckRow; onOpen?: () => void }) {
           {row.deckName}
         </span>
         <span className="truncate text-sm text-fg-muted">
-          {row.playerName} · {tp("historyPast.players.games", row.games)} ·{" "}
-          {t("historyPast.players.wl", { wins: row.wins, losses: row.losses })}
+          {row.playerName} · {tp("historyPast.players.games", row.games)} · {wlText(row)}
         </span>
       </span>
       <span className="text-xl font-semibold tabular">{pctText(row.winPct)}</span>
@@ -148,8 +147,7 @@ export function DeckDetailView({
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-xl font-semibold">{d.row.deckName}</h2>
           <p className="text-fg-muted">
-            {d.row.playerName} · {tp("historyPast.players.games", d.row.games)} ·{" "}
-            {t("historyPast.players.wl", { wins: d.row.wins, losses: d.row.losses })} ·{" "}
+            {d.row.playerName} · {tp("historyPast.players.games", d.row.games)} · {wlText(d.row)} ·{" "}
             {pctText(d.row.winPct)}
           </p>
         </div>

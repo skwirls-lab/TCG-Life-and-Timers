@@ -46,6 +46,7 @@ const SHARE_MESSAGES: Record<
 // TIMER-UI (W3): section C rows (registers on import) + SET-013 auto-pause, restart confirm, keypad.
 import "@/features/timer/timerSettings";
 import { TimerSettingsHost } from "@/features/timer/TimerSettingsHost";
+import { useGameStore } from "@/state/gameStore";
 import { SettingsSubPage } from "./SubPages";
 import { useSettingsModel } from "./useSettingsModel";
 
@@ -183,6 +184,7 @@ export function SettingsPage() {
     runAction,
   };
   const searching = query.trim() !== "";
+  const known = useGameStore((s) => s.loadState === "loaded");
 
   if (sub) {
     return (
@@ -242,9 +244,10 @@ export function SettingsPage() {
             <p
               className="mt-3 text-sm text-fg-muted"
               data-testid="settings-scope"
-              data-scope="next"
+              data-scope={known ? "next" : undefined}
             >
-              {t("shell.settings.scope.next", { preset: ctx.preset.name })}
+              {/* Empty until it's known that no game is running (and the page answers taps). */}
+              {known ? t("shell.settings.scope.next", { preset: ctx.preset.name }) : "\u00a0"}
             </p>
           )}
           {SECTIONS.map((section) => (
