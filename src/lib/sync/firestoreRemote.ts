@@ -4,7 +4,12 @@
  *
  * Every write is `{ ...XDataSchema.parse(data), updatedAt: serverTimestamp() }` (D-013): rules
  * require `updatedAt == request.time`. Snapshots are validated with the `*DocSchema` variants;
- * invalid documents are skipped and logged.
+ * documents that can't be read (a newer app version's fields, or a write the server hasn't
+ * confirmed) are reported as `unreadable`: they exist, so nothing may treat them as deleted.
+ *
+ * Writes run in a transaction that first checks the cloud version they are based on. That also
+ * keeps them out of the SDK's own offline queue, which would send them days later without looking
+ * at what other devices saved in the meantime.
  */
 import type * as FirestoreModule from "firebase/firestore";
 import type { Firestore } from "firebase/firestore";
@@ -24,16 +29,23 @@ import {
   profileDataSchema,
   profileDocSchema,
   userDataSchema,
+  timestampSchema,
   userDocSchema,
   type TimestampLike,
 } from "@/lib/firebase/docs";
 import { toJsonObject } from "./json";
 import { SETTINGS_ITEM_ID } from "./mappers";
-import type { JsonObject, RemoteAdapter, RemoteSnapshot, SyncItem, Unsubscribe } from "./types";
+import {
+  RemoteChangedError,
+  type RemoteAdapter,
+  type RemoteSnapshot,
+  type SyncItem,
+  type Unsubscribe,
+} from "./types";
 
 export type FirestoreApi = Pick<
   typeof FirestoreModule,
-  "collection" | "doc" | "onSnapshot" | "setDoc" | "getDoc" | "getDocs" | "serverTimestamp"
+  "collection" | "doc" | "onSnapshot" | "runTransaction" | "getDoc" | "getDocs" | "serverTimestamp"
 >;
 
 type Log = (msg: string, detail?: unknown) => void;
@@ -51,7 +63,7 @@ export function timestampMs(ts: TimestampLike): number {
 
 interface DocLike {
   id: string;
-  data(): unknown;
+  data(): Record<string, unknown>;
   metadata: { hasPendingWrites: boolean };
 }
 
@@ -80,34 +92,68 @@ export function docToItem(
   };
 }
 
+interface ParsedDocs {
+  items: SyncItem[];
+  unreadable: string[];
+}
+
 /**
- * Keeps the last server-confirmed version of each doc so that documents with pending local
- * writes (whose `updatedAt` is not known yet) still appear in the snapshot.
+ * Parses the documents of a snapshot. `lastServer` keeps the last server-confirmed version of
+ * each doc, so that a doc with a pending local write (whose `updatedAt` is not known yet) still
+ * appears as it was; without such a version it is unreadable until the server confirms it.
  */
-function snapshotItems(
+function parseDocs(
   docs: DocLike[],
   lastServer: Map<string, SyncItem>,
   schema: ZodType,
   log: Log,
   parent?: string,
-): SyncItem[] {
+): ParsedDocs {
   const items: SyncItem[] = [];
+  const unreadable: string[] = [];
   const seen = new Set<string>();
   for (const d of docs) {
     seen.add(d.id);
-    if (d.metadata.hasPendingWrites) {
-      const prev = lastServer.get(d.id);
-      if (prev) items.push(prev);
-      continue;
-    }
-    const item = docToItem(d, schema, log, parent);
+    const known = lastServer.get(d.id);
+    const data = d.metadata.hasPendingWrites ? undefined : d.data();
+    // Every snapshot lists every document: only parse the ones that changed.
+    const same = !data || (known && updatedMs(data) === known.updatedAt);
+    const item = same ? known : docToItem({ id: d.id, data: () => data }, schema, log, parent);
     if (item) {
       lastServer.set(d.id, item);
       items.push(item);
-    }
+    } else unreadable.push(d.id);
   }
   for (const id of [...lastServer.keys()]) if (!seen.has(id)) lastServer.delete(id);
-  return items;
+  return { items, unreadable };
+}
+
+/** Server time of a stored document (0 when it has none we understand). */
+function updatedMs(data: Record<string, unknown> | undefined): number {
+  const ts = timestampSchema.safeParse(data?.updatedAt);
+  return ts.success ? timestampMs(ts.data) : 0;
+}
+
+/**
+ * Write one document unless the cloud has a version newer than `seen` (see RemoteAdapter.write).
+ * `build` gets the current document (undefined when there is none).
+ */
+async function writeUnlessNewer(
+  ctx: RemoteContext,
+  path: string,
+  seen: number,
+  parse: (d: { id: string; data(): unknown }) => SyncItem | null,
+  build: (current: Record<string, unknown> | undefined) => Record<string, unknown>,
+): Promise<void> {
+  const { fs, db } = ctx;
+  await fs.runTransaction(db, async (tx) => {
+    const ref = fs.doc(db, path);
+    const cur = await tx.get(ref);
+    const data = cur.exists() ? cur.data() : undefined;
+    if (data && updatedMs(data) > seen)
+      throw new RemoteChangedError(parse({ id: cur.id, data: () => data }));
+    tx.set(ref, build(data));
+  });
 }
 
 function payload(schema: ZodType, item: SyncItem, fs: FirestoreApi): Record<string, unknown> {
@@ -132,14 +178,21 @@ export function collectionRemote(
         { includeMetadataChanges: true },
         (snap) =>
           onSnap({
-            items: snapshotItems(snap.docs, lastServer, docSchema, log),
+            ...parseDocs(snap.docs, lastServer, docSchema, log),
             fromServer: !snap.metadata.fromCache,
           }),
         onError,
       );
     },
-    async write(item) {
-      await fs.setDoc(fs.doc(db, collectionPath, item.id), payload(dataSchema, item, fs));
+    async write(item, seen) {
+      const next = payload(dataSchema, item, fs);
+      await writeUnlessNewer(
+        ctx,
+        `${collectionPath}/${item.id}`,
+        seen,
+        (d) => docToItem(d, docSchema, log),
+        () => next,
+      );
     },
   };
 }
@@ -152,13 +205,14 @@ export function decksRemote(ctx: RemoteContext): RemoteAdapter {
     subscribe(onSnap, onError) {
       const perProfile = new Map<
         string,
-        { unsub: Unsubscribe; items: SyncItem[]; fromServer: boolean }
+        ParsedDocs & { unsub: Unsubscribe; fromServer: boolean }
       >();
       let profilesFromServer = false;
       let closed = false;
       const emit = () => {
         const snap: RemoteSnapshot = {
           items: [...perProfile.values()].flatMap((p) => p.items),
+          unreadable: [...perProfile.values()].flatMap((p) => p.unreadable),
           fromServer: profilesFromServer && [...perProfile.values()].every((p) => p.fromServer),
         };
         onSnap(snap);
@@ -177,13 +231,18 @@ export function decksRemote(ctx: RemoteContext): RemoteAdapter {
           for (const id of ids) {
             if (perProfile.has(id)) continue;
             const lastServer = new Map<string, SyncItem>();
-            const entry = { unsub: () => {}, items: [] as SyncItem[], fromServer: false };
+            const entry = {
+              unsub: () => {},
+              items: [] as SyncItem[],
+              unreadable: [] as string[],
+              fromServer: false,
+            };
             perProfile.set(id, entry);
             entry.unsub = fs.onSnapshot(
               fs.collection(db, paths.decks(uid, id)),
               { includeMetadataChanges: true },
               (ds) => {
-                entry.items = snapshotItems(ds.docs, lastServer, deckDocSchema, log, id);
+                Object.assign(entry, parseDocs(ds.docs, lastServer, deckDocSchema, log, id));
                 entry.fromServer = !ds.metadata.fromCache;
                 if (!closed) emit();
               },
@@ -201,13 +260,33 @@ export function decksRemote(ctx: RemoteContext): RemoteAdapter {
         perProfile.clear();
       };
     },
-    async write(item) {
-      if (!item.parent) throw Object.assign(new Error("deck without profile"), { code: "invalid" });
-      await fs.setDoc(
-        fs.doc(db, paths.deck(uid, item.parent, item.id)),
-        payload(deckDataSchema, item, fs),
+    async write(item, seen) {
+      const parent = item.parent;
+      if (!parent) throw Object.assign(new Error("deck without profile"), { code: "invalid" });
+      const next = payload(deckDataSchema, item, fs);
+      await writeUnlessNewer(
+        ctx,
+        paths.deck(uid, parent, item.id),
+        seen,
+        (d) => docToItem(d, deckDocSchema, log, parent),
+        () => next,
       );
     },
+  };
+}
+
+/** The settings item of a user document (null when it can't be read). */
+function userDocToItem(d: { data(): unknown }, log: Log): SyncItem | null {
+  const r = userDocSchema.safeParse(d.data());
+  if (!r.success) {
+    log("sync: skipping invalid user doc", r.error.issues[0]);
+    return null;
+  }
+  return {
+    id: SETTINGS_ITEM_ID,
+    updatedAt: timestampMs(r.data.updatedAt),
+    deleted: false,
+    data: toJsonObject({ settings: r.data.settings ?? {}, meProfileId: r.data.meProfileId }),
   };
 }
 
@@ -215,67 +294,42 @@ export function decksRemote(ctx: RemoteContext): RemoteAdapter {
 export function userDocRemote(ctx: RemoteContext, displayName: () => string): RemoteAdapter {
   const { fs, db, uid } = ctx;
   const log = ctx.log ?? (() => {});
-  const ref = () => fs.doc(db, paths.user(uid));
-  let createdAt: unknown = null;
   return {
     subscribe(onSnap, onError) {
       let last: SyncItem | null = null;
       return fs.onSnapshot(
-        ref(),
+        fs.doc(db, paths.user(uid)),
         { includeMetadataChanges: true },
         (snap) => {
           const fromServer = !snap.metadata.fromCache;
-          if (!snap.exists()) {
-            last = null;
-            onSnap({ items: [], fromServer });
-            return;
-          }
-          if (!snap.metadata.hasPendingWrites) {
-            const r = userDocSchema.safeParse(snap.data());
-            if (r.success) {
-              createdAt = snap.data()?.createdAt ?? createdAt;
-              const data: JsonObject = toJsonObject({
-                settings: r.data.settings ?? {},
-                meProfileId: r.data.meProfileId,
-              });
-              last = {
-                id: SETTINGS_ITEM_ID,
-                updatedAt: timestampMs(r.data.updatedAt),
-                deleted: false,
-                data,
-              };
-            } else log("sync: skipping invalid user doc", r.error.issues[0]);
-          }
-          onSnap({ items: last ? [last] : [], fromServer });
+          if (!snap.exists()) last = null;
+          else if (!snap.metadata.hasPendingWrites) last = userDocToItem(snap, log);
+          onSnap({
+            items: last ? [last] : [],
+            unreadable: snap.exists() && !last ? [SETTINGS_ITEM_ID] : [],
+            fromServer,
+          });
         },
         onError,
       );
     },
-    async write(item) {
+    async write(item, seen) {
       const data = userDataSchema.parse({
         displayName: displayName().slice(0, 100),
         settings: item.data.settings ?? {},
         meProfileId: item.data.meProfileId,
       });
-      const attempt = async () => {
-        if (createdAt === null) {
-          const existing = await fs.getDoc(ref());
-          createdAt = existing.exists() ? (existing.data().createdAt ?? null) : null;
-        }
-        await fs.setDoc(ref(), {
+      await writeUnlessNewer(
+        ctx,
+        paths.user(uid),
+        seen,
+        (d) => userDocToItem(d, log),
+        (current) => ({
           ...toJsonObject(data),
-          createdAt: createdAt ?? fs.serverTimestamp(),
+          createdAt: current?.createdAt ?? fs.serverTimestamp(),
           updatedAt: fs.serverTimestamp(),
-        });
-      };
-      try {
-        await attempt();
-      } catch (err) {
-        // Another device created the doc meanwhile: createdAt is immutable, so re-read it once.
-        if ((err as { code?: unknown }).code !== "permission-denied") throw err;
-        createdAt = null;
-        await attempt();
-      }
+        }),
+      );
     },
   };
 }
@@ -315,7 +369,7 @@ export async function fetchRemoteItems(ctx: RemoteContext): Promise<RemoteData> 
     await Promise.all(profiles.map((p) => read(paths.decks(uid, p.id), deckDocSchema, p.id)))
   ).flat();
   const user = await fs.getDoc(fs.doc(db, paths.user(uid)));
-  const u = user.exists() ? userDocSchema.safeParse(user.data()) : null;
+  const settings = user.exists() ? userDocToItem(user, log) : null;
   return {
     profiles,
     decks,
@@ -323,19 +377,6 @@ export async function fetchRemoteItems(ctx: RemoteContext): Promise<RemoteData> 
     setups: await read(paths.setups(uid), setupDocSchema),
     records: await read(paths.games(uid), gameDocSchema),
     art: await read(paths.arts(uid), artDocSchema),
-    settings:
-      u && u.success
-        ? [
-            {
-              id: SETTINGS_ITEM_ID,
-              updatedAt: timestampMs(u.data.updatedAt),
-              deleted: false,
-              data: toJsonObject({
-                settings: u.data.settings ?? {},
-                meProfileId: u.data.meProfileId,
-              }),
-            },
-          ]
-        : [],
+    settings: settings ? [settings] : [],
   };
 }

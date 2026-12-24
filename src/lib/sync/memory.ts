@@ -2,14 +2,15 @@
  * In-memory adapters for the sync engine (unit tests and emulator-free experiments).
  * `MemoryRemote` imitates Firestore: it stamps a server clock on writes and notifies listeners.
  */
-import type {
-  KvStore,
-  LocalAdapter,
-  NetworkMonitor,
-  RemoteAdapter,
-  RemoteSnapshot,
-  SyncItem,
-  Unsubscribe,
+import {
+  RemoteChangedError,
+  type KvStore,
+  type LocalAdapter,
+  type NetworkMonitor,
+  type RemoteAdapter,
+  type RemoteSnapshot,
+  type SyncItem,
+  type Unsubscribe,
 } from "./types";
 
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
@@ -18,6 +19,8 @@ export class MemoryLocal implements LocalAdapter {
   readonly rows = new Map<string, SyncItem>();
   private listeners = new Set<() => void>();
   applied: SyncItem[] = [];
+  /** Deletes made by the user (`remove`), like the repositories record them. */
+  readonly deleted = new Map<string, number>();
 
   async list(): Promise<SyncItem[]> {
     return [...this.rows.values()].map(clone);
@@ -26,6 +29,15 @@ export class MemoryLocal implements LocalAdapter {
     this.applied.push(clone(item));
     if (item.deleted) this.rows.delete(item.id);
     else this.rows.set(item.id, { ...clone(item), deleted: false });
+  }
+  async deletions(): Promise<ReadonlyMap<string, number>> {
+    return new Map(this.deleted);
+  }
+  async recordDeletions(marks: ReadonlyMap<string, number>): Promise<void> {
+    for (const [id, at] of marks) this.deleted.set(id, at);
+  }
+  async forgetDeletions(ids: readonly string[]): Promise<void> {
+    for (const id of ids) if (this.rows.has(id)) this.deleted.delete(id);
   }
   subscribe(onChange: () => void): Unsubscribe {
     this.listeners.add(onChange);
@@ -36,8 +48,15 @@ export class MemoryLocal implements LocalAdapter {
     this.rows.set(item.id, { ...clone(item), deleted: false });
     this.changed();
   }
-  remove(id: string): void {
+  /** Simulate a user delete. */
+  remove(id: string, at: number = Date.now()): void {
     this.rows.delete(id);
+    this.deleted.set(id, at);
+    this.changed();
+  }
+  /** The rows vanish without the user deleting them (cleared by the browser or another tab). */
+  lose(...ids: string[]): void {
+    for (const id of ids.length ? ids : [...this.rows.keys()]) this.rows.delete(id);
     this.changed();
   }
   changed(): void {
@@ -53,6 +72,8 @@ export class MemoryRemote implements RemoteAdapter {
   failWith: unknown = null;
   failCount = Number.POSITIVE_INFINITY;
   fromServer = true;
+  /** Documents this client can't read (still present in the cloud). */
+  readonly unreadable = new Set<string>();
   private listeners = new Set<(s: RemoteSnapshot) => void>();
   private errorListeners = new Set<(e: unknown) => void>();
 
@@ -67,11 +88,14 @@ export class MemoryRemote implements RemoteAdapter {
       this.errorListeners.delete(onError);
     };
   }
-  async write(item: SyncItem): Promise<void> {
+  async write(item: SyncItem, seen: number): Promise<void> {
     if (this.failWith !== null && this.failCount > 0) {
       this.failCount -= 1;
       throw this.failWith;
     }
+    const current = this.docs.get(item.id);
+    if (current && current.updatedAt > seen)
+      throw new RemoteChangedError(this.unreadable.has(item.id) ? null : clone(current));
     this.clock += 1000;
     const stored = { ...clone(item), updatedAt: this.clock };
     this.docs.set(item.id, stored);
@@ -96,7 +120,11 @@ export class MemoryRemote implements RemoteAdapter {
     return this.listeners.size;
   }
   snapshot(): RemoteSnapshot {
-    return { items: [...this.docs.values()].map(clone), fromServer: this.fromServer };
+    return {
+      items: [...this.docs.values()].filter((d) => !this.unreadable.has(d.id)).map(clone),
+      unreadable: [...this.unreadable],
+      fromServer: this.fromServer,
+    };
   }
   emit(): void {
     const s = this.snapshot();
@@ -115,6 +143,15 @@ export class MemoryKv implements KvStore {
   }
   async delete(key: string): Promise<void> {
     this.map.delete(key);
+  }
+  async entries(prefix: string): Promise<[string, unknown][]> {
+    return [...this.map].filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k, clone(v)]);
+  }
+  async batch(changes: readonly (readonly [string, unknown])[]): Promise<void> {
+    for (const [k, v] of changes) {
+      if (v === undefined) this.map.delete(k);
+      else this.map.set(k, clone(v));
+    }
   }
 }
 

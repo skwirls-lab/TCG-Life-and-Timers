@@ -4,7 +4,7 @@
  * validation are skipped on read (never crash the launcher).
  */
 import { nanoid } from "nanoid";
-import { getDb, type StoredSetup, type TcgDb } from "@/lib/db";
+import { deleteByUser, getDb, type StoredSetup, type TcgDb } from "@/lib/db";
 import {
   MAX_SETUP_NAME,
   SAVED_SETUP_SCHEMA_VERSION,
@@ -133,7 +133,7 @@ export async function markSetupUsed(id: string, opts: SetupRepoOptions = {}): Pr
 }
 
 export async function deleteSetup(id: string, db: TcgDb = getDb()): Promise<void> {
-  await db.setups.delete(id);
+  await deleteByUser(db, "setups", [id]);
 }
 
 /** Move a setup one place up (-1) or down (+1); orders are renumbered 0…n-1. */

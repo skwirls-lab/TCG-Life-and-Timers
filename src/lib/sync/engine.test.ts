@@ -1,6 +1,6 @@
 // @req ARCH-007 @req SYNC-002 @req SYNC-003 @req SYNC-004
 import { describe, expect, it } from "vitest";
-import { createSyncEngine, isTransientError, kvKeys, type SyncEngine } from "./engine";
+import { createSyncEngine, isTransientError, kvKeys, readShadows, type SyncEngine } from "./engine";
 import { MemoryKv, MemoryLocal, MemoryNetwork, MemoryRemote } from "./memory";
 import { describeSyncStatus } from "./status";
 import type { SyncStatus } from "./types";
@@ -22,6 +22,7 @@ function device(
     kv?: MemoryKv;
     local?: MemoryLocal;
     net?: MemoryNetwork;
+    now?: () => number;
   } = {},
 ): Device {
   const local = opts.local ?? new MemoryLocal();
@@ -38,7 +39,7 @@ function device(
     network: net,
     debounceMs: 0,
     backoff: { baseMs: 5, maxMs: 20 },
-    now: () => 5_000_000,
+    now: opts.now ?? (() => 5_000_000),
     onStatus: (s) => statuses.push(s),
     log: (m) => logs.push(m),
   });
@@ -98,7 +99,7 @@ describe("sync engine", () => {
   // @req SYNC-002
   it("conflict: the newer remote write wins over an older offline local edit", async () => {
     const remote = new MemoryRemote();
-    const a = device(remote);
+    const a = device(remote, { now: () => remote.clock });
     await a.engine.start();
     a.local.put(item("p1", "v1", 10));
     await a.engine.whenIdle();
@@ -124,7 +125,7 @@ describe("sync engine", () => {
   // @req SYNC-002
   it("conflict: a newer local edit wins over an older remote write", async () => {
     const remote = new MemoryRemote();
-    const a = device(remote);
+    const a = device(remote, { now: () => remote.clock });
     await a.engine.start();
     a.local.put(item("p1", "v1", 10));
     await a.engine.whenIdle();
@@ -135,6 +136,7 @@ describe("sync engine", () => {
       data: { name: "remote-edit" },
       updatedAt: 1_500_000,
     });
+    remote.clock = 2_500_000; // time passes on both clocks
     a.local.put(item("p1", "local-edit", 2_000_000));
     await a.engine.whenIdle();
     a.net.set(true);
@@ -179,8 +181,7 @@ describe("sync engine", () => {
     remote.serverWrite({ id: "p2", deleted: true, data: { name: "B" } });
     await a.engine.whenIdle();
     expect([...a.local.rows.keys()]).toEqual([]);
-    const shadow = (await a.kv.get(kvKeys.shadow("u1", "profiles"))) as Record<string, unknown>;
-    expect(Object.keys(shadow)).toEqual(["p2"]);
+    expect([...(await readShadows(a.kv, "u1", "profiles")).keys()]).toEqual(["p2"]);
     a.engine.stop();
   });
 
@@ -200,7 +201,7 @@ describe("sync engine", () => {
     expect(describeSyncStatus({ ...a.engine.status(), active: true }).key).toBe(
       "account.sync.offline",
     );
-    expect(((await kv.get(kvKeys.queue("u1"))) as unknown[]).length).toBe(1);
+    expect(await kv.get(kvKeys.pending("u1"))).toEqual(["profiles/p1"]);
     a.engine.stop();
     expect(remote.docs.size).toBe(0);
 
@@ -310,7 +311,7 @@ describe("sync engine", () => {
     await a.engine.start();
     await a.engine.whenIdle();
     expect(a.logs.some((l) => l.includes("could not apply"))).toBe(true);
-    expect(await a.kv.get(kvKeys.shadow("u1", "profiles"))).toBeUndefined();
+    expect((await readShadows(a.kv, "u1", "profiles")).size).toBe(0);
     a.engine.stop();
   });
 
@@ -399,6 +400,441 @@ describe("sync engine", () => {
     a.engine.stop();
     await a.engine.flush();
     expect(a.engine.status().state).toBe("idle");
+  });
+});
+
+/** Several devices or restarts of one device, over one cloud. */
+describe("the cloud copy survives", () => {
+  const MIN = 60_000;
+  const start = async (d: Device) => {
+    await d.engine.start();
+    await d.engine.whenIdle();
+  };
+
+  // @req SYNC-002
+  it("a table that was cleared is downloaded again, never deleted from the cloud", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote);
+    for (const id of ["p1", "p2", "p3", "p4"]) a.local.put(item(id, id, 10));
+    await start(a);
+    a.local.lose();
+    await a.engine.whenIdle();
+    expect([...remote.docs.values()].filter((d) => d.deleted)).toEqual([]);
+    expect([...a.local.rows.keys()].sort()).toEqual(["p1", "p2", "p3", "p4"]);
+    expect(a.logs.some((l) => l.includes("suddenly empty"))).toBe(true);
+    // One lost row next to a real delete: only the real delete is sent.
+    a.local.lose("p1");
+    a.local.remove("p2");
+    await a.engine.whenIdle();
+    expect(remote.docs.get("p1")?.deleted).toBe(false);
+    expect(remote.docs.get("p2")?.deleted).toBe(true);
+    expect([...a.local.rows.keys()].sort()).toEqual(["p1", "p3", "p4"]);
+    a.engine.stop();
+  });
+
+  // @req SYNC-002
+  it("the user can still delete every document, one restart later too", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote);
+    for (const id of ["p1", "p2", "p3"]) a.local.put(item(id, id, 10));
+    await start(a);
+    a.net.set(false);
+    for (const id of ["p1", "p2", "p3"]) a.local.remove(id, 20);
+    await a.engine.whenIdle();
+    a.engine.stop();
+    const b = device(remote, { kv: a.kv, local: a.local });
+    await start(b);
+    expect([...remote.docs.values()].every((d) => d.deleted)).toBe(true);
+    expect(b.local.rows.size).toBe(0);
+    b.engine.stop();
+  });
+
+  it("an undone delete is not sent", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote);
+    a.local.put(item("p1", "x", 10));
+    await start(a);
+    a.net.set(false);
+    a.local.remove("p1");
+    await a.engine.whenIdle();
+    a.local.put(item("p1", "x", 10));
+    await a.engine.whenIdle();
+    a.net.set(true);
+    await a.engine.whenIdle();
+    expect(remote.docs.get("p1")?.deleted).toBe(false);
+    expect(a.local.deleted.size).toBe(0);
+    a.engine.stop();
+  });
+
+  // @req AUTH-004
+  it("stops when another tab clears the sync state, without deleting or restoring", async () => {
+    const remote = new MemoryRemote();
+    const kv = new MemoryKv();
+    const local = new MemoryLocal();
+    let halted = 0;
+    const tab = createSyncEngine({
+      scope: "u1",
+      collections: [{ name: "profiles", local, remote }],
+      kv,
+      network: new MemoryNetwork(),
+      debounceMs: 0,
+      onHalted: () => (halted += 1),
+    });
+    for (const id of ["p1", "p2", "p3"]) local.put(item(id, id, 10));
+    await tab.start();
+    await tab.whenIdle();
+    kv.map.clear();
+    local.lose();
+    await tab.whenIdle();
+    expect(halted).toBe(1);
+    expect(tab.status().state).toBe("idle");
+    expect([...remote.docs.values()].some((d) => d.deleted)).toBe(false);
+    expect(local.rows.size).toBe(0);
+    expect(kv.map.size).toBe(0); // and it writes nothing back
+    expect(remote.listenerCount).toBe(0);
+  });
+
+  // @req SYNC-002
+  it("an old offline edit does not overwrite a newer edit from another device", async () => {
+    const remote = new MemoryRemote();
+    const now = () => remote.clock;
+    const kv = new MemoryKv();
+    const local = new MemoryLocal();
+    const net = new MemoryNetwork();
+    const other = { local: new MemoryLocal(), remote: new MemoryRemote() };
+    const engineOf = () =>
+      createSyncEngine({
+        scope: "u1",
+        // The first collection confirms first and flushes the queue as soon as it can.
+        collections: [
+          { name: "profiles", ...other },
+          { name: "setups", local, remote },
+        ],
+        kv,
+        network: net,
+        debounceMs: 0,
+        now,
+      });
+    remote.serverWrite({ id: "s1", deleted: false, data: { name: "v1" } });
+    const monday = engineOf();
+    await monday.start();
+    await monday.whenIdle();
+    net.set(false);
+    remote.clock += MIN;
+    local.put(item("s1", "Monday, offline", remote.clock));
+    await monday.whenIdle();
+    expect(monday.status().pending).toBe(1);
+    monday.stop();
+    remote.clock += MIN;
+    remote.serverWrite({ id: "s1", deleted: false, data: { name: "Tuesday" } });
+    remote.clock += MIN;
+    net.set(true);
+    const wednesday = engineOf();
+    await wednesday.start();
+    await wednesday.whenIdle();
+    expect(remote.docs.get("s1")?.data).toEqual({ name: "Tuesday" });
+    expect(local.rows.get("s1")?.data).toEqual({ name: "Tuesday" });
+    expect(remote.writes).toEqual([]);
+    expect(wednesday.status()).toMatchObject({ state: "idle", pending: 0 });
+    wednesday.stop();
+  });
+
+  // @req SYNC-002
+  it("after a reconnect, nothing is sent before the server's current state is known", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote, { now: () => remote.clock });
+    a.local.put(item("p1", "v1", 10));
+    await start(a);
+    a.net.set(false);
+    a.local.put(item("p1", "offline edit", remote.clock));
+    await a.engine.whenIdle();
+    // The other device's edit isn't announced to this one while it is offline.
+    remote.clock += MIN;
+    remote.docs.set("p1", {
+      id: "p1",
+      deleted: false,
+      data: { name: "newer edit" },
+      updatedAt: remote.clock,
+    });
+    a.net.set(true);
+    await a.engine.whenIdle();
+    expect(remote.docs.get("p1")?.data).toEqual({ name: "newer edit" });
+    expect(a.local.rows.get("p1")?.data).toEqual({ name: "newer edit" });
+    a.engine.stop();
+  });
+
+  // @req SYNC-002
+  it("a write that finds a newer version in the cloud compares again instead", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote, { now: () => remote.clock });
+    a.local.put(item("p1", "v1", 10));
+    await start(a);
+    const emit = remote.emit.bind(remote);
+    remote.emit = () => {}; // the listener is behind
+    remote.clock += MIN;
+    remote.serverWrite({ id: "p1", deleted: false, data: { name: "newest" } });
+    a.local.put(item("p1", "older edit", remote.clock - MIN / 2));
+    await a.engine.whenIdle();
+    expect(remote.docs.get("p1")?.data).toEqual({ name: "newest" });
+    expect(a.local.rows.get("p1")?.data).toEqual({ name: "newest" });
+    // A late snapshot from before that version changes nothing.
+    remote.docs.delete("p1");
+    emit();
+    await a.engine.whenIdle();
+    expect(a.local.rows.get("p1")?.data).toEqual({ name: "newest" });
+    a.engine.stop();
+  });
+
+  // @req SYNC-002
+  it("a document this version can't read is neither deleted here nor overwritten", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote, { now: () => remote.clock });
+    a.local.put(item("p1", "Alice", 10));
+    await start(a);
+    remote.unreadable.add("p1");
+    remote.serverWrite({ id: "p1", deleted: false, data: { name: "Alice", pronouns: "she" } });
+    await a.engine.whenIdle();
+    expect(a.local.rows.get("p1")?.data).toEqual({ name: "Alice" });
+    const writes = remote.writes.length;
+    a.local.put(item("p1", "Alicia", remote.clock));
+    await a.engine.whenIdle();
+    expect(remote.writes.length).toBe(writes);
+    remote.unreadable.delete("p1");
+    remote.emit();
+    await a.engine.whenIdle();
+    expect(remote.writes.length).toBe(writes + 1); // readable again: the edit goes out
+    remote.hardDelete("p1");
+    await a.engine.whenIdle();
+    expect(a.local.rows.has("p1")).toBe(false); // truly gone
+    a.engine.stop();
+  });
+
+  // @req SYNC-002
+  it("a device with a wrong clock still compares edits by when they really happened", async () => {
+    const remote = new MemoryRemote();
+    const behind = 60 * MIN;
+    const a = device(remote, { now: () => remote.clock - behind });
+    a.local.put(item("p1", "v1", 10));
+    await start(a); // the first write tells how far this clock is off
+    a.net.set(false);
+    remote.clock += MIN;
+    remote.serverWrite({ id: "p1", deleted: false, data: { name: "other device" } });
+    remote.clock += MIN;
+    a.local.put(item("p1", "one minute later", remote.clock - behind));
+    await a.engine.whenIdle();
+    a.net.set(true);
+    await a.engine.whenIdle();
+    expect(remote.docs.get("p1")?.data).toEqual({ name: "one minute later" });
+    a.engine.stop();
+  });
+
+  // @req SYNC-003
+  it("refused documents are tried again on later starts (a few times) and on request", async () => {
+    const remote = new MemoryRemote();
+    const denied = Object.assign(new Error("denied"), { code: "permission-denied" });
+    const kv = new MemoryKv();
+    const local = new MemoryLocal();
+    local.put(item("g1", "game", 10));
+    let tried = 0;
+    const write = remote.write.bind(remote);
+    remote.write = (i, seen) => {
+      tried += 1;
+      return write(i, seen);
+    };
+    remote.failWith = denied;
+    for (let n = 1; n <= 7; n++) {
+      const d = device(remote, { kv, local, writeOnce: true });
+      await start(d);
+      await d.engine.reconcileAll();
+      await d.engine.whenIdle();
+      expect(tried).toBe(Math.min(n, 5)); // once per start, then it pauses for a day
+      d.engine.stop();
+    }
+    remote.failWith = null;
+    const c = device(remote, { kv, local, writeOnce: true });
+    await start(c);
+    expect(remote.docs.has("g1")).toBe(false);
+    await c.engine.retryRefused("profiles");
+    await c.engine.whenIdle();
+    expect(remote.docs.has("g1")).toBe(true);
+    expect(c.engine.status().error).toBeNull();
+    c.engine.stop();
+  });
+
+  it("stops asking after a few refusals in a row", async () => {
+    const remote = new MemoryRemote();
+    remote.failWith = Object.assign(new Error("denied"), { code: "permission-denied" });
+    const a = device(remote, { writeOnce: true });
+    for (let i = 0; i < 40; i++) a.local.put(item(`g${i}`, `game ${i}`, 10));
+    await start(a);
+    expect(a.logs.filter((l) => l.includes("rejected"))).toHaveLength(5);
+    expect(a.engine.status()).toMatchObject({ state: "error", pending: 0, error: "denied" });
+    remote.failWith = null;
+    await a.engine.retryRefused();
+    await a.engine.whenIdle();
+    expect(remote.docs.size).toBe(40);
+    a.engine.stop();
+  });
+
+  // @req SYNC-003
+  it("a collection can join and leave while the engine runs", async () => {
+    const remote = new MemoryRemote();
+    const a = device(new MemoryRemote());
+    const games = { name: "records", local: new MemoryLocal(), remote, writeOnce: true };
+    games.local.put(item("mine", "local game", 10));
+    remote.serverWrite({ id: "theirs", deleted: false, data: { name: "cloud game" } });
+    await start(a);
+    await a.engine.addCollection(games);
+    await a.engine.addCollection(games);
+    await a.engine.whenIdle();
+    expect(remote.docs.has("mine")).toBe(true);
+    expect(games.local.rows.has("theirs")).toBe(true);
+    expect(remote.listenerCount).toBe(1);
+    await a.engine.removeCollection("records");
+    games.local.put(item("later", "x", 20));
+    remote.serverWrite({ id: "theirs", deleted: true, data: { name: "cloud game" } });
+    await a.engine.whenIdle();
+    expect(remote.listenerCount).toBe(0);
+    expect(remote.docs.has("later")).toBe(false);
+    expect(games.local.rows.has("theirs")).toBe(true);
+    expect(a.engine.status()).toMatchObject({ state: "idle", pending: 0 });
+    await a.engine.addCollection(games);
+    await a.engine.whenIdle();
+    expect(remote.docs.has("later")).toBe(true);
+    expect(games.local.rows.has("theirs")).toBe(false);
+    a.engine.stop();
+  });
+
+  // @req SYNC-002
+  it("`merge` combines two edits of one document", async () => {
+    const remote = new MemoryRemote();
+    const local = new MemoryLocal();
+    const net = new MemoryNetwork();
+    const engine = createSyncEngine({
+      scope: "u1",
+      collections: [
+        {
+          name: "settings",
+          local,
+          remote,
+          noDeletes: true,
+          merge: (l, r, base) => ({ ...base, ...r, ...(l.a !== base?.a ? { a: l.a! } : {}) }),
+        },
+      ],
+      kv: new MemoryKv(),
+      network: net,
+      debounceMs: 0,
+      now: () => remote.clock,
+    });
+    local.put({ id: "user", updatedAt: 1, data: { a: 1, b: 1 } });
+    await engine.start();
+    await engine.whenIdle();
+    net.set(false);
+    local.put({ id: "user", updatedAt: remote.clock, data: { a: 2, b: 1 } });
+    remote.serverWrite({ id: "user", deleted: false, data: { a: 1, b: 2 } });
+    await engine.whenIdle();
+    net.set(true);
+    await engine.whenIdle();
+    expect(remote.docs.get("user")?.data).toEqual({ a: 2, b: 2 });
+    expect(local.rows.get("user")?.data).toEqual({ a: 2, b: 2 });
+    expect(remote.writes).toHaveLength(2); // the first upload and one merged write
+    engine.stop();
+  });
+});
+
+describe("saved sync state", () => {
+  class CountingKv extends MemoryKv {
+    written = 0;
+    override async set(key: string, value: unknown) {
+      this.written += JSON.stringify(value).length;
+      await super.set(key, value);
+    }
+    override async batch(changes: readonly (readonly [string, unknown])[]) {
+      for (const [, v] of changes) this.written += v === undefined ? 0 : JSON.stringify(v).length;
+      await super.batch(changes);
+    }
+  }
+
+  it("uploading history writes each game a constant number of times", async () => {
+    const remote = new MemoryRemote();
+    const kv = new CountingKv();
+    const a = device(remote, { kv, writeOnce: true });
+    const games = 60;
+    const log = "x".repeat(10_000);
+    for (let i = 0; i < games; i++)
+      a.local.rows.set(`g${i}`, { id: `g${i}`, updatedAt: i, deleted: false, data: { log } });
+    await a.engine.start();
+    await a.engine.whenIdle();
+    expect(remote.docs.size).toBe(games);
+    expect(kv.written).toBeLessThan(games * log.length * 4); // was ~games² / 2 per game
+    a.engine.stop();
+  });
+
+  const shadow = (name: string, remote: number, deleted = false) => ({
+    data: { name },
+    deleted,
+    local: 10,
+    remote,
+  });
+  const older = (entries: Record<string, unknown>, queue: unknown[] = []) => {
+    const kv = new MemoryKv();
+    kv.map.set(kvKeys.legacyShadow("u1", "profiles"), entries);
+    kv.map.set(kvKeys.legacyRejected("u1", "profiles"), { p9: "x" });
+    kv.map.set(kvKeys.legacyQueue("u1"), queue);
+    return kv;
+  };
+
+  it("converts the state of an older version: nothing is sent or deleted again", async () => {
+    const remote = new MemoryRemote();
+    remote.serverWrite({ id: "p1", deleted: false, data: { name: "A" }, updatedAt: 1_500_000 });
+    const kv = older({ p1: shadow("A", 1_500_000), gone: shadow("G", 1_400_000) });
+    const local = new MemoryLocal();
+    local.put(item("p1", "A", 10));
+    local.put(item("gone", "G", 10)); // hard-deleted in the cloud since
+    const a = device(remote, { kv, local });
+    await a.engine.start();
+    await a.engine.whenIdle();
+    expect(remote.writes).toEqual([]);
+    expect([...local.rows.keys()]).toEqual(["p1"]);
+    expect([...kv.map.keys()].filter((k) => /queue|shadow|rejected/.test(k))).toEqual([]);
+    expect([...(await readShadows(kv, "u1", "profiles")).keys()]).toEqual(["p1"]);
+    a.engine.stop();
+  });
+
+  it("after a return to the older version, the later state of each document counts", async () => {
+    const kv = older({ p1: shadow("new", 300), p2: shadow("old", 100) });
+    kv.map.set(kvKeys.doc("u1", "profiles", "p1"), shadow("old", 200));
+    kv.map.set(kvKeys.doc("u1", "profiles", "p2"), shadow("new", 200));
+    const both = await readShadows(kv, "u1", "profiles");
+    expect([...both.values()].map((s) => s.data.name)).toEqual(["new", "new"]);
+  });
+
+  it("keeps single queued deletes of an older version, but not a full sweep", async () => {
+    const run = async (deletes: string[]) => {
+      const remote = new MemoryRemote();
+      const ids = ["p1", "p2", "p3"];
+      for (const id of ids) remote.serverWrite({ id, deleted: false, data: { name: id } });
+      const entries = ids.map((id) => [id, shadow(id, remote.docs.get(id)!.updatedAt)]);
+      const kv = older(
+        Object.fromEntries(entries),
+        deletes.map((id) => ({
+          c: "profiles",
+          id,
+          deleted: true,
+          data: { name: id },
+          updatedAt: 2_000_000,
+        })),
+      );
+      const local = new MemoryLocal();
+      for (const id of ids) if (!deletes.includes(id)) local.put(item(id, id, 10));
+      const a = device(remote, { kv, local });
+      await a.engine.start();
+      await a.engine.whenIdle();
+      a.engine.stop();
+      return [...remote.docs.values()].filter((d) => d.deleted).map((d) => d.id);
+    };
+    expect(await run(["p2"])).toEqual(["p2"]);
+    expect(await run(["p1", "p2", "p3"])).toEqual([]);
   });
 });
 

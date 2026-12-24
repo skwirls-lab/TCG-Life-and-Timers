@@ -7,9 +7,11 @@ import type { Firestore } from "firebase/firestore";
 import { getDb as getLocalDb, type TcgDb } from "@/lib/db";
 import { can } from "@/lib/entitlements/policy";
 import { useEntitlements } from "@/lib/entitlements/store";
+import { defaultAppSettings } from "@/state/settingsStore";
 import { dexieKv, localAdapters, settingsAdapter } from "./dexieLocal";
 import { createSyncEngine, kvKeys, type SyncEngine } from "./engine";
 import { remoteAdapters, type FirestoreApi, type RemoteContext } from "./firestoreRemote";
+import { mergeSettings } from "./mappers";
 import { useSyncStatus } from "./status";
 import type { CollectionSpec, NetworkMonitor } from "./types";
 
@@ -25,6 +27,8 @@ export interface StartSyncDeps {
   network?: NetworkMonitor;
   historySync?: boolean;
   onSettingsApplied?: () => void;
+  /** Another tab signed out or cleared this device: the engine stopped itself. */
+  onHalted?: () => void;
   debounceMs?: number;
 }
 
@@ -49,12 +53,27 @@ const warn = (msg: string, detail?: unknown) => {
   if (process.env.NODE_ENV !== "test") console.warn(msg, detail ?? "");
 };
 
-/** Synced collections for a user; game records only with `can('historySync')` (PRD §17.2). */
-export function buildCollections(
-  user: SyncUser,
-  deps: StartSyncDeps & { db: TcgDb },
-): CollectionSpec[] {
-  const ctx: RemoteContext = { fs: deps.fs, db: deps.firestore, uid: user.uid, log: warn };
+type ResolvedDeps = StartSyncDeps & { db: TcgDb };
+const contextOf = (user: SyncUser, deps: ResolvedDeps): RemoteContext => ({
+  fs: deps.fs,
+  db: deps.firestore,
+  uid: user.uid,
+  log: warn,
+});
+
+/** Game records: synced only while `can('historySync')` (PRD §17.2). */
+function recordsCollection(user: SyncUser, deps: ResolvedDeps): CollectionSpec {
+  return {
+    name: "records",
+    local: localAdapters.records(deps.db, warn),
+    remote: remoteAdapters.records(contextOf(user, deps)),
+    writeOnce: true,
+  };
+}
+
+/** Synced collections for a user. */
+export function buildCollections(user: SyncUser, deps: ResolvedDeps): CollectionSpec[] {
+  const ctx = contextOf(user, deps);
   const db = deps.db;
   const specs: CollectionSpec[] = [
     {
@@ -74,17 +93,12 @@ export function buildCollections(
       local: settingsAdapter(db, { log: warn, onApplied: deps.onSettingsApplied }),
       remote: remoteAdapters.settings(ctx, () => user.displayName ?? ""),
       noDeletes: true,
+      merge: mergeSettings(defaultAppSettings),
     },
     { name: "art", local: localAdapters.art(db, warn), remote: remoteAdapters.art(ctx) },
   ];
   const history = deps.historySync ?? can(useEntitlements.getState(), "historySync");
-  if (history)
-    specs.push({
-      name: "records",
-      local: localAdapters.records(db, warn),
-      remote: remoteAdapters.records(ctx),
-      writeOnce: true,
-    });
+  if (history) specs.push(recordsCollection(user, deps));
   return specs;
 }
 
@@ -99,9 +113,25 @@ export async function startUserSync(user: SyncUser, deps: StartSyncDeps): Promis
     debounceMs: deps.debounceMs,
     log: warn,
     onStatus: (s) => useSyncStatus.getState().set({ ...s, active: true }),
+    onHalted: deps.onHalted,
   });
   await engine.start();
   return engine;
+}
+
+/**
+ * Follow the entitlement while the engine runs: Pro turned on → sync the history from now on and
+ * send games the server refused while it was off; turned off → stop, keeping both copies.
+ */
+export async function setHistorySync(
+  engine: SyncEngine,
+  on: boolean,
+  user: SyncUser,
+  deps: StartSyncDeps,
+): Promise<void> {
+  if (!on) return engine.removeCollection("records");
+  await engine.addCollection(recordsCollection(user, { ...deps, db: deps.db ?? getLocalDb() }));
+  await engine.retryRefused("records");
 }
 
 /** Forget all persisted sync state (queue, shadows) for every user on this device. */

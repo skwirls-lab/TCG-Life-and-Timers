@@ -95,12 +95,20 @@ export class FakeFirestore {
         queueMicrotask(() => this.listeners.has(l) && next(this.snapshotFor(ref)));
         return () => this.listeners.delete(l);
       },
-      setDoc: async (ref: Ref, data: Doc) => {
+      runTransaction: async (_db: unknown, update: (tx: unknown) => Promise<unknown>) => {
+        const sets: { ref: Ref; data: Doc }[] = [];
+        const result = await update({
+          get: async (ref: Ref) => this.snapDoc(ref.path),
+          set: (ref: Ref, data: Doc) => void sets.push({ ref, data }),
+        });
         if (this.failWrites) throw this.failWrites;
-        this.writes.push({ path: ref.path, data });
-        this.serverSet(ref.path, data);
-        if (this.holdWrites) this.pending.add(ref.path);
+        for (const { ref, data } of sets) {
+          this.writes.push({ path: ref.path, data });
+          this.serverSet(ref.path, data);
+          if (this.holdWrites) this.pending.add(ref.path);
+        }
         this.emit();
+        return result;
       },
       getDoc: async (ref: Ref) => this.snapDoc(ref.path),
       getDocs: async (ref: Ref) => this.snapshotFor(ref),

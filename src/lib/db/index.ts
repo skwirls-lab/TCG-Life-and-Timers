@@ -3,3 +3,4 @@ export * from "./db";
 export * from "./migrations";
 export * from "./gameRepo";
 export * from "./settingsRepo";
+export * from "./deletions";

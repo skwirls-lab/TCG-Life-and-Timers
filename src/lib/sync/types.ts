@@ -29,14 +29,32 @@ export type Unsubscribe = () => void;
 export interface LocalAdapter {
   /** Current local documents (live ones only; a missing id means "deleted locally"). */
   list(): Promise<SyncItem[]>;
+  /** Like `list`, but only these ids (missing rows are left out). Default: filter `list()`. */
+  get?(ids: readonly string[]): Promise<SyncItem[]>;
   /** Write a remote change locally: upsert, or delete when `item.deleted`. */
   apply(item: SyncItem): Promise<void>;
+  /** `apply` for many documents at once (all or nothing). Default: one `apply` per item. */
+  applyAll?(items: readonly SyncItem[]): Promise<void>;
+  /**
+   * Ids the user deleted on this device → when (epoch ms). Only these may be deleted from the
+   * cloud: any other row that is missing here was lost, and is downloaded again.
+   */
+  deletions(): Promise<ReadonlyMap<string, number>>;
+  /** Add such marks (deletes queued by an older app version). */
+  recordDeletions(marks: ReadonlyMap<string, number>): Promise<void>;
+  /** These rows exist again: drop their delete marks. */
+  forgetDeletions(ids: readonly string[]): Promise<void>;
   /** Call `onChange` whenever local data may have changed. */
   subscribe(onChange: () => void): Unsubscribe;
 }
 
 export interface RemoteSnapshot {
   items: SyncItem[];
+  /**
+   * Ids of documents that exist but can't be read right now: written by a newer app version, or
+   * still waiting for the server to confirm a write. They are neither applied nor overwritten.
+   */
+  unreadable?: readonly string[];
   /** False while the data only comes from a local cache (not yet confirmed by the server). */
   fromServer: boolean;
 }
@@ -48,8 +66,23 @@ export interface RemoteAdapter {
     onSnapshot: (snap: RemoteSnapshot) => void,
     onError: (err: unknown) => void,
   ): Unsubscribe;
-  /** Upsert (or tombstone when `item.deleted`); the server stamps `updatedAt`. */
-  write(item: SyncItem): Promise<void>;
+  /**
+   * Upsert (or tombstone when `item.deleted`); the server stamps `updatedAt`. `seen` is the
+   * server time of the version this write is based on (0 = the document didn't exist). When the
+   * cloud holds a newer version, nothing is written and `RemoteChangedError` is thrown.
+   */
+  write(item: SyncItem, seen: number): Promise<void>;
+}
+
+/** The document changed in the cloud since it was last compared (see RemoteAdapter.write). */
+export class RemoteChangedError extends Error {
+  /** The version now in the cloud; null when this app version can't read it. */
+  readonly current: SyncItem | null;
+  constructor(current: SyncItem | null) {
+    super("document changed in the cloud");
+    this.name = "RemoteChangedError";
+    this.current = current;
+  }
 }
 
 export interface CollectionSpec {
@@ -60,6 +93,16 @@ export interface CollectionSpec {
   writeOnce?: boolean;
   /** Documents are never deleted (users/{uid}): a missing local item means "nothing to push". */
   noDeletes?: boolean;
+  /**
+   * Combine two versions of one document that changed on both sides, field by field, instead of
+   * letting the newer one replace the other. `base` is what both sides last agreed on.
+   */
+  merge?(
+    local: JsonObject,
+    remote: JsonObject,
+    base: JsonObject | undefined,
+    localIsNewer: boolean,
+  ): JsonObject;
 }
 
 /** Minimal persisted key/value store (Dexie `kv` in production). */
@@ -67,6 +110,10 @@ export interface KvStore {
   get(key: string): Promise<unknown>;
   set(key: string, value: unknown): Promise<void>;
   delete(key: string): Promise<void>;
+  /** Every entry whose key starts with `prefix`. */
+  entries(prefix: string): Promise<[string, unknown][]>;
+  /** Apply several writes in one transaction (`undefined` deletes the key). */
+  batch(changes: readonly (readonly [string, unknown])[]): Promise<void>;
 }
 
 export type SyncState = "idle" | "syncing" | "offline" | "error";
