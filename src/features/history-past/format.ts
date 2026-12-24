@@ -1,6 +1,7 @@
 /** Display helpers for Past Games (labels come from i18n). */
 import type { CauseKind, GameRecord } from "@/lib/records";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/historyPast";
 
 /** "1 h 05 min" / "45 min" / "30 s" (HIST-030: never "171 hr"). */
 export function durationText(ms: number | null | undefined): string {

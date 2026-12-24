@@ -12,6 +12,7 @@ import { countCustomPresets } from "@/lib/customPresets";
 import { requireLimit } from "@/lib/entitlements/gate";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/builder";
 import type { FetchSharedResult } from "@/lib/share/share";
 import { shareCodeFromPath } from "@/lib/share/sharePath";
 

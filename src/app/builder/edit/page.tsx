@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { PresetEditor } from "@/features/builder/PresetEditor";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/builder";
 
 export const metadata: Metadata = { title: t("builder.editor.editTitle") };
 

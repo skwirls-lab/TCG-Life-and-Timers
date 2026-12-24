@@ -2,7 +2,12 @@
  * Minimal typed i18n (SET-034). Each feature lane owns one JSON file in src/i18n/en/
  * with keys prefixed by its namespace (e.g. "board.*"). Register new files below.
  *
- * Route-scoped dictionaries (not merged here, so they don't ship with every route, PERF-003):
+ * Scoped dictionaries: typed here like the others, but only shipped with the features that use
+ * them, so they don't weigh on every route (PERF-003; /play's first load is at its size cap):
+ *   src/i18n/en/builder.json     → import "@/lib/i18n/builder"
+ *   src/i18n/en/historyPast.json → import "@/lib/i18n/historyPast"
+ * scoped.test.ts checks that every module using their keys (also) loads them.
+ * Route-scoped dictionaries with their own function:
  *   src/i18n/en/pro.json → `tPro` from ./pro.ts (the Pro entry points; keys "pro.*")
  */
 import common from "@/i18n/en/common.json";
@@ -11,9 +16,9 @@ import account from "@/i18n/en/account.json";
 import art from "@/i18n/en/art.json";
 import board from "@/i18n/en/board.json";
 import brand from "@/i18n/en/brand.json";
-import builder from "@/i18n/en/builder.json";
+import type builder from "@/i18n/en/builder.json";
 import history from "@/i18n/en/history.json";
-import historyPast from "@/i18n/en/historyPast.json";
+import type historyPast from "@/i18n/en/historyPast.json";
 import install from "@/i18n/en/install.json";
 import legal from "@/i18n/en/legal.json";
 import pay from "@/i18n/en/pay.json";
@@ -24,6 +29,7 @@ import setups from "@/i18n/en/setups.json";
 import shell from "@/i18n/en/shell.json";
 import timer from "@/i18n/en/timer.json";
 import tools from "@/i18n/en/tools.json";
+import whoWon from "@/i18n/en/whoWon.json";
 
 const dictionaries = [
   common,
@@ -32,9 +38,7 @@ const dictionaries = [
   art,
   board,
   brand,
-  builder,
   history,
-  historyPast,
   install,
   legal,
   pay,
@@ -45,16 +49,25 @@ const dictionaries = [
   shell,
   timer,
   tools,
+  whoWon,
 ] as const;
 
 type Merge<T extends readonly object[]> = T extends readonly [infer H, ...infer R extends object[]]
   ? H & Merge<R>
   : unknown;
 
-export type Messages = Merge<typeof dictionaries>;
+/** Loaded by their own modules (see above). */
+type Scoped = typeof builder & typeof historyPast;
+
+export type Messages = Merge<typeof dictionaries> & Scoped;
 export type MessageKey = keyof Messages & string;
 
 const messages: Record<string, string> = Object.assign({}, ...dictionaries);
+
+/** Add a scoped dictionary (called once by its module, before anything renders). */
+export function addMessages(dictionary: Record<string, string>): void {
+  Object.assign(messages, dictionary);
+}
 
 /** Translate a key, replacing {name} placeholders. Unknown keys return the key (and warn in dev). */
 export function t(key: MessageKey, vars?: Record<string, string | number>): string {
