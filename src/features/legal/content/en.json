@@ -1,5 +1,5 @@
 {
-  "updated": "2026-11-25",
+  "updated": "2026-12-24",
   "privacy": {
     "intro": "TCGTempo (“the app”) is a life counter and game clock for trading card games. It works fully offline without an account. This policy explains what data the app handles, where it is kept and how you control it. TCGTempo is operated by Skwirls Ventures LLC, United States (“we”, “us”).",
     "sections": [
@@ -15,14 +15,14 @@
         "heading": "If you sign in with Google",
         "paragraphs": [
           "Signing in is optional. When you sign in, we receive your Google account's name, email address, profile photo address and a unique user id from Google, through Firebase Authentication.",
-          "While you are signed in, your game history, profiles, decks, saved presets, custom game types, settings and uploaded images are synced to your private area in Google Firebase (Cloud Firestore and Cloud Storage) so they appear on your other devices. Uploaded images are private to your account and are never made public."
+          "While you are signed in, your profiles, decks, saved presets, custom game types, settings and uploaded images are synced to your private area in Google Firebase (Cloud Firestore and Cloud Storage) so they appear on your other devices. Your game history is synced too if you have Pro; otherwise it stays on this device. Uploaded images are private to your account and are never made public."
         ]
       },
       {
         "id": "sharing",
         "heading": "Shared game type links",
         "paragraphs": [
-          "If you create a share link for a custom game type, the game type's rules and counters (never images) are stored under a short code. Anyone with the code can view and import that game type. You can delete your share links from the account page."
+          "If you create a share link for a custom game type, the game type's rules and counters (never images) are stored under a short code. Anyone with the code can view and import that game type. You can delete your share links under Custom game types."
         ]
       },
       {
@@ -38,6 +38,13 @@
         "paragraphs": [
           "Analytics and crash reporting are off until you allow them in the consent banner. If you allow them, the app sends anonymous usage events (for example: a game started with a given game type and player count, a game ended with its duration and number of turns, a timer response or timeout, a custom game type was created, card art was chosen or uploaded, sign-in, the Pro screen was viewed, a purchase was made) to Google Analytics for Firebase, with IP anonymization and advertising signals turned off, and crash reports (error messages and stack traces, with web addresses stripped of query parameters) to Sentry. Names you type, game contents and images are never included.",
           "You can withdraw consent at any time on this page; collection stops immediately."
+        ]
+      },
+      {
+        "id": "feedback",
+        "heading": "Feedback you send us",
+        "paragraphs": [
+          "If you use the feedback form, we receive your message, the email address if you add one, a user id, and the technical details shown to you before sending (such as app version, browser and screen size). We use it to answer you and to fix problems. It is kept until it is no longer needed or you ask us to delete it."
         ]
       },
       {
@@ -117,7 +124,7 @@
         "id": "pro",
         "heading": "Pro purchases",
         "paragraphs": [
-          "Prices are shown before you pay and are set by the owner. Subscriptions renew automatically until cancelled; you can cancel any time from the Pro page (Stripe customer portal), and Pro stays active until the end of the paid period. Payments are non-refundable except where required by law; if something went wrong, email support@skwirls.com and we will review your request. Lifetime purchases are not currently offered. If the app is discontinued, active subscriptions are cancelled and not renewed."
+          "Prices are shown before you pay and are set by the owner. Subscriptions renew automatically until cancelled; you can cancel any time from the Pro page (Stripe customer portal), and Pro stays active until the end of the paid period. If a payment is refunded or disputed, the subscription ends and so does Pro. Payments are non-refundable except where required by law; if something went wrong, email support@skwirls.com and we will review your request. Lifetime purchases are not currently offered. If the app is discontinued, active subscriptions are cancelled and not renewed."
         ]
       },
       {
