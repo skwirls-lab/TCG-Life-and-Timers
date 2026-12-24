@@ -3,6 +3,26 @@
 All notable changes to TCGTempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [1.5.0] - 2026-12-24
+
+### Simpler
+
+- Settings is less than half as long, with a search field. Rarely used options are under Advanced.
+- The Pro page shows prices first, then what you get.
+- History opens on your past games when no game is running.
+
+### History and stats
+
+- Free win rates and totals now count every game you've played, not just the last five.
+- Edit a past game: fix who played, their deck, or the winner, or make it a draw. Stats follow, and with Pro so do your other devices.
+- Share a game's result as a picture.
+- Restore your data from a backup file.
+
+### Fixed
+
+- The phone's keyboard no longer closes while you're typing in a panel.
+- Settings changed after a game ends now apply to your next game.
+
 ## [1.4.0] - 2026-12-24
 
 ### Quicker setup
