@@ -8,11 +8,12 @@
  *   - backstop: when an upload pushed the count over the limit (stale token, parallel uploads),
  *     deletes THAT new object. Existing images are never deleted (e.g. a lapsed Pro keeps them).
  *
- * Limits apply only while config/billing.paywallEnabled is true (free 10 / Pro 200, mirroring
+ * Limits apply only while config/billing.paywallEnabled is true (free 5 / Pro 200, mirroring
  * src/lib/entitlements/features.ts); otherwise artLimit is null and nothing is refused.
  * Dependencies are structural (D-016).
  */
 import { isNotFound, isSafeUid } from "./deleteUserData";
+import { entitledNow } from "./entitlements";
 import type { ClaimsAuthLike } from "./syncEntitlements";
 
 export const FREE_ART_LIMIT = 5;
@@ -50,14 +51,14 @@ export function artOwner(objectName: string | undefined): string | null {
   return m && isSafeUid(m[1]!) ? m[1]! : null;
 }
 
-async function field(deps: ArtQuotaDeps, path: string, key: string): Promise<unknown> {
+async function read(deps: ArtQuotaDeps, path: string): Promise<Record<string, unknown>> {
   const snap = await deps.firestore.doc(path).get();
-  return snap.exists ? snap.data()?.[key] : undefined;
+  return (snap.exists && snap.data()) || {};
 }
 
 export async function artLimitFor(deps: ArtQuotaDeps, uid: string): Promise<number | null> {
-  if ((await field(deps, "config/billing", "paywallEnabled")) !== true) return null;
-  const pro = (await field(deps, `users/${uid}/private/entitlements`, "pro")) === true;
+  if ((await read(deps, "config/billing")).paywallEnabled !== true) return null;
+  const pro = entitledNow(await read(deps, `users/${uid}/private/entitlements`), Date.now());
   return pro ? PRO_ART_LIMIT : FREE_ART_LIMIT;
 }
 

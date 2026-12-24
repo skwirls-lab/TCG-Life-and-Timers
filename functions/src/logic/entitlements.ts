@@ -4,8 +4,9 @@
  * one-time payments when a lifetime price is configured; D-082 replaced the Stripe extension).
  *
  *   - a subscription with status "active" | "trialing"                    => pro (subscription)
- *     (past_due, unpaid, paused, incomplete, canceled: not Pro; Stripe's Smart Retries and the
- *     portal recover a past_due subscription, which turns Pro again when it is paid)
+ *   - "past_due" (a renewal payment failed): Pro for RENEWAL_GRACE_MS after the paid period ended,
+ *     so the user has a few days to update their card; after that not Pro until it is paid
+ *     (unpaid, paused, incomplete, canceled: not Pro)
  *   - a payment with status "succeeded" which bought a price listed in LIFETIME_PRICE_IDS
  *                                                                       => pro (lifetime)
  *     The price is the one createCheckoutSession recorded server-side (PaymentIntent
@@ -18,7 +19,25 @@
  * paid, a `dispute` / `disputed: true` marker, `revoked: true`, or a non-succeeded status. The
  * charge.refunded / charge.dispute.created webhooks re-fetch the payment from Stripe and
  * recompute → pro false unless another valid grant (subscription, other payment, manual comp).
+ * A refunded or disputed SUBSCRIPTION payment cancels the subscription instead (./refunds.ts).
+ *
+ * Expiry: a stored subscription entitlement counts only until RENEWAL_GRACE_MS after its
+ * `currentPeriodEnd` (`entitledNow`), so a missed cancellation webhook can't give Pro for ever. The
+ * same rule is in firestore.rules (isPro) and src/lib/entitlements/expiry.ts: change all three.
  */
+
+/** How long Pro lasts after the paid period when no renewal has been seen (3 days). */
+export const RENEWAL_GRACE_MS = 3 * 24 * 60 * 60 * 1000;
+
+/**
+ * Pure: does a stored entitlements doc grant Pro at `now`? Lifetime, manual and older docs
+ * (without a period end) don't expire.
+ */
+export function entitledNow(doc: Record<string, unknown> | null | undefined, now: number): boolean {
+  if (doc?.pro !== true) return false;
+  if (doc.source !== "subscription" || typeof doc.currentPeriodEnd !== "number") return true;
+  return now < doc.currentPeriodEnd + RENEWAL_GRACE_MS;
+}
 
 export type EntitlementSource = "none" | "subscription" | "lifetime" | "manual";
 export interface Entitlements {
@@ -31,6 +50,7 @@ export interface SubscriptionLike {
   /** Optional details (from Stripe, ./stripe.ts mapSubscription) for the plan / renewal display. */
   interval?: unknown;
   priceIds?: ReadonlyArray<unknown> | null;
+  currentPeriodStart?: unknown;
   currentPeriodEnd?: unknown;
   cancelAtPeriodEnd?: unknown;
   cancelAt?: unknown;
@@ -40,10 +60,16 @@ export interface SubscriptionLike {
 export type EntitlementPlan = "monthly" | "yearly" | "lifetime" | "manual";
 export interface EntitlementDetails {
   plan?: EntitlementPlan;
-  /** epoch ms: renews (or, with cancelAtPeriodEnd, ends) at this time */
+  /**
+   * epoch ms: renews (or, with cancelAtPeriodEnd, ends) at this time; for `past_due`, when the
+   * paid period ended
+   */
   currentPeriodEnd?: number;
   cancelAtPeriodEnd?: boolean;
-  /** the granting subscription's Stripe status (active | trialing) */
+  /**
+   * The granting subscription's Stripe status (active | trialing | past_due). Without Pro: only
+   * `past_due` or `unpaid`, i.e. a payment failed and a new card would bring Pro back.
+   */
   status?: string;
 }
 type PriceRef = string | { id?: unknown } | null | undefined;
@@ -63,6 +89,21 @@ export interface PaymentLike {
 }
 
 const PRO_SUB_STATUSES = new Set(["active", "trialing"]);
+/** A renewal payment failed; the customer can fix it in the billing portal. */
+const PAYMENT_FAILED_STATUSES = new Set(["past_due", "unpaid"]);
+
+const msOrNull = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
+
+/** Does this subscription grant Pro at `now`? */
+function grantsPro(s: SubscriptionLike, now: number): boolean {
+  if (typeof s.status !== "string") return false;
+  if (PRO_SUB_STATUSES.has(s.status)) return true;
+  if (s.status !== "past_due") return false;
+  // Stripe already moved the period on for the renewal that failed: its START ends the paid time.
+  const paidUntil = msOrNull(s.currentPeriodStart);
+  return paidUntil !== null && now < paidUntil + RENEWAL_GRACE_MS;
+}
 
 /** Parses a comma/whitespace separated env list such as "price_a, price_b". */
 export function parseLifetimePriceIds(raw: string | undefined): Set<string> {
@@ -104,18 +145,16 @@ export function entitlementsFromSubscriptions(
   subs: ReadonlyArray<SubscriptionLike>,
   payments: ReadonlyArray<PaymentLike>,
   lifetimePriceIds: ReadonlySet<string> = parseLifetimePriceIds(process.env.LIFETIME_PRICE_IDS),
+  now: number = Date.now(),
 ): Entitlements {
   if (payments.some((p) => isLifetimePayment(p, lifetimePriceIds))) {
     return { pro: true, source: "lifetime" };
   }
-  if (subs.some((s) => typeof s.status === "string" && PRO_SUB_STATUSES.has(s.status))) {
+  if (subs.some((s) => grantsPro(s, now))) {
     return { pro: true, source: "subscription" };
   }
   return { pro: false, source: "none" };
 }
-
-const msOrNull = (v: unknown): number | null =>
-  typeof v === "number" && Number.isFinite(v) && v > 0 ? Math.round(v) : null;
 
 /** "month" → monthly, "year" → yearly; otherwise the price-id config, else unknown. */
 export function planOfSubscription(
@@ -133,30 +172,37 @@ export function planOfSubscription(
 
 /**
  * Display details for an entitlement (the doc's optional fields). For a subscription: the
- * granting (active / trialing) subscription that runs longest, with its plan, period end,
- * cancel-at-period-end (also when the portal scheduled `cancel_at` instead) and status. Pure.
+ * granting subscription that runs longest (a paid one before a past_due one), with its plan,
+ * period end, cancel-at-period-end (also when the portal scheduled `cancel_at` instead) and
+ * status. Without Pro: the status of a subscription whose payment failed, if there is one. Pure.
  */
 export function entitlementDetails(
   source: EntitlementSource,
   subs: ReadonlyArray<SubscriptionLike>,
   planByPrice?: ReadonlyMap<string, EntitlementPlan>,
+  now: number = Date.now(),
 ): EntitlementDetails {
   if (source === "lifetime") return { plan: "lifetime" };
   if (source === "manual") return { plan: "manual" };
-  if (source !== "subscription") return {};
-  const end = (s: SubscriptionLike) => msOrNull(s.currentPeriodEnd) ?? 0;
-  let best: SubscriptionLike | undefined;
-  for (const s of subs) {
-    if (typeof s.status !== "string" || !PRO_SUB_STATUSES.has(s.status)) continue;
-    if (!best || end(s) > end(best)) best = s;
+  if (source !== "subscription") {
+    const failed = subs.find((s) => PAYMENT_FAILED_STATUSES.has(String(s.status)));
+    return failed ? { status: String(failed.status) } : {};
   }
+  const late = (s: SubscriptionLike) => s.status === "past_due";
+  /** When the paid time ends (a past_due subscription's current period isn't paid). */
+  const end = (s: SubscriptionLike) =>
+    msOrNull(late(s) ? s.currentPeriodStart : s.currentPeriodEnd);
+  const better = (a: SubscriptionLike, b: SubscriptionLike) =>
+    late(a) !== late(b) ? late(b) : (end(a) ?? 0) > (end(b) ?? 0);
+  let best: SubscriptionLike | undefined;
+  for (const s of subs) if (grantsPro(s, now) && (!best || better(s, best))) best = s;
   if (!best) return {};
   const out: EntitlementDetails = { status: String(best.status) };
   const plan = planOfSubscription(best, planByPrice);
   if (plan) out.plan = plan;
   const cancelAt = msOrNull(best.cancelAt);
   // A scheduled cancellation is when access ends; otherwise the period end is the renewal.
-  const periodEnd = cancelAt ?? msOrNull(best.currentPeriodEnd);
+  const periodEnd = late(best) ? end(best) : (cancelAt ?? end(best));
   if (periodEnd !== null) out.currentPeriodEnd = periodEnd;
   out.cancelAtPeriodEnd = best.cancelAtPeriodEnd === true || cancelAt !== null;
   return out;

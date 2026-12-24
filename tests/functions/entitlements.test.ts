@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  RENEWAL_GRACE_MS,
+  entitledNow,
   entitlementDetails,
   entitlementsFromSubscriptions,
   isLifetimePayment,
@@ -22,6 +24,41 @@ describe("entitlementsFromSubscriptions (SEC-002)", () => {
     expect(entitlementsFromSubscriptions([{ status }], [], none)).toEqual({
       pro: true,
       source: "subscription",
+    });
+  });
+
+  // @req PAY-003
+  it("past_due keeps Pro for 3 days after the paid period (the start of the unpaid one)", () => {
+    const paidUntil = Date.UTC(2027, 1, 1);
+    // Stripe has already moved the period on for the renewal that failed.
+    const s = {
+      status: "past_due",
+      interval: "month",
+      currentPeriodStart: paidUntil,
+      currentPeriodEnd: paidUntil + 28 * 24 * 60 * 60 * 1000,
+    };
+    const at = (now: number) => entitlementsFromSubscriptions([s], [], none, now);
+    expect(RENEWAL_GRACE_MS).toBe(3 * 24 * 60 * 60 * 1000);
+    expect(at(paidUntil + RENEWAL_GRACE_MS - 1)).toEqual({ pro: true, source: "subscription" });
+    expect(at(paidUntil + RENEWAL_GRACE_MS)).toEqual({ pro: false, source: "none" });
+    // The doc says when the paid time ended and why; after the grace, only why.
+    expect(entitlementDetails("subscription", [s], undefined, paidUntil + 1)).toEqual({
+      plan: "monthly",
+      status: "past_due",
+      currentPeriodEnd: paidUntil,
+      cancelAtPeriodEnd: false,
+    });
+    expect(entitlementDetails("none", [s], undefined, paidUntil + RENEWAL_GRACE_MS)).toEqual({
+      status: "past_due",
+    });
+    // A paid subscription wins over one with a failed payment.
+    const paid = { status: "active", interval: "year", currentPeriodEnd: paidUntil - 1 };
+    expect(entitlementDetails("subscription", [s, paid], undefined, paidUntil)).toMatchObject({
+      plan: "yearly",
+      status: "active",
+    });
+    expect(entitlementDetails("subscription", [paid, s], undefined, paidUntil)).toMatchObject({
+      status: "active",
     });
   });
 
@@ -132,7 +169,10 @@ describe("entitlementDetails (plan, period end, cancel at period end)", () => {
   it("lifetime and manual carry only the plan; none carries nothing", () => {
     expect(entitlementDetails("lifetime", [])).toEqual({ plan: "lifetime" });
     expect(entitlementDetails("manual", [])).toEqual({ plan: "manual" });
-    expect(entitlementDetails("none", [{ status: "past_due", interval: "month" }])).toEqual({});
+    expect(entitlementDetails("none", [{ status: "canceled", interval: "month" }])).toEqual({});
+    // ...except the reason, when a new card would bring Pro back.
+    for (const status of ["past_due", "unpaid"])
+      expect(entitlementDetails("none", [{ status: "canceled" }, { status }])).toEqual({ status });
   });
 
   it("a subscription: plan from the interval, renewal date, status", () => {
@@ -180,5 +220,24 @@ describe("entitlementDetails (plan, period end, cancel at period end)", () => {
       cancelAtPeriodEnd: false,
     });
     expect(entitlementDetails("subscription", [{ status: "past_due" }])).toEqual({});
+  });
+});
+
+describe("entitledNow (a stored doc, PAY-003)", () => {
+  const end = Date.UTC(2027, 0, 15);
+  const doc = { pro: true, source: "subscription", currentPeriodEnd: end };
+  it("a subscription counts until 3 days after its period end", () => {
+    expect(entitledNow(doc, end)).toBe(true);
+    expect(entitledNow(doc, end + RENEWAL_GRACE_MS - 1)).toBe(true);
+    expect(entitledNow(doc, end + RENEWAL_GRACE_MS)).toBe(false);
+  });
+  it("lifetime, manual and older docs don't expire; pro must be exactly true", () => {
+    const late = end + 1000 * RENEWAL_GRACE_MS;
+    for (const source of ["lifetime", "manual"])
+      expect(entitledNow({ ...doc, source }, late)).toBe(true);
+    expect(entitledNow({ pro: true, source: "subscription" }, late)).toBe(true);
+    expect(entitledNow({ pro: true }, late)).toBe(true);
+    for (const bad of [null, undefined, {}, { ...doc, pro: false }, { ...doc, pro: "true" }])
+      expect(entitledNow(bad, end)).toBe(false);
   });
 });
