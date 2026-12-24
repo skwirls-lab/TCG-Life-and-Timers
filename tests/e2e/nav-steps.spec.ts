@@ -191,10 +191,19 @@ test("settings: a sub-page closes with Back", async ({ page }) => {
   await expect.poll(async () => (await idbAll(page, "games")).length).toBe(1);
   await page.goto("/");
   await page.getByTestId("launcher-link-settings").click();
-  await page.getByTestId("setting-seats-control").click();
-  await expect(page.getByTestId("settings-sub-seats")).toBeVisible();
+  // Further down the page: the sub-page opens at its top, and Back returns to the same place.
+  const row = page.getByTestId("setting-counters-control");
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
+  await settle(page);
+  const scrollY = () => page.evaluate(() => Math.round(window.scrollY));
+  const before = await scrollY();
+  expect(before).toBeGreaterThan(0);
+  await row.click();
+  await expect(page.getByTestId("settings-sub-counters")).toBeVisible();
+  expect(await scrollY()).toBe(0);
   await page.goBack();
   await expect(page.getByTestId("settings")).toBeVisible();
+  await expect.poll(scrollY).toBe(before);
   await page.goBack();
   await expect(page.getByTestId("launcher")).toBeVisible();
 });

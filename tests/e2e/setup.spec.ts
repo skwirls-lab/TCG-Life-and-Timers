@@ -1,7 +1,7 @@
 // @req GAME-001 @req GAME-016 @req LAY-005 @req PRE-003 @req A11Y-002
 import { expect, test, type Page } from "@playwright/test";
-import { expectNoSeriousA11yViolations } from "./support/axe";
 import { seatAction } from "./support/setup";
+import { expectNoSeriousA11yViolations } from "./support/axe";
 
 interface StoredGame {
   id: string;

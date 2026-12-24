@@ -3,8 +3,8 @@
 // @req PROF-010 @req ART-008 @req PROF-002 @req A11Y-002
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { routeScryfall } from "./support/artRoutes";
-import { expectNoSeriousA11yViolations } from "./support/axe";
 import { loadProfile } from "./support/setup";
+import { expectNoSeriousA11yViolations } from "./support/axe";
 
 interface SeedProfile {
   id: string;

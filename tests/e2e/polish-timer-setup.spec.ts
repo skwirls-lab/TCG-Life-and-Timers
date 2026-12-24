@@ -1,8 +1,8 @@
 // Timer config in setup, preset defaults and next-game settings (D-058, §13.1-C).
 // @req GAME-001 @req SET-012 @req TMR-001 @req SET-010
 import { expect, test, type Page } from "@playwright/test";
-import { menuTap } from "./support/menu";
 import { customClock } from "./support/setup";
+import { menuTap } from "./support/menu";
 
 const CORNER = { position: { x: 12, y: 12 } };
 

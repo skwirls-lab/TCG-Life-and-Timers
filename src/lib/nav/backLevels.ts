@@ -59,7 +59,9 @@ export function useBackLevels(
   /** Bumped after every Back, so a step that stayed open gets its entry back. */
   const [pressed, setPressed] = useState(0);
 
-  useEffect(() => {
+  // Before the page scrolls (useStepScroll): the browser stores how far down the step below was
+  // with its history entry, and goes back there on Back.
+  useLayoutEffect(() => {
     const stack = overlayStack();
     const ids = held.current;
     while (ids.length > depth) stack.release(ids.pop()!);
