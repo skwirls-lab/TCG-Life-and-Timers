@@ -17,7 +17,7 @@ on:
 
 # Releases run one at a time, in push order, and none is ever canceled half-way: a push that arrives
 # while another one is being checked or deployed waits for it (if several wait, only the newest is
-# kept; it contains the others). That also means an older commit can never land on top of a newer
+# kept; it contains the others). That also keeps an older commit from landing on top of a newer
 # one. Only a pull request's outdated run is canceled.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('deploy-pr-{0}', github.event.pull_request.number) || format('deploy-{0}', github.ref) }}
