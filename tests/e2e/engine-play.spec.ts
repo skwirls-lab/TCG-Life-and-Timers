@@ -96,19 +96,16 @@ test("the launcher and settings in a second tab leave the board alone", async ({
   const stale = (p: Page) => p.getByTestId("stale-tab-notice");
   await page.getByTestId("seat-0-minus").click();
   await expect(value(page, 0)).toHaveText("39");
+  await page.waitForTimeout(600); // past the save's debounce
   const other = await context.newPage();
-  await expect
-    .poll(async () => {
-      await other.goto("/");
-      return other.getByTestId("launcher-resume").isVisible();
-    })
-    .toBe(true);
+  await other.goto("/");
+  await expect(other.getByTestId("launcher-resume")).toBeVisible();
   await other.goto("/settings");
   await expect(other.getByTestId("setting-autoKO-control").first()).toBeVisible();
   await page.getByTestId("seat-0-minus").click();
   await expect(value(page, 0)).toHaveText("38");
   await expect(stale(page)).toHaveCount(0);
-  await page.waitForTimeout(600); // past the save's debounce
+  await page.waitForTimeout(600);
 
   // The board in the other tab claims the game…
   await other.goto("/play");
