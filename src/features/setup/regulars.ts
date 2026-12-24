@@ -219,6 +219,17 @@ function nextSeat(state: SetupState, maxPlayers: number): [SetupState, number] |
   return [withSeats(state, [...state.seats, seat]), state.seats.length];
 }
 
+/**
+ * Give a seat its player's colour. Two people never share one (every new profile starts pink):
+ * whoever sat down first keeps it, and an empty seat trades its colour away.
+ */
+function withColor(state: SetupState, at: number, own: string, wanted: string): SetupState {
+  const other = state.seats.findIndex((s, i) => i !== at && s.color === wanted);
+  const taken = other >= 0 && !isEmptySeat(state.seats[other]!);
+  const next = updateSeat(state, at, { color: taken ? own : wanted });
+  return taken || other < 0 ? next : updateSeat(next, other, { color: own });
+}
+
 /** Sit a regular down in the next free seat (seating order = the order they were tapped). */
 export function seatRegular(
   state: SetupState,
@@ -230,14 +241,9 @@ export function seatRegular(
   const found = nextSeat(state, Math.min(maxPlayers, preset.maxPlayers));
   if (!found) return state;
   const [room, at] = found;
-  let next = room;
-  if (r.profile) {
-    const sel = { profile: r.profile, ...(usual.deck ? { deck: usual.deck } : {}) };
-    next = applyProfile(next, at, sel, preset);
-  } else {
-    const taken = next.seats.some((s, i) => i !== at && s.color === r.color);
-    next = updateSeat(next, at, { name: r.name, ...(taken ? {} : { color: r.color }) });
-  }
+  const sel = r.profile && { profile: r.profile, ...(usual.deck ? { deck: usual.deck } : {}) };
+  const seated = sel ? applyProfile(room, at, sel, preset) : updateSeat(room, at, { name: r.name });
+  const next = withColor(seated, at, room.seats[at]!.color, r.color);
   return usual.commanders && !usual.deck
     ? updateSeat(next, at, { commanders: [...usual.commanders] })
     : next;

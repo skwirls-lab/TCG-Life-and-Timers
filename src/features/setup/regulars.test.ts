@@ -193,8 +193,14 @@ describe("sitting down", () => {
 
   it("two people get two colours; guests are numbered", () => {
     let s = updateSeat(stateForPreset(commander, undefined), 1, { color: "#111111" });
+    const free = s.seats[0]!.color;
+    // An empty seat gives its colour up…
     s = seatRegular(s, commander, face("Ann"), {}, 6);
-    expect(s.seats[0]!.color).not.toBe("#111111");
+    expect(s.seats.slice(0, 2).map((x) => x.color)).toEqual(["#111111", free]);
+    // …somebody who sits there already doesn't, whatever the next one's profile says.
+    const pink = { ...ann, id: "p2", name: "Pia", color: "#111111" };
+    const both = seatRegular(s, commander, face("Pia", { profile: pink }), {}, 6);
+    expect(both.seats.slice(0, 2).map((x) => x.color)).toEqual(["#111111", free]);
     s = seatGuest(s, commander, "Guest", 6);
     s = seatGuest(s, commander, "Guest", 6);
     expect(names(s)).toEqual(["Ann", "Guest", "Guest 2", ""]);
