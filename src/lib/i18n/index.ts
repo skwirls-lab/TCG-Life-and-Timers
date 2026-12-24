@@ -4,6 +4,7 @@
  *
  * Route-scoped dictionaries (not merged here, so they don't ship with every route, PERF-003):
  *   src/i18n/en/pro.json → `tPro` from ./pro.ts (the Pro entry points; keys "pro.*")
+ *   src/i18n/en/accountData.json → `tData` from ./accountData.ts (removing / merging data)
  */
 import common from "@/i18n/en/common.json";
 import engine from "@/i18n/en/engine.json";

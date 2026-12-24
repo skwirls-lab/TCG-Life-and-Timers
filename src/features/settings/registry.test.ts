@@ -188,8 +188,16 @@ describe("settings registry", () => {
     // @req CUS-001 G-row entry points to the builder, account and feedback pages
     expect(getSetting("myPresets")!.disabledIf!(ctx)).toBeNull();
     expect(getSetting("myPresets")!.control).toEqual({ kind: "link", href: "/builder" });
-    for (const id of ["signIn", "exportData", "removeData", "deleteAccount"])
+    for (const id of ["signIn", "exportData"])
       expect(getSetting(id)!.control).toEqual({ kind: "link", href: "/account" });
+    // @req AUTH-004 @req AUTH-005 These open their panel on the Account page.
+    for (const [id, panel] of [
+      ["removeData", "remove-data"],
+      ["deleteAccount", "delete-account"],
+    ] as const) {
+      expect(getSetting(id)!.control).toEqual({ kind: "link", href: `/account#${panel}` });
+      expect(getSetting(id)!.disabledIf!(ctx)).toBeNull();
+    }
     for (const id of ["feedback", "diagnostics"])
       expect(getSetting(id)!.control).toEqual({ kind: "link", href: "/feedback" });
     expect(AVAILABLE_ROUTES).toEqual(expect.arrayContaining(["/builder", "/account", "/feedback"]));

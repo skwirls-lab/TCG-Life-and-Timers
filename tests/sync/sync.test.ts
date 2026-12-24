@@ -282,7 +282,7 @@ describe("saved setups (Presets) sync (emulator)", () => {
       await fetchRemoteItems({ fs, db: guest.firestore, uid: guest.uid }),
     );
     expect(plan.needsChoice).toBe(true);
-    await executeMerge(plan, "merge", { includeRecords: true, db: guest.db });
+    await executeMerge(plan, "merge", { db: guest.db });
     await guest.startSync();
     await until(
       () => getSetup(cloudSetup.id, guest.db),
@@ -362,7 +362,7 @@ describe("guest → account merge (emulator)", () => {
     );
     expect(plan.needsChoice).toBe(true);
     expect(plan.profileRenames).toEqual([{ from: localAlice.id, to: alice.id }]);
-    await executeMerge(plan, "merge", { includeRecords: true, db: guest.db });
+    await executeMerge(plan, "merge", { db: guest.db });
     await guest.startSync();
 
     const profiles = await until(

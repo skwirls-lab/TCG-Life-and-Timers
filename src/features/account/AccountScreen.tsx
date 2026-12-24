@@ -22,14 +22,32 @@ import { useEntitlements } from "@/lib/entitlements/store";
 import { signInWithGoogle, signOut, useAuth } from "@/lib/auth/store";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t } from "@/lib/i18n";
+import { tData } from "@/lib/i18n/accountData";
 import { describeSyncStatus, useSyncStatus } from "@/lib/sync/status";
 import { AccountProSection } from "@/features/paywall/AccountProSection";
 import { RestorePurchases } from "@/features/paywall/RestorePurchases";
 import { MergePrompt } from "./MergePrompt";
+import { CheckRow, RemovalNotes, RemoveData, useUnsavedData } from "./RemoveData";
+
+/** Settings links straight to an action: /account#remove-data, /account#delete-account. */
+type Target = "remove-data" | "delete-account" | null;
+function useTarget(): Target {
+  const [target, setTarget] = useState<Target>(null);
+  useEffect(() => {
+    // After mount: the static page is rendered without a hash.
+    const id = requestAnimationFrame(() => {
+      const hash = window.location.hash.slice(1);
+      if (hash === "remove-data" || hash === "delete-account") setTarget(hash);
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
+  return target;
+}
 
 export function AccountScreen() {
   const configured = isCloudConfigured();
   const { status, user, error, initialized } = useAuth();
+  const target = useTarget();
   useEffect(() => {
     void startCloud();
   }, []);
@@ -47,7 +65,12 @@ export function AccountScreen() {
           <span>{t("account.unconfigured")}</span>
         </p>
       ) : google ? (
-        <SignedIn email={google.email} displayName={google.displayName} />
+        <SignedIn
+          key={target}
+          email={google.email}
+          displayName={google.displayName}
+          deleting={target === "delete-account"}
+        />
       ) : (
         <SignedOut busy={status === "signingIn" || !initialized} anonymous={!!user} />
       )}
@@ -58,7 +81,7 @@ export function AccountScreen() {
       )}
       <MergePrompt />
       <AccountProSection />
-      <DataSection />
+      <DataSection guest={!google} target={target} />
       <SectionHeader title={t("account.section.support")} />
       <Link
         href="/feedback"
@@ -126,13 +149,21 @@ function SyncLine() {
   );
 }
 
-function SignedIn({ email, displayName }: { email: string | null; displayName: string | null }) {
+function SignedIn({
+  email,
+  displayName,
+  deleting,
+}: {
+  email: string | null;
+  displayName: string | null;
+  deleting: boolean;
+}) {
   const initial = (displayName || email || "?").trim().charAt(0).toUpperCase();
   const [confirming, setConfirming] = useState(false);
   const [removeData, setRemoveData] = useState(false);
   const [busy, setBusy] = useState(false);
-  const pending = useSyncStatus((s) => s.pending);
-  const checkId = useId();
+  const [keep, setKeep] = useState(true);
+  const unsaved = useUnsavedData(confirming && removeData);
   return (
     <div className="flex flex-col gap-1" data-testid="account-signed-in">
       <div className="flex min-h-16 items-center gap-3 py-2">
@@ -165,21 +196,13 @@ function SignedIn({ email, displayName }: { email: string | null; displayName: s
           className="flex flex-col gap-3 rounded-xl bg-surface p-4"
           data-testid="account-signout-panel"
         >
-          <label htmlFor={checkId} className="flex min-h-12 items-center gap-3 text-lg">
-            <input
-              id={checkId}
-              type="checkbox"
-              className="size-6 accent-accent"
-              checked={removeData}
-              onChange={(e) => setRemoveData(e.target.checked)}
-              data-testid="account-signout-remove"
-            />
-            {t("account.signOut.removeData")}
-          </label>
-          <p className="text-sm text-fg-muted">{t("account.signOut.removeDataHint")}</p>
-          {removeData && pending > 0 && (
-            <p className="text-sm text-warning">{t("account.signOut.pending")}</p>
-          )}
+          <CheckRow
+            checked={removeData}
+            onChange={setRemoveData}
+            label={t("account.signOut.removeData")}
+            testId="account-signout-remove"
+          />
+          {removeData && <RemovalNotes signedIn unsaved={unsaved} keep={keep} onKeep={setKeep} />}
           <div className="flex gap-2">
             <Button variant="ghost" onClick={() => setConfirming(false)} block>
               {t("common.cancel")}
@@ -187,14 +210,16 @@ function SignedIn({ email, displayName }: { email: string | null; displayName: s
             <Button
               variant="primary"
               block
-              disabled={busy}
+              disabled={busy || (removeData && unsaved === null)}
               onClick={() => {
                 setBusy(true);
-                void signOut({ removeLocalData: removeData }).finally(() => {
-                  setBusy(false);
-                  setConfirming(false);
-                  setRemoveData(false);
-                });
+                signOut({ removeLocalData: removeData, keep: keep ? "unsaved" : "nothing" })
+                  .catch((err: unknown) => console.warn("[account] sign-out failed", err))
+                  .finally(() => {
+                    setBusy(false);
+                    setConfirming(false);
+                    setRemoveData(false);
+                  });
               }}
               data-testid="account-signout-confirm"
             >
@@ -203,7 +228,7 @@ function SignedIn({ email, displayName }: { email: string | null; displayName: s
           </div>
         </div>
       )}
-      <DeleteAccount />
+      <DeleteAccount startOpen={deleting} />
     </div>
   );
 }
@@ -233,8 +258,9 @@ export function SubscriptionWarning() {
   );
 }
 
-function DeleteAccount() {
-  const [open, setOpen] = useState(false);
+function DeleteAccount({ startOpen }: { startOpen: boolean }) {
+  const [open, setOpen] = useState(startOpen);
+  const [keepHistory, setKeepHistory] = useState(true);
   const [typed, setTyped] = useState("");
   const [state, setState] = useState<{ busy: boolean; error: string | null }>({
     busy: false,
@@ -259,7 +285,15 @@ function DeleteAccount() {
           className="flex flex-col gap-3 rounded-xl border border-danger/40 p-4"
           data-testid="account-delete-panel"
         >
-          <p className="text-fg">{t("account.delete.hint")}</p>
+          <p className="text-fg">
+            {t("account.delete.hint")} {tData("accountData.delete.device")}
+          </p>
+          <CheckRow
+            checked={keepHistory}
+            onChange={setKeepHistory}
+            label={tData("accountData.delete.keepHistory")}
+            testId="account-delete-keep-history"
+          />
           <SubscriptionWarning />
           <label htmlFor={inputId} className="text-sm text-fg-muted">
             {t("account.delete.typeToConfirm")}
@@ -288,7 +322,7 @@ function DeleteAccount() {
               disabled={typed.trim() !== word || state.busy}
               onClick={() => {
                 setState({ busy: true, error: null });
-                deleteMyAccount().then(
+                deleteMyAccount({ keepHistory }).then(
                   () => setState({ busy: false, error: null }),
                   (err: unknown) =>
                     setState({
@@ -308,7 +342,7 @@ function DeleteAccount() {
   );
 }
 
-function DataSection() {
+function DataSection({ guest, target }: { guest: boolean; target: Target }) {
   const [msg, setMsg] = useState<string | null>(null);
   return (
     <>
@@ -325,6 +359,15 @@ function DataSection() {
           );
         }}
       />
+      <RemoveData key={target} startOpen={target === "remove-data"} />
+      {guest && (
+        <ListRow
+          icon={<Trash2 aria-hidden size={22} />}
+          title={tData("accountData.delete.title")}
+          subtitle={tData("accountData.delete.guest")}
+          testId="account-delete-guest"
+        />
+      )}
     </>
   );
 }

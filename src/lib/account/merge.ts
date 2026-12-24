@@ -3,7 +3,12 @@
  * into the account. When both sides have data the user picks:
  * - "merge" (default): match by id, then profiles by normalized name; the newer `updatedAt`
  *   wins per document. Nothing is dropped: unmatched documents from both sides are kept.
- * - "cloudOnly": the device's synced tables are replaced by the cloud copy.
+ * - "cloudOnly": the device's synced tables are replaced by the cloud copy (the caller asks
+ *   again first when that deletes something the account doesn't have, `plan.unsaved`).
+ *
+ * When the data on the device was last used with a different account (a shared phone), the user is
+ * always asked, and nothing is uploaded or removed before they answer. There "cloudOnly" clears
+ * the device completely, history included.
  *
  * `planMerge` is pure. `executeMerge` only rewrites local ids (name matches) or clears local
  * tables; the sync engine then performs the per-id last-write-wins reconciliation.
@@ -14,13 +19,16 @@
  * caller with `renameProfilesInGame` (src/lib/account/cloud.ts).
  */
 import type { Game } from "@/engine";
-import { getDb, type StoredDeck, type StoredProfile, type TcgDb } from "@/lib/db";
+import { getDb, SYNCED_TABLES, type StoredDeck, type StoredProfile, type TcgDb } from "@/lib/db";
 import {
   MERGE_COLLECTIONS,
   clearLocalAccountData,
+  wipeLocalData,
   type DataSnapshot,
   type MergeCollection,
 } from "./localData";
+import { countRows, type RowIds } from "./localOnly";
+import { ENTITLEMENT_CACHE_KEY } from "@/lib/entitlements/cache";
 import { renameProfilesInSetups } from "@/lib/setups/repo";
 import { jsonEqual } from "@/lib/sync/json";
 import type { SyncItem } from "@/lib/sync/types";
@@ -40,12 +48,18 @@ export interface MergeOutcome {
 export interface MergePlan {
   hasLocal: boolean;
   hasRemote: boolean;
-  /** Both sides have data: ask "Merge" (default) or "Keep cloud only". */
+  /** Both sides have data (or the data here is someone else's): ask before doing anything. */
   needsChoice: boolean;
+  /** The data on this device was last used with a different account. */
+  otherAccount: boolean;
+  /** What "cloudOnly" would delete although no account is known to have it. */
+  unsaved: RowIds;
   /** Local profile ids to rewrite to the matching cloud profile id (normalized-name match). */
   profileRenames: { from: string; to: string }[];
   outcomes: MergeOutcome[];
   counts: { local: number; remote: number };
+  /** The rows on this device (all the user's rows, including ones that never sync). */
+  here: RowIds;
 }
 
 /** Collections whose documents count as "user data" (settings always exist, so they don't). */
@@ -65,9 +79,44 @@ function winner(local: SyncItem, remote: SyncItem): MergeOutcome["winner"] {
   return remote.updatedAt > local.updatedAt ? "remote" : "local";
 }
 
-export function planMerge(local: DataSnapshot, remote: DataSnapshot): MergePlan {
+export interface PlanOptions {
+  otherAccount?: boolean;
+  /** Rows here without a known copy in an account. Default: every synced row. */
+  localOnly?: RowIds;
+}
+
+/** What "cloudOnly" deletes and can't be downloaded from an account again. */
+function unsavedRows(outcomes: MergeOutcome[], local: DataSnapshot, opts: PlanOptions): RowIds {
+  const same = new Set(
+    outcomes.filter((o) => o.winner === "same").map((o) => `${o.collection}/${o.localId ?? o.id}`),
+  );
+  const out: RowIds = {};
+  for (const table of SYNCED_TABLES) {
+    // A guest's own history and images that were never uploaded stay (clearLocalAccountData).
+    if (!opts.otherAccount && table === "records") continue;
+    const here = local[table].map((i) => i.id);
+    const all = !opts.otherAccount || !opts.localOnly ? here : (opts.localOnly[table] ?? []);
+    const ids = all.filter((id) => !same.has(`${table}/${id}`));
+    if (ids.length) out[table] = ids;
+  }
+  return out;
+}
+
+export function planMerge(
+  local: DataSnapshot,
+  remote: DataSnapshot,
+  opts: PlanOptions = {},
+): MergePlan {
   const countOf = (s: DataSnapshot) => DATA_COLLECTIONS.reduce((n, c) => n + live(s[c]).length, 0);
   const counts = { local: countOf(local), remote: countOf(remote) };
+  const here: RowIds = {};
+  for (const table of SYNCED_TABLES) {
+    // Rows that never sync (images over the quota) belong to the other person as well.
+    const extra = opts.otherAccount ? (opts.localOnly?.[table] ?? []) : [];
+    const ids = new Set([...local[table].map((i) => i.id), ...extra]);
+    if (ids.size) here[table] = [...ids];
+  }
+  if (opts.otherAccount) counts.local = countRows(here);
   const outcomes: MergeOutcome[] = [];
   const profileRenames: { from: string; to: string }[] = [];
 
@@ -126,15 +175,17 @@ export function planMerge(local: DataSnapshot, remote: DataSnapshot): MergePlan 
   return {
     hasLocal,
     hasRemote,
-    needsChoice: hasLocal && hasRemote,
+    needsChoice: hasLocal && (hasRemote || opts.otherAccount === true),
+    otherAccount: opts.otherAccount === true,
+    unsaved: unsavedRows(outcomes, local, opts),
     profileRenames,
     outcomes,
     counts,
+    here,
   };
 }
 
 export interface ExecuteOptions {
-  includeRecords: boolean;
   db?: TcgDb;
 }
 
@@ -142,13 +193,18 @@ export interface ExecuteOptions {
 export async function executeMerge(
   plan: MergePlan,
   choice: MergeChoice,
-  opts: ExecuteOptions,
+  opts: ExecuteOptions = {},
 ): Promise<void> {
   const db = opts.db ?? getDb();
   if (choice === "cloudOnly") {
-    await clearLocalAccountData({ includeRecords: opts.includeRecords }, db);
+    // Only settings left behind by the other account: no need to clear the whole device.
+    // (The entitlement cache already belongs to the new account; its uid is checked on use.)
+    if (plan.otherAccount && plan.hasLocal)
+      await wipeLocalData({ keepKv: [ENTITLEMENT_CACHE_KEY] }, db);
+    else await clearLocalAccountData({}, db);
     return;
   }
+  if (plan.otherAccount) await detachArt(db);
   if (!plan.profileRenames.length) return;
   const renames = new Map<string, string>();
   await db.transaction("rw", [db.profiles, db.decks, db.records, db.games, db.setups], async () => {
@@ -174,6 +230,21 @@ export async function executeMerge(
       if (!g.game || !Array.isArray((g.game as Partial<Game>).seats)) continue;
       const game = renameProfilesInGame(g.game, renames);
       if (game !== g.game) await db.games.put({ ...g, game });
+    }
+  });
+}
+
+/**
+ * Images uploaded by the other account live in its storage: keep the ones stored on this device
+ * (they are uploaded again for the new account) and drop those that are only listed here.
+ */
+async function detachArt(db: TcgDb): Promise<void> {
+  await db.transaction("rw", db.art, async () => {
+    for (const row of await db.art.toArray()) {
+      if (typeof row.meta?.storagePath !== "string") continue;
+      const { storagePath: _path, remoteOnly: _remote, ...meta } = row.meta;
+      if (row.blob?.size) await db.art.put({ ...row, meta });
+      else await db.art.delete(row.id);
     }
   });
 }

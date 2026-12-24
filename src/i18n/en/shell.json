@@ -270,7 +270,7 @@
   "shell.settings.clearImageCache.title": "Clear image cache",
   "shell.settings.clearImageCache.subtitle": "Free space used by cached card art",
   "shell.settings.removeData.title": "Remove my data from this device",
-  "shell.settings.removeData.subtitle": "Deletes local games, profiles and settings",
+  "shell.settings.removeData.subtitle": "Clears profiles, games, images and settings here",
   "shell.settings.deleteAccount.title": "Delete account",
   "shell.settings.deleteAccount.subtitle": "Permanently delete your account and synced data",
 
