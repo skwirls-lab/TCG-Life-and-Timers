@@ -30,4 +30,40 @@ test.describe("account without cloud config", () => {
     await expectNoSeriousA11yViolations(page);
     expect(errors).toEqual([]);
   });
+
+  // @req AUTH-004 @req AUTH-006
+  test("a guest removes everything from the Settings link, after being told what goes", async ({
+    page,
+  }) => {
+    await page.goto("/profiles");
+    await page.getByTestId("profile-new").click();
+    await page.getByTestId("profile-name-input").fill("Guest Gina");
+    await page.getByTestId("profile-save").click();
+    await expect(page.getByTestId("deck-new")).toBeVisible();
+
+    await page.goto("/account#remove-data");
+    const panel = page.getByTestId("account-remove-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel).toBeFocused();
+    await expect(panel).toContainText("1 profile");
+    await expect(panel).toContainText("can't be brought back");
+    await expectNoSeriousA11yViolations(page);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByTestId("account-export-first").click(),
+    ]);
+    expect(download.suggestedFilename()).toMatch(/\.json$/);
+    await page.getByTestId("account-remove-confirm").click();
+    await expect(page.getByTestId("account-remove-data")).toContainText("was removed");
+
+    await page.goto("/profiles");
+    await expect(page.getByTestId("profiles-page")).toBeVisible();
+    await expect(page.getByTestId("profiles-page")).not.toContainText("Guest Gina");
+  });
+
+  // @req AUTH-005
+  test("Delete account explains itself to a guest", async ({ page }) => {
+    await page.goto("/account#delete-account");
+    await expect(page.getByTestId("account-delete-guest")).toContainText("no account to delete");
+  });
 });

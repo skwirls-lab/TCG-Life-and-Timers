@@ -35,8 +35,9 @@ import { useSyncStatus } from "@/lib/sync/status";
 import { useGameStore } from "@/state/gameStore";
 import { useSettingsStore } from "@/state/settingsStore";
 import { deleteAccount as deleteAccountCore } from "./export";
+import { LINKED_UID_KEY } from "./keys";
 import { snapshotLocal, wipeLocalData } from "./localData";
-import { countRows, findLocalOnly, type RowIds } from "./localOnly";
+import { allRows, countRows, findLocalOnly, type RowIds } from "./localOnly";
 import {
   executeMerge,
   planMerge,
@@ -60,9 +61,6 @@ export function applyProfileRenamesToOpenGame(plan: MergePlan): void {
   });
 }
 
-/** kv key: the uid whose first-sign-in merge already ran on this device. */
-export const LINKED_UID_KEY = "account:linkedUid";
-
 /**
  * kv key: what the last signed-out account had not synced yet (see `SignedOut`). Lets the next
  * sign-in on a shared device say what would be lost.
@@ -77,8 +75,9 @@ interface SignedOut {
 /** kv key: "Remove my data" was confirmed but hasn't finished yet (see `Removal`). */
 export const REMOVAL_KEY = "account:removing";
 interface Removal {
-  keep: RowIds;
-  /** The account the kept rows belong to (null: a guest's, or the account was deleted). */
+  /** The rows that were there when it was confirmed: anything added later isn't touched. */
+  rows: RowIds;
+  /** The account that rows left behind belong to (null: none stay, or they are a guest's). */
   owner: string | null;
 }
 
@@ -159,7 +158,11 @@ const defaultDeps = (): CloudDeps => ({
   watchHistorySync: (onChange) => useEntitlements.subscribe(onChange),
   reloadSettings: () => useSettingsStore.getState().load(),
   // Lazy: the art runtime (and Firebase Storage behind it) loads only for signed-in users.
-  startArtCloud: () => import("@/lib/art/cloudRuntime").then((m) => m.watchArtCloud()),
+  startArtCloud: () =>
+    import("@/lib/art/cloudRuntime").then((m) => {
+      m.watchArtCloud();
+      void m.syncArtNow().catch(() => null); // images waited for the account to be settled
+    }),
   startPayments: () =>
     import("@/lib/entitlements/sync").then((m) => {
       m.startPayments();
@@ -240,10 +243,12 @@ async function runAccountFlow(user: AuthUser): Promise<void> {
         ? "cloudOnly" // nothing here but the other account's settings
         : "merge";
     if (choice === null || useAuth.getState().user?.uid !== user.uid) return;
-    if (choice === "cloudOnly" && plan.otherAccount) await closeFinishedGame();
-    await executeMerge(plan, choice, { db });
+    // Another tab may have answered the same question while this one was waiting.
+    const settled = (await kv.get(LINKED_UID_KEY)) === user.uid;
+    if (!settled && choice === "cloudOnly" && plan.otherAccount) await closeFinishedGame();
+    if (!settled) await executeMerge(plan, choice, { db });
     if (choice === "merge") applyProfileRenamesToOpenGame(plan);
-    if (choice === "cloudOnly") {
+    if (choice === "cloudOnly" && !settled) {
       // Firestore is in use right now: the other account's offline copy goes on the next start.
       if (plan.otherAccount) deleteOfflineCacheLater();
       await deps.reloadSettings();
@@ -382,14 +387,16 @@ async function finishSyncing(): Promise<void> {
 
 async function planRemoval(keep: SignOutOptions["keep"], uid: string | null): Promise<Removal> {
   const db = deps.db();
-  if (keep === "nothing") return { keep: {}, owner: null };
+  if (keep === "nothing") return { rows: await allRows(db), owner: null };
   if (keep === "history") {
-    const records = await db.records.toCollection().primaryKeys();
-    return { keep: records.length ? { records } : {}, owner: null };
+    const { records: _records, ...rows } = await allRows(db);
+    return { rows, owner: null };
   }
   // Confirmed before, but interrupted: the sync state is gone, so go by what was decided then.
   const earlier = (await db.kv.get(REMOVAL_KEY))?.value as Removal | undefined;
-  return earlier ?? { keep: await unsavedData(), owner: uid };
+  if (earlier) return earlier;
+  const unsaved = await unsavedData();
+  return { rows: await allRows(db, unsaved), owner: countRows(unsaved) ? uid : null };
 }
 
 /** Stop syncing in every tab because `user` is leaving. */
@@ -457,9 +464,8 @@ async function removeEverything(): Promise<void> {
   if (!removal) return;
   await closeFinishedGame();
   // Rows that stay still belong to that account: the next person to sign in is asked about them.
-  const owned = removal.owner !== null && countRows(removal.keep) > 0;
-  const keepKv = [REMOVAL_KEY, ...(owned ? [LINKED_UID_KEY, SIGNED_OUT_KEY] : [])];
-  await wipeLocalData({ keep: removal.keep, keepKv }, db);
+  const keepKv = [REMOVAL_KEY, ...(removal.owner ? [LINKED_UID_KEY, SIGNED_OUT_KEY] : [])];
+  await wipeLocalData({ rows: removal.rows, keepKv }, db);
   await deps.closeFirestore();
   if (!(await deps.deleteOfflineCache())) warn("cloud: the offline copy will be deleted later");
   await db.kv.delete(REMOVAL_KEY);
@@ -485,8 +491,8 @@ export async function removeMyData(keep: "unsaved" | "nothing" = "unsaved"): Pro
   await Promise.race([startCloud(), sleep(8000)]); // an account may still be loading
   if (useAuth.getState().user)
     return signOut({ removeLocalData: true, keep: googleUid() ? keep : "nothing" });
-  const value: Removal = { keep: {}, owner: null };
   await peers?.stopOthers();
+  const value = await planRemoval("nothing", null);
   await deps.db().kv.put({ key: REMOVAL_KEY, value });
   await finishRemoval();
 }

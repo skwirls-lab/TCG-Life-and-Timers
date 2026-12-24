@@ -15,6 +15,18 @@ export function countRows(ids: RowIds): number {
   return Object.values(ids).reduce((n, list) => n + list.length, 0);
 }
 
+/** Every row of the synced tables, except `without`. */
+export async function allRows(db: TcgDb, without: RowIds = {}): Promise<RowIds> {
+  const out: RowIds = {};
+  for (const table of SYNCED_TABLES) {
+    const skip = new Set(without[table]);
+    const ids = (await db.table(table).toCollection().primaryKeys()) as string[];
+    const rest = ids.filter((id) => !skip.has(id));
+    if (rest.length) out[table] = rest;
+  }
+  return out;
+}
+
 function saved(table: SyncedTable, item: SyncItem, shadow: ShadowEntry | undefined): boolean {
   if (!shadow || shadow.deleted) return false;
   if (table !== "records") return sameDoc(item, shadow);

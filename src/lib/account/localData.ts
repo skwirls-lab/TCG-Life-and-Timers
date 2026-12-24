@@ -88,8 +88,8 @@ export async function clearLocalAccountData(
 }
 
 export interface WipeOptions {
-  /** Rows to leave in place (the user chose to keep what isn't in their account). */
-  keep?: RowIds;
+  /** Remove only these rows of the synced tables (default: all of them). */
+  rows?: RowIds;
   /** `kv` entries to leave in place. */
   keepKv?: readonly string[];
   /** Service worker caches (null = none; tests). */
@@ -107,13 +107,8 @@ export async function wipeLocalData(
 ): Promise<{ gameKept: boolean }> {
   const { gameKept } = await db.transaction("rw", db.tables, async () => {
     for (const table of SYNCED_TABLES) {
-      const keep = new Set(opts.keep?.[table] ?? []);
-      if (!keep.size) {
-        await db.table(table).clear();
-        continue;
-      }
-      const ids = (await db.table(table).toCollection().primaryKeys()) as string[];
-      await db.table(table).bulkDelete(ids.filter((id) => !keep.has(id)));
+      if (opts.rows) await db.table(table).bulkDelete(opts.rows[table] ?? []);
+      else await db.table(table).clear();
     }
     await db.settings.clear();
     const active = (await db.kv.get(ACTIVE_GAME_KEY))?.value;

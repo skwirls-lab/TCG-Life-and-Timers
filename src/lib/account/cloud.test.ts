@@ -9,7 +9,6 @@ import { useSyncStatus } from "@/lib/sync/status";
 import { FakeFirestore } from "../../../tests/sync/fakeFirestore";
 import {
   deleteMyAccount,
-  LINKED_UID_KEY,
   REMOVAL_KEY,
   removeMyData,
   resetCloudForTests,
@@ -19,6 +18,7 @@ import {
   useCloud,
   type CloudDeps,
 } from "./cloud";
+import { LINKED_UID_KEY } from "./keys";
 import { createPeers } from "./peers";
 
 const callable = vi.fn(async () => ({ data: { ok: true } }));
@@ -562,12 +562,15 @@ describe("signing out and removing the data", () => {
   it("an interrupted removal is finished on the next start", async () => {
     await db.profiles.put(profile("p1"));
     await db.records.bulkPut([game("g1"), game("g2")]);
-    await db.kv.put({ key: REMOVAL_KEY, value: { keep: { records: ["g2"] }, owner: "u1" } });
+    // Confirmed with p1 and g1 on the device (g2 stays); p2 was added since.
+    const rows = { profiles: ["p1"], records: ["g1"] };
+    await db.kv.put({ key: REMOVAL_KEY, value: { rows, owner: "u1" } });
+    await db.profiles.put(profile("p2"));
     await db.kv.put({ key: LINKED_UID_KEY, value: "u1" });
     driver.user = user("u1"); // closed before the sign-out went through
     await start();
     expect(useAuth.getState().user).toBeNull();
-    expect(await db.profiles.count()).toBe(0);
+    expect((await db.profiles.toArray()).map((r) => r.id)).toEqual(["p2"]);
     expect((await db.records.toArray()).map((r) => r.id)).toEqual(["g2"]);
     expect(await db.kv.get(REMOVAL_KEY)).toBeUndefined();
     await signIn("u1");

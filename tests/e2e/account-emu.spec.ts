@@ -123,6 +123,94 @@ test.describe("account @emu", () => {
     await expect(page.getByTestId("profiles-page")).toContainText("Local Lou");
   });
 
+  // @req AUTH-004 @req SYNC-002
+  test("removing the data with the app open twice leaves the account untouched @emu", async ({
+    page,
+    context,
+  }, info) => {
+    const names = ["Ann", "Ben", "Cid"];
+    for (const name of names) {
+      await page.goto("/profiles");
+      await page.getByTestId("profile-new").click();
+      await page.getByTestId("profile-name-input").fill(name);
+      await page.getByTestId("profile-save").click();
+      await expect(page.getByTestId("deck-new")).toBeVisible();
+    }
+    await page.goto("/account");
+    await authHooks(page);
+    const email = uniqueEmail("two-tabs", info.project.name);
+    await page.evaluate((e) => window.__tcgAuth!.signInForTests(e), email);
+    const status = (p: Page) => expect(p.getByTestId("account-sync-status"));
+    await status(page).toContainText("Synced", { timeout: 15_000 });
+    const uid = await page.evaluate(() => window.__tcgAuth!.auth().user!.uid);
+    expect(await cloudProfiles(uid)).toEqual(names);
+
+    // The second tab is signed in and syncing as well.
+    const second = await context.newPage();
+    await second.goto("/account");
+    await status(second).toContainText("Synced", { timeout: 15_000 });
+
+    await page.getByTestId("account-remove-data").click();
+    await expect(page.getByTestId("account-remove-panel")).toBeVisible();
+    await expect(page.getByTestId("account-unsaved")).toHaveCount(0);
+    await page.getByTestId("account-remove-confirm").click();
+    await expect(page.getByTestId("account-signin")).toBeVisible();
+    await expect(page.getByTestId("account-remove-data")).toContainText("was removed", {
+      timeout: 15_000,
+    });
+    await expect(second.getByTestId("account-signin")).toBeVisible({ timeout: 15_000 });
+    await page.waitForTimeout(2000); // time for a tab that still syncs to do damage
+    expect(await cloudProfiles(uid)).toEqual(names);
+    for (const p of [page, second]) {
+      await p.goto("/profiles");
+      await expect(p.getByTestId("profiles-page")).toBeVisible();
+      await expect(p.getByTestId("profiles-page")).not.toContainText("Ann");
+    }
+    await second.close();
+  });
+
+  // @req AUTH-003
+  test("the next account on this device is asked about what the last one left @emu", async ({
+    page,
+  }, info) => {
+    await page.goto("/profiles");
+    await page.getByTestId("profile-new").click();
+    await page.getByTestId("profile-name-input").fill("Alice private");
+    await page.getByTestId("profile-save").click();
+    await expect(page.getByTestId("deck-new")).toBeVisible();
+    await page.goto("/account");
+    await authHooks(page);
+    const signIn = (label: string) =>
+      page.evaluate(
+        (e) => window.__tcgAuth!.signInForTests(e),
+        uniqueEmail(label, info.project.name),
+      );
+    await signIn("alice");
+    await expect(page.getByTestId("account-sync-status")).toContainText("Synced", {
+      timeout: 15_000,
+    });
+    await page.getByTestId("account-signout").click();
+    await page.getByTestId("account-signout-confirm").click(); // keeps the data (default)
+    await expect(page.getByTestId("account-signin")).toBeVisible();
+
+    await signIn("bob");
+    await expect(page.getByTestId("account-merge")).toContainText("another account", {
+      timeout: 15_000,
+    });
+    await expectNoSeriousA11yViolations(page);
+    const bob = await page.evaluate(() => window.__tcgAuth!.auth().user!.uid);
+    expect(await cloudProfiles(bob)).toEqual([]);
+    await page.getByTestId("account-merge-cloud").click(); // all of it is in alice's account
+    await expect(page.getByTestId("account-merge")).toHaveCount(0);
+    await expect(page.getByTestId("account-sync-status")).toContainText("Synced", {
+      timeout: 15_000,
+    });
+    expect(await cloudProfiles(bob)).toEqual([]);
+    await page.goto("/profiles");
+    await expect(page.getByTestId("profiles-page")).toBeVisible();
+    await expect(page.getByTestId("profiles-page")).not.toContainText("Alice private");
+  });
+
   // @req AUTH-006
   test("export downloads a JSON file of local data @emu", async ({ page }) => {
     await page.goto("/profiles");

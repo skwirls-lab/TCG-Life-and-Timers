@@ -204,12 +204,13 @@ describe("executeMerge / clearLocalAccountData", () => {
     expect(await db.kv.count()).toBe(0);
   });
 
-  it("wipeLocalData keeps the rows it is told to", async () => {
+  it("wipeLocalData removes only the rows it is told to", async () => {
     await db.records.put({ id: "g2", schemaVersion: 1, endedAt: 1, presetId: "x" });
-    await wipeLocalData({ keep: { records: ["g2"], profiles: ["l2"] }, caches: null }, db);
+    await wipeLocalData({ rows: { records: ["g1"], decks: ["d1"] }, caches: null }, db);
     expect((await db.records.toArray()).map((r) => r.id)).toEqual(["g2"]);
     expect(await db.profiles.count()).toBe(1);
     expect(await db.decks.count()).toBe(0);
+    expect(await db.settings.count()).toBe(0);
   });
 
   // @req AUTH-003
