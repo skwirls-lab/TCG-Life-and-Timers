@@ -13,8 +13,9 @@ import {
   type EntitlementCache,
 } from "./cache";
 import type { ProDetails } from "./details";
+import { RENEWAL_CHECK_DELAY_MS, RENEWAL_GRACE_MS } from "./expiry";
 import {
-  proFromDoc,
+  RECHECK_INTERVAL_MS,
   resetPaymentsForTests,
   startPayments,
   useEntitlementSync,
@@ -128,10 +129,28 @@ describe("entitlement cache (PAY-003)", () => {
     await db.delete();
   });
 
-  it("reads pro from entitlement docs strictly", () => {
-    expect(proFromDoc({ pro: true, source: "subscription" })).toBe(true);
-    expect(proFromDoc({ pro: "true" })).toBe(false);
-    expect(proFromDoc(null)).toBe(false);
+  // @req PAY-003
+  it("a subscription known to be ending isn't extended by being offline", () => {
+    const end = T0 + 2 * DAY;
+    const cached = (over: Partial<ProDetails>): EntitlementCache => ({
+      uid: "u1",
+      pro: true,
+      verifiedAt: T0,
+      details: {
+        plan: "monthly",
+        currentPeriodEnd: end,
+        cancelAtPeriodEnd: false,
+        source: "subscription",
+        ...over,
+      },
+    });
+    const stop = end + RENEWAL_GRACE_MS;
+    for (const over of [{ cancelAtPeriodEnd: true }, { status: "past_due" }]) {
+      expect(proFromCache(cached(over), stop - 1)).toBe(true);
+      expect(proFromCache(cached(over), stop)).toBe(false);
+    }
+    // One that renews keeps the full 14 days: offline, a renewal can't be seen.
+    expect(proFromCache(cached({ status: "active" }), T0 + 14 * DAY)).toBe(true);
   });
 });
 
@@ -275,6 +294,106 @@ describe("startPayments (T7.2)", () => {
     expect(h.refreshes.n).toBe(1);
     h.remote.serverWrite(entPath("u1"), { pro: false, source: "none" });
     expect(h.refreshes.n).toBe(2);
+  });
+
+  describe("when the renewal date has passed", () => {
+    const end = T0 + 30 * DAY;
+    const active = {
+      pro: true,
+      source: "subscription",
+      plan: "monthly",
+      status: "active",
+      currentPeriodEnd: end,
+      cancelAtPeriodEnd: false,
+    };
+    /** A signed-in session on a clock the fake timers move. */
+    async function start(at: number, recheck: () => Promise<unknown>) {
+      vi.useFakeTimers({ now: at, toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const remote = fakeRemote();
+      const cache = memCache();
+      const seen = { pro: false, failed: false, rechecks: 0 };
+      const session = startPayments({
+        remote,
+        cache,
+        now: () => Date.now(),
+        authState: () => ({ uid: "u1", initialized: true }),
+        subscribeAuth: () => () => {},
+        setPro: (p) => (seen.pro = p),
+        setDetails: (_d, failed) => (seen.failed = failed),
+        refreshToken: async () => {},
+        recheck: () => {
+          seen.rechecks++;
+          return recheck();
+        },
+      });
+      await session.ready;
+      const write = (doc: Record<string, unknown>) => {
+        remote.docs.delete(entPath("u1")); // the server replaces the doc
+        remote.serverWrite(entPath("u1"), doc);
+      };
+      return { write, cache, seen, tick: (ms: number) => vi.advanceTimersByTimeAsync(ms) };
+    }
+    afterEach(() => vi.useRealTimers());
+
+    // @req PAY-003
+    it("asks the server shortly after it, and a real renewal carries on", async () => {
+      const renewed = { ...active, currentPeriodEnd: end + 30 * DAY };
+      const s = await start(end - 20 * DAY, async () => s.write(renewed));
+      s.write(active);
+      await s.tick(20 * DAY + RENEWAL_CHECK_DELAY_MS - 1);
+      expect(s.seen).toMatchObject({ pro: true, rechecks: 0 });
+      await s.tick(1);
+      expect(s.seen).toMatchObject({ pro: true, rechecks: 1 });
+      await s.tick(10 * DAY);
+      expect(s.seen).toMatchObject({ pro: true, rechecks: 1 });
+    });
+
+    // @req PAY-003
+    it("a missed cancellation ends Pro: the server's answer, or 3 days at the latest", async () => {
+      const s = await start(end + DAY, async () => s.write({ pro: false, source: "none" }));
+      s.write(active);
+      expect(s.seen.pro).toBe(true);
+      await s.tick(0);
+      expect(s.seen).toMatchObject({ pro: false, rechecks: 1 });
+      expect(s.cache.value).toMatchObject({ pro: false });
+    });
+
+    it("an expired doc isn't Pro even before the server answers, and recovers", async () => {
+      const renewed = { ...active, currentPeriodEnd: end + 30 * DAY };
+      const s = await start(end + RENEWAL_GRACE_MS, async () => s.write(renewed));
+      s.write(active);
+      expect(s.seen).toMatchObject({ pro: false, rechecks: 0 });
+      await s.tick(0);
+      expect(s.seen).toMatchObject({ pro: true, rechecks: 1 });
+    });
+
+    it("asks at most once an hour; without an answer (offline) nothing is taken away", async () => {
+      let online = false;
+      const s = await start(end + RENEWAL_GRACE_MS - RECHECK_INTERVAL_MS, () =>
+        online ? Promise.resolve() : Promise.reject(new Error("offline")),
+      );
+      s.write(active);
+      await s.tick(RECHECK_INTERVAL_MS - 1);
+      expect(s.seen).toMatchObject({ pro: true, rechecks: 1 });
+      await s.tick(RECHECK_INTERVAL_MS);
+      expect(s.seen).toMatchObject({ pro: true, rechecks: 2 });
+      online = true; // the server confirms: nothing newer in Stripe
+      await s.tick(RECHECK_INTERVAL_MS);
+      expect(s.seen).toMatchObject({ pro: false, rechecks: 3 });
+    });
+
+    // @req PAY-003
+    it("a failed payment is passed on, with Pro (grace) and without", async () => {
+      const s = await start(end + DAY, async () => undefined);
+      s.write({ ...active, status: "past_due" });
+      expect(s.seen).toMatchObject({ pro: true, failed: true });
+      await s.tick(DAY);
+      expect(s.seen.rechecks).toBe(0); // nothing to ask before the grace is over
+      s.write({ pro: false, source: "none", status: "unpaid" });
+      expect(s.seen).toMatchObject({ pro: false, failed: true });
+      s.write(active);
+      expect(s.seen).toMatchObject({ pro: true, failed: false });
+    });
   });
 
   it("is idempotent and stoppable", async () => {

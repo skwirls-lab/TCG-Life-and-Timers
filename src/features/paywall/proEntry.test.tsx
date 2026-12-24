@@ -14,6 +14,7 @@ import {
   cardSnoozed,
 } from "./LauncherPro";
 import { ProState } from "./ProState";
+import { PurchasePanel } from "./PurchasePanel";
 import { SettingsProCard } from "./SettingsProCard";
 import { planName, renewalLine } from "./useProStatus";
 
@@ -30,7 +31,7 @@ const monthly: ProDetails = {
 function setPro(pro: boolean, details: ProDetails | null = null, policy = "ALL_FREE" as const) {
   act(() => {
     useEntitlements.setState({ pro, policy });
-    useProDetails.setState({ details, known: true });
+    useProDetails.setState({ details, known: true, paymentFailed: details?.status === "past_due" });
   });
 }
 
@@ -42,7 +43,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   useEntitlements.setState({ pro: false, policy: "ALL_FREE" });
-  useProDetails.setState({ details: null, known: false });
+  useProDetails.setState({ details: null, known: false, paymentFailed: false });
   useAuth.setState({ user: null });
 });
 
@@ -61,6 +62,11 @@ describe("plan and renewal text", () => {
     expect(renewalLine({ ...monthly, plan: "manual" })).toMatch(/Nothing is billed/);
     expect(renewalLine({ ...monthly, currentPeriodEnd: null })).toBeNull();
     expect(renewalLine(null)).toBeNull();
+    // A failed payment: Pro lasts 3 more days than the time that was paid for.
+    expect(renewalLine({ ...monthly, status: "past_due" })).toBe(
+      "Payment failed. Pro ends on Jan 18, 2027",
+    );
+    expect(renewalLine({ ...monthly, status: "active" })).toMatch(/^Renews on /);
   });
 });
 
@@ -143,6 +149,32 @@ describe("Settings card, Account section and You're Pro", () => {
     expect(screen.getByTestId("account-pro-manage")).toBeTruthy();
     setPro(true, { ...monthly, plan: "lifetime", currentPeriodEnd: null, source: "lifetime" });
     expect(screen.queryByTestId("account-pro-manage")).toBeNull();
+  });
+
+  // @req PAY-003
+  it("a failed payment: what to do, by when, and one Manage subscription button", async () => {
+    useAuth.setState({ user: { uid: "u", isAnonymous: false } as never });
+    setPro(true, { ...monthly, status: "past_due" });
+    const { unmount } = render(<PurchasePanel testId="pro" />);
+    const box = screen.getByTestId("pro-payment-failed");
+    expect(box.textContent).toContain("Your last payment failed");
+    expect(box.textContent).toContain("Update your card to keep Pro after Jan 18, 2027.");
+    expect(screen.queryByTestId("pro-pro-renewal")).toBeNull(); // no "Renews on" a past date
+    expect(screen.queryByTestId("pro-manage")).toBeNull();
+    fireEvent.click(screen.getByTestId("pro-payment-manage"));
+    await vi.waitFor(() => expect(openPortal).toHaveBeenCalled()); // loaded on demand
+    unmount();
+
+    // The grace is over: the note stays, above the plans.
+    setPro(false);
+    act(() => useProDetails.setState({ paymentFailed: true }));
+    render(<PurchasePanel testId="pro" />);
+    expect(screen.getByTestId("pro-payment-failed").textContent).toContain("get Pro back");
+    expect(screen.getByTestId("pro-plan-monthly")).toBeTruthy();
+    render(<SettingsProCard />);
+    expect(screen.getByTestId("settings-pro-status").textContent).toContain("payment failed");
+    render(<AccountProSection />);
+    expect(screen.getByTestId("account-pro-plan").textContent).toContain("payment failed");
   });
 
   it("You're Pro: plan, renewal, the included list; Manage only for subscriptions", () => {

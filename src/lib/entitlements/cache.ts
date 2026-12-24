@@ -1,9 +1,12 @@
 /**
  * Offline entitlement cache (PAY-003): the last server-verified entitlement is kept in Dexie kv
- * so an offline Pro user keeps Pro for 14 days after the last verification.
+ * so an offline Pro user keeps Pro for 14 days after the last verification. A subscription that
+ * was known to be ending (canceled, or its payment failed) stops at its own end instead: no
+ * renewal is expected, so being offline doesn't extend it.
  */
 import { getDb, type TcgDb } from "@/lib/db";
 import { parseDetails, type ProDetails } from "./details";
+import { RENEWAL_GRACE_MS, isPaymentFailed } from "./expiry";
 
 export const ENTITLEMENT_CACHE_KEY = "pay:entitlement";
 export const GRACE_MS = 14 * 24 * 60 * 60 * 1000;
@@ -37,6 +40,10 @@ export function proFromCache(
 ): boolean {
   if (!cache?.pro) return false;
   if (uid !== undefined && uid !== cache.uid) return false;
+  const d = cache.details;
+  const ending = !!d && (d.cancelAtPeriodEnd || isPaymentFailed(d));
+  if (ending && d.currentPeriodEnd !== null && now >= d.currentPeriodEnd + RENEWAL_GRACE_MS)
+    return false;
   const age = now - cache.verifiedAt;
   return age >= 0 && age <= GRACE_MS;
 }

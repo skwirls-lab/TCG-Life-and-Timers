@@ -34,6 +34,10 @@ describe("detailsFromDoc", () => {
       cancelAtPeriodEnd: true,
       source: "subscription",
     });
+    expect(detailsFromDoc({ pro: true, source: "subscription", status: "past_due" })).toMatchObject(
+      { status: "past_due" },
+    );
+    expect(parseDetails({ source: "subscription", status: "past_due" })?.status).toBe("past_due");
     const ts = { toMillis: () => 1_700_000_000_000 };
     expect(detailsFromDoc({ pro: true, plan: "monthly", currentPeriodEnd: ts })).toMatchObject({
       currentPeriodEnd: 1_700_000_000_000,

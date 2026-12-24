@@ -1,7 +1,8 @@
 "use client";
 /**
  * Plans + "Restore purchase(s)" (PAY-002, PAY-004), or "You're Pro" (./ProState: plan, renewal,
- * Manage subscription) for a Pro account. Buy buttons are disabled,
+ * Manage subscription) for a Pro account. After a failed payment ended Pro, a note above the
+ * plans says how to get it back. Buy buttons are disabled,
  * with the reason shown, when this deployment can't sell (no cloud config / no Stripe price ids)
  * or the device is offline. Guests restore by signing in; signed-in users get Restore purchases
  * (a server re-check against Stripe).
@@ -10,7 +11,6 @@ import { useState } from "react";
 import { Button } from "@/components/ui";
 import { signInWithGoogle, useAuth } from "@/lib/auth/store";
 import { rememberCheckoutPlan } from "@/lib/entitlements/purchaseTracking";
-import { useEntitlements } from "@/lib/entitlements/store";
 import {
   PLACEHOLDER_PRICES,
   plansToShow,
@@ -22,9 +22,10 @@ import {
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t, type MessageKey } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
-import { ProState } from "./ProState";
+import { PaymentFailed, ProState } from "./ProState";
 import { RestorePurchases } from "./RestorePurchases";
 import { useOnline } from "./useOnline";
+import { useProStatus } from "./useProStatus";
 
 const STATUS_TEXT: Record<Exclude<SalesStatus, "ready">, MessageKey> = {
   cloudMissing: "pay.plans.cloudMissing",
@@ -35,8 +36,14 @@ type Busy = { kind: "idle" } | { kind: "working"; text: string } | { kind: "erro
 
 /** The plans, or "You're Pro" (no purchase buttons) when the account is Pro. */
 export function PurchasePanel({ testId = "paywall" }: { testId?: string }) {
-  const pro = useEntitlements((s) => s.pro);
-  return pro ? <ProState testId={testId} /> : <Plans testId={testId} />;
+  const { pro, paymentFailed } = useProStatus();
+  if (pro) return <ProState testId={testId} />;
+  return (
+    <>
+      {paymentFailed && <PaymentFailed testId={testId} />}
+      <Plans testId={testId} />
+    </>
+  );
 }
 
 function Plans({ testId }: { testId: string }) {

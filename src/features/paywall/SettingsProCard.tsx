@@ -14,7 +14,7 @@ import { cn } from "@/lib/ui/cn";
 import { planName, renewalLine, useManageSubscription, useProStatus } from "./useProStatus";
 
 export function SettingsProCard() {
-  const { pro, policy, details, known } = useProStatus();
+  const { pro, policy, details, known, paymentFailed } = useProStatus();
   const manage = useManageSubscription();
   const subscription = pro && details?.plan !== "lifetime" && details?.plan !== "manual";
   const support = policy === "ALL_FREE";
@@ -26,9 +26,11 @@ export function SettingsProCard() {
       ? details?.plan
         ? tPro("pro.settings.pro", { plan: planName(details) })
         : tPro("pro.settings.proManage")
-      : support
-        ? tPro("pro.settings.support")
-        : tPro("pro.settings.upgrade");
+      : paymentFailed
+        ? tPro("pro.payment.short")
+        : support
+          ? tPro("pro.settings.support")
+          : tPro("pro.settings.upgrade");
   const action = !known
     ? null
     : pro
@@ -75,7 +77,7 @@ export function SettingsProCard() {
               <span
                 className={cn(
                   "text-sm leading-snug",
-                  details?.cancelAtPeriodEnd ? "text-warning" : "text-fg-muted",
+                  details?.cancelAtPeriodEnd || paymentFailed ? "text-warning" : "text-fg-muted",
                 )}
                 data-testid="settings-pro-renewal"
               >
