@@ -1,6 +1,7 @@
 // T8.7 install UX + What's new.
 // @req PWA-003 @req SET-043
 import { expect, test, type Page } from "@playwright/test";
+import { pageReady } from "./support/ready";
 
 /** Fires a synthetic `beforeinstallprompt` (Chromium only fires the real one when installable). */
 async function fireInstallPrompt(page: Page, outcome: "accepted" | "dismissed" = "accepted") {
@@ -107,6 +108,7 @@ test("'Not now' is remembered", async ({ page }) => {
 
 test("What's new shows the 1.0.0 release notes (linked from Settings)", async ({ page }) => {
   await page.goto("/settings");
+  await pageReady(page);
   await page.getByTestId("setting-whatsNew-control").click();
   await expect(page).toHaveURL(/\/whats-new$/);
   await expect(page.getByTestId("whats-new")).toBeVisible();

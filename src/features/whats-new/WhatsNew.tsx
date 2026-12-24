@@ -5,6 +5,7 @@
 import { PageShell } from "@/components/ui";
 import { appVersion } from "@/lib/feedback/version";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/install";
 import type { ChangelogRelease } from "./changelog";
 
 export function WhatsNew({ releases }: { releases: ChangelogRelease[] }) {

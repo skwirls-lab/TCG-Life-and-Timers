@@ -7,6 +7,7 @@ import { useState } from "react";
 import { counterValue, primaryCounter, type Rotation } from "@/engine";
 import { Keypad, Sheet, type KeypadResult } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/presets";
 import { useDispatch, useGameStore, useGameValue } from "@/state/gameStore";
 import { applyCalc, calcTape, rememberCalc, tapeText } from "./calc";
 

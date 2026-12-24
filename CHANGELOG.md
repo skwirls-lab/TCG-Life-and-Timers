@@ -3,6 +3,21 @@
 All notable changes to TCGTempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [1.3.2] - 2026-12-24
+
+### Your data
+
+- Your game history starts syncing as soon as you get Pro. No restart needed.
+- "Remove my data from this device" now clears everything, works without an account, and tells you what isn't saved yet.
+- Sharing a phone? The app asks before mixing your data with someone else's.
+- Changes made offline no longer overwrite newer ones from your other devices.
+
+### Pro
+
+- If a payment fails, the app tells you, and Pro stays on for 3 days while you update your card.
+- Manage subscription opens a page just for TCGTempo.
+- Starting a new checkout closes one you left open on another device.
+
 ## [1.3.1] - 2026-12-24
 
 ### Pro

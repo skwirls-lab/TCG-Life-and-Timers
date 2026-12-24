@@ -11,6 +11,7 @@ import { saveUpload, nameFromFile, type ArtRow } from "@/lib/art/repo";
 import { syncArtNow } from "@/lib/art/cloudRuntime";
 import { ImageValidationError, processImage } from "@/lib/image";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/art";
 import { cn } from "@/lib/ui/cn";
 
 interface Props {

@@ -56,8 +56,12 @@ test("setup: a reload stays on the step with everything typed, and Back still wo
   await onStep(page, "preset");
   await page.goBack();
   await expect(page.getByTestId("launcher")).toBeVisible();
-  // A new game is a new game.
+  // A new game is a new game, also after a reload.
   await page.getByTestId("launcher-new").click();
+  await onStep(page, "preset");
+  await page.reload();
+  await onStep(page, "preset");
+  await settle(page);
   await page.getByTestId("setup-tab-seats").click();
   await expect(page.getByTestId("setup-seat-2-name")).toHaveValue("");
 });

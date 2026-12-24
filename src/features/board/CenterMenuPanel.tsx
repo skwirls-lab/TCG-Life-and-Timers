@@ -35,6 +35,7 @@ import { overlayStack } from "@/lib/hooks/overlayStack";
 import { useHold } from "@/lib/hooks/useHold";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setups";
 import { tPro } from "@/lib/i18n/pro";
 import { historyVisible } from "@/lib/records/policy";
 import { cn } from "@/lib/ui/cn";

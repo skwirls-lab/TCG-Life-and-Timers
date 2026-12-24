@@ -1,9 +1,11 @@
 // PRD Appendix B Scenario 6 (offline): after one online visit, airplane mode → open the app →
 // start a new game, play and finish it → the history record is stored locally.
 // @req ARCH-001 @req PWA-002 @req ENV-001 @req HIST-003
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { test } from "./support/network";
+import { pageReady } from "./support/ready";
 
-test("Scenario 6: a full game offline, recorded in history", async ({ page, context }) => {
+test("Scenario 6: a full game offline, recorded in history", async ({ page, network }) => {
   // One online visit installs the service worker and caches the app shell.
   await page.goto("/");
   await expect(page.getByTestId("launcher")).toBeVisible();
@@ -24,10 +26,11 @@ test("Scenario 6: a full game offline, recorded in history", async ({ page, cont
     await page.waitForLoadState("networkidle");
   }
 
-  await context.setOffline(true);
+  await network.goOffline();
   await page.goto("/");
   await expect(page.getByTestId("launcher")).toBeVisible();
   await page.goto("/setup");
+  await pageReady(page);
   await expect(page.getByTestId("setup-step-preset")).toBeVisible();
   await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-players-2").click();
@@ -59,21 +62,21 @@ test("Scenario 6: a full game offline, recorded in history", async ({ page, cont
   await page.getByTestId("history-segment-past").click();
   await expect(page.getByTestId("game-card").first()).toBeVisible();
   await expect(page.getByTestId("game-card-winner").first()).toContainText("Ana");
-  await context.setOffline(false);
+  await network.goOnline();
 });
 
 // Only the home screen was ever opened online: every screen must still work without signal.
 // @req ARCH-001 @req PWA-002
 test("offline right after the first visit: every screen opens and a game starts", async ({
   page,
-  context,
+  network,
 }) => {
   await page.goto("/");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
     timeout: 20_000,
   });
-  await context.setOffline(true);
+  await network.goOffline();
 
   for (const [path, testId] of [
     ["/tools", "tools-page"],

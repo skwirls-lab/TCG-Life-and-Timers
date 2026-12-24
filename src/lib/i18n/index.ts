@@ -12,14 +12,14 @@
  */
 import common from "@/i18n/en/common.json";
 import engine from "@/i18n/en/engine.json";
-import art from "@/i18n/en/art.json";
+import type art from "@/i18n/en/art.json";
 import board from "@/i18n/en/board.json";
 import brand from "@/i18n/en/brand.json";
-import install from "@/i18n/en/install.json";
+import type install from "@/i18n/en/install.json";
 import legal from "@/i18n/en/legal.json";
-import presets from "@/i18n/en/presets.json";
+import type presets from "@/i18n/en/presets.json";
 import seat from "@/i18n/en/seat.json";
-import setups from "@/i18n/en/setups.json";
+import type setups from "@/i18n/en/setups.json";
 import shell from "@/i18n/en/shell.json";
 import timer from "@/i18n/en/timer.json";
 import type account from "@/i18n/en/account.json";
@@ -33,22 +33,8 @@ import type settings from "@/i18n/en/settings.json";
 import type setup from "@/i18n/en/setup.json";
 import type timerSettings from "@/i18n/en/timerSettings.json";
 import type tools from "@/i18n/en/tools.json";
-import type whoWon from "@/i18n/en/whoWon.json";
 
-const dictionaries = [
-  common,
-  engine,
-  art,
-  board,
-  brand,
-  install,
-  legal,
-  presets,
-  seat,
-  setups,
-  shell,
-  timer,
-] as const;
+const dictionaries = [common, engine, board, brand, legal, seat, shell, timer] as const;
 
 type Merge<T extends readonly object[]> = T extends readonly [infer H, ...infer R extends object[]]
   ? H & Merge<R>
@@ -56,6 +42,10 @@ type Merge<T extends readonly object[]> = T extends readonly [infer H, ...infer 
 
 /** Screen-scoped dictionaries: typed here, loaded by `@/lib/i18n/scoped/<name>` (see above). */
 type ScopedDictionaries = [
+  typeof setups,
+  typeof presets,
+  typeof install,
+  typeof art,
   typeof account,
   typeof artPages,
   typeof builder,
@@ -67,7 +57,6 @@ type ScopedDictionaries = [
   typeof setup,
   typeof timerSettings,
   typeof tools,
-  typeof whoWon,
 ];
 
 export type Messages = Merge<typeof dictionaries> & Merge<ScopedDictionaries>;

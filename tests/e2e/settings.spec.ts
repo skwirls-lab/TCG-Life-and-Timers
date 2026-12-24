@@ -2,6 +2,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { openAdvanced } from "./support/settings";
+import { pageReady } from "./support/ready";
 
 const QUICK = "/settings?quick=mtg.commander&players=4&names=A,B,C,D&seed=3";
 
@@ -168,6 +169,7 @@ test("save as default persists into the next new game", async ({ page }) => {
     .toEqual({ "mtg.life": 30 });
 
   await page.goto("/setup");
+  await pageReady(page);
   for (let i = 0; i < 3; i++) await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-start-30")).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("setup-start-game").click();
@@ -179,6 +181,7 @@ test("save as default persists into the next new game", async ({ page }) => {
   // Restore defaults clears them again.
   await page.goto("/settings");
   await openAdvanced(page);
+  await pageReady(page);
   await page.getByTestId("setting-restoreDefaults-control").click();
   await expect.poll(async () => readSetting(page, "presetDefaults:mtg.commander")).toBeNull();
 });
@@ -216,6 +219,7 @@ test("win/loss conditions sub-page edits thresholds with one confirm", async ({ 
 
 test("without a game, game rows edit the next game's defaults", async ({ page }) => {
   await page.goto("/settings");
+  await pageReady(page);
   await expect(page.getByTestId("settings-scope")).toContainText("next");
   await page.getByTestId("setting-players-control").selectOption("3");
   await expect(page.getByTestId("confirm-reset")).toHaveCount(0);

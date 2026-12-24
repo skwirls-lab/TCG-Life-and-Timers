@@ -3,7 +3,10 @@
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { routeScryfall } from "./support/artRoutes";
+import { routedRequests } from "./support/network";
 import { gotoHarness, openSeatMenu } from "./support/seatHarness";
+
+test.use(routedRequests);
 
 test.describe("about and credits", () => {
   // @req ART-005 @req LEG-003 @req TOOL-013 @req LEG-002

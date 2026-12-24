@@ -3,6 +3,7 @@
 import { Download, Share, SquarePlus } from "lucide-react";
 import { Button, Sheet } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/install";
 import { promptInstall } from "./installEvents";
 import type { InstallOffer } from "./policy";
 

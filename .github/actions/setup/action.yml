@@ -1,0 +1,38 @@
+name: Set up the project
+description: Node, the locked npm dependencies (no install scripts), and optionally Java and Playwright browsers.
+inputs:
+  functions:
+    description: Also install functions/ ("true" / "false").
+    default: "false"
+  java:
+    description: Install Java for the Firestore and Storage emulators ("true" / "false").
+    default: "false"
+  browsers:
+    description: Playwright browsers to install, e.g. "chromium" or "chromium webkit".
+    default: ""
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      with:
+        node-version: 22
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          functions/package-lock.json
+    - if: inputs.java == 'true'
+      uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+      with:
+        distribution: temurin
+        java-version: 21
+    # No package needs its install script here, so none of them gets to run code at install time.
+    - shell: bash
+      run: npm ci --ignore-scripts --no-audit --no-fund
+    - if: inputs.functions == 'true'
+      shell: bash
+      run: npm --prefix functions ci --ignore-scripts --no-audit --no-fund
+    - if: inputs.browsers != ''
+      shell: bash
+      env:
+        BROWSERS: ${{ inputs.browsers }}
+      run: npx playwright install --with-deps $BROWSERS

@@ -16,6 +16,7 @@ import type { Preset } from "@/engine";
 import { getAnyPreset } from "@/lib/customPresets";
 import { getDb } from "@/lib/db";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setups";
 import {
   MAX_SETUP_NAME,
   cleanSetupName,

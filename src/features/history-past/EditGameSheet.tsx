@@ -12,7 +12,6 @@ import { commandersPlayed } from "@/features/setup/regulars";
 import { useRegulars, type Regulars } from "@/features/setup/useRegulars";
 import { getAnyPreset } from "@/lib/customPresets";
 import { t } from "@/lib/i18n";
-import "@/lib/i18n/scoped/whoWon";
 import "@/lib/i18n/scoped/historyPast";
 import "@/lib/i18n/scoped/profiles";
 import { useBackLevels } from "@/lib/nav/backLevels";

@@ -4,7 +4,8 @@
  * relative to the seat's rotation, is ±1; the +/− halves keep tap/hold; several seats can swipe at
  * once. Runs on the Pixel 7 / iPhone 14 projects (ENV-001), all in a portrait viewport.
  */
-import { expect, test, type CDPSession, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { touchInput, type Touch } from "./support/touch";
 
 test.use({ viewport: { width: 412, height: 915 } });
 
@@ -38,8 +39,8 @@ interface Swipe {
   dir: "up" | "down";
 }
 
-/** Real touch input (CDP): every finger moves 90 px in 6 steps, then lifts. */
-async function swipe(cdp: CDPSession, page: Page, swipes: Swipe[]) {
+/** Every finger goes down together, moves 90 px in 6 steps, then lifts. */
+async function swipe(touch: Touch, page: Page, swipes: Swipe[]) {
   const fingers: { id: number; c: { x: number; y: number }; dx: number; dy: number }[] = [];
   for (const [k, s] of swipes.entries()) {
     const c = await numberCentre(page, s.seat);
@@ -52,15 +53,10 @@ async function swipe(cdp: CDPSession, page: Page, swipes: Swipe[]) {
       id: f.id,
       x: f.c.x + f.dx * step * 15,
       y: f.c.y + f.dy * step * 15,
-      radiusX: 4,
-      radiusY: 4,
-      force: 1,
     }));
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
-  for (let step = 1; step <= 6; step++) {
-    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(step) });
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await touch.down(at(0));
+  for (let step = 1; step <= 6; step++) await touch.move(at(step));
+  await touch.up();
 }
 
 const value = (page: Page, i: number) => page.getByTestId(`seat-${i}-value`);
@@ -68,8 +64,8 @@ const value = (page: Page, i: number) => page.getByTestId(`seat-${i}-value`);
 test("swipe is off by default: a swipe on the number changes nothing", async ({ page }) => {
   await page.goto(`${BASE}&players=4`);
   await expect(value(page, 0)).toHaveText("40");
-  const cdp = await page.context().newCDPSession(page);
-  await swipe(cdp, page, [{ seat: 0, dir: "up" }]);
+  const touch = await touchInput(page);
+  await swipe(touch, page, [{ seat: 0, dir: "up" }]);
   await page.waitForTimeout(200);
   await expect(value(page, 0)).toHaveText("40");
 });
@@ -78,12 +74,12 @@ test("upright (0°) seats: swipe up = +1, swipe down = −1; taps still work", a
   await page.goto(`${BASE}&players=2&s.swipe=1&s.cameraMode=bottom`);
   await expect(value(page, 1)).toHaveText("40");
   expect(await rotationOf(page, 1)).toBe(0);
-  const cdp = await page.context().newCDPSession(page);
-  await swipe(cdp, page, [{ seat: 1, dir: "up" }]);
+  const touch = await touchInput(page);
+  await swipe(touch, page, [{ seat: 1, dir: "up" }]);
   await expect(value(page, 1)).toHaveText("41");
-  await swipe(cdp, page, [{ seat: 1, dir: "up" }]);
+  await swipe(touch, page, [{ seat: 1, dir: "up" }]);
   await expect(value(page, 1)).toHaveText("42");
-  await swipe(cdp, page, [{ seat: 1, dir: "down" }]);
+  await swipe(touch, page, [{ seat: 1, dir: "down" }]);
   await expect(value(page, 1)).toHaveText("41");
   // Tap on the + / − halves is unchanged (no stray swipe on a still finger).
   await page.getByTestId("seat-1-plus").tap();
@@ -104,32 +100,24 @@ test("90° seat: 'up' follows the player's frame (screen-right), and two seats s
   const ninety = rotations.indexOf(90);
   const other = rotations.findIndex((r, i) => i !== ninety && r !== 90);
   expect(ninety).toBeGreaterThanOrEqual(0);
-  const cdp = await page.context().newCDPSession(page);
+  const touch = await touchInput(page);
 
   // A screen-vertical drag is sideways for this player: nothing happens.
   const c = await numberCentre(page, ninety);
-  await cdp.send("Input.dispatchTouchEvent", {
-    type: "touchStart",
-    touchPoints: [{ id: 1, x: c.x, y: c.y }],
-  });
-  for (let k = 1; k <= 6; k++) {
-    await cdp.send("Input.dispatchTouchEvent", {
-      type: "touchMove",
-      touchPoints: [{ id: 1, x: c.x, y: c.y - k * 15 }],
-    });
-  }
-  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await touch.down([{ id: 1, x: c.x, y: c.y }]);
+  for (let k = 1; k <= 6; k++) await touch.move([{ id: 1, x: c.x, y: c.y - k * 15 }]);
+  await touch.up();
   await page.waitForTimeout(200);
   await expect(value(page, ninety)).toHaveText("40");
 
-  await swipe(cdp, page, [{ seat: ninety, dir: "up" }]);
+  await swipe(touch, page, [{ seat: ninety, dir: "up" }]);
   await expect(value(page, ninety)).toHaveText("41");
-  await swipe(cdp, page, [{ seat: ninety, dir: "down" }]);
-  await swipe(cdp, page, [{ seat: ninety, dir: "down" }]);
+  await swipe(touch, page, [{ seat: ninety, dir: "down" }]);
+  await swipe(touch, page, [{ seat: ninety, dir: "down" }]);
   await expect(value(page, ninety)).toHaveText("39");
 
   // INP-001: two fingers on two seats at the same time both register.
-  await swipe(cdp, page, [
+  await swipe(touch, page, [
     { seat: ninety, dir: "up" },
     { seat: other, dir: "down" },
   ]);

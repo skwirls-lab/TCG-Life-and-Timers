@@ -8,7 +8,16 @@ const SOL_C13 =
 
 test.describe("offline art", () => {
   // @req ART-009 @req PWA-002 @req ART-006
-  test("art chosen online still shows after an offline reload", async ({ page, context }) => {
+  test("art chosen online still shows after an offline reload", async ({
+    page,
+    context,
+    browserName,
+  }) => {
+    // Not applicable to Playwright's WebKit: this test needs Scryfall answered *behind* the service
+    // worker, and requests of a WebKit service worker can't be intercepted (it would download from
+    // the live site). WebKit runs the parts on their own: offline page loads (pwa,
+    // acceptance-offline) and the stored copy shown without a connection (profiles-art, "mid-game").
+    test.skip(browserName === "webkit", "WebKit service-worker requests can't be intercepted");
     test.setTimeout(90_000);
     await routeScryfall(context);
     await page.goto("/play?quick=mtg.commander&players=4&seed=7&names=Conner,Josh,JP,Bethany");
