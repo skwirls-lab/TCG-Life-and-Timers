@@ -110,9 +110,11 @@ function Result({ game, onClose }: { game: Game; onClose: () => void }) {
   /** Changes to who played: the saved game follows (history, win rates). */
   const change = (actions: ActionInput[]) => {
     if (actions.length === 0) return;
+    const current = () => useGameStore.getState().session?.game;
+    const before = current();
     for (const a of actions) dispatch(a);
-    const now = useGameStore.getState().session?.game;
-    if (now) void import("@/state/recordKeeper").then((m) => m.resaveEnded(now));
+    const now = current();
+    if (before && now) void import("@/state/recordKeeper").then((m) => m.resaveEnded(before, now));
   };
   const undo = () => {
     const s = useGameStore.getState().session;
