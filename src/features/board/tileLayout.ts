@@ -123,6 +123,8 @@ const LABEL_EM = 11;
 export const CHIP_H = 28;
 const BADGE_W = 46;
 const BADGE_ROW = 30;
+/** What showing 0, 1, 2 or 3 badges is worth against the size of the number. */
+const BADGE_WORTH = [0, 12, 24, 29];
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
 
@@ -156,6 +158,8 @@ interface Plan {
   cell: number;
   shape: number;
   badgesAt: "none" | "side" | "row" | "line" | "corner";
+  /** Rows of badges to keep free in the corner (side and corner). */
+  badgeRows: number;
   clockAt: "none" | "top" | "band";
   topH: number;
   barAtSide: boolean;
@@ -179,6 +183,7 @@ const PLAIN = (i: TileInput): Plan => ({
   cell: 0,
   shape: 0,
   badgesAt: "none",
+  badgeRows: 0,
   clockAt: i.clockChars ? "band" : "none",
   topH: 34,
   barAtSide: false,
@@ -198,6 +203,7 @@ function plans(i: TileInput, wide: boolean): Plan[] {
     : [["none", roomy && !i.big ? 52 : minTop]];
   const sides = i.bar && i.h < 160 && i.w >= 2.2 * i.h ? [false, true] : [false];
   type GridPlan = [Plan["gridAt"], cell: number, shape: number];
+  type BadgePlan = [Plan["badgesAt"], rows: number];
   const cells = CELLS.filter((c) => c >= 22 || i.w < 300 || i.h < 300);
   const full = i.grids.flatMap((_, shape) =>
     cells.flatMap((c): GridPlan[] =>
@@ -216,16 +222,18 @@ function plans(i: TileInput, wide: boolean): Plan[] {
       ]
     : [["chipRow", 0, 0]];
   const grids: GridPlan[] = i.grids.length ? [...full, ...chips] : [["none", 0, 0]];
-  const badges: Plan["badgesAt"][] = !i.badges
-    ? ["none"]
+  const inCorner = (at: "side" | "corner") =>
+    Array.from({ length: clamp(i.badges, 1, 3) }, (_, k): BadgePlan => [at, k + 1]);
+  const badges: BadgePlan[] = !i.badges
+    ? [["none", 0]]
     : wide
-      ? ["side", "row", "line"]
-      : ["corner"];
+      ? [...inCorner("side"), ["row", 1], ["line", 1]]
+      : inCorner("corner");
   for (const [clockAt, topH] of clocks)
     for (const barAtSide of sides)
       for (const [gridAt, cell, shape] of grids)
-        for (const badgesAt of badges)
-          out.push({ gridAt, cell, shape, badgesAt, clockAt, topH, barAtSide });
+        for (const [badgesAt, badgeRows] of badges)
+          out.push({ gridAt, cell, shape, badgesAt, badgeRows, clockAt, topH, barAtSide });
   return out;
 }
 
@@ -283,14 +291,17 @@ function arrange(
   const sideGrid = p.gridAt === "side" || p.gridAt === "corner" ? grid : null;
   const sideBadges = p.badgesAt === "side" || p.badgesAt === "corner";
   // In the corners: under the − and the +, which make room.
-  const under = wide ? Math.max(sideGrid?.h ?? 0, sideBadges ? BADGE_ROW : 0) : 0;
-  const glyph = Math.floor(
-    Math.min(
-      clamp(Math.min(bodyH * (wide ? 0.28 : 0.13), bodyW * 0.15), wide ? 18 : 22, 48),
-      under ? bodyH - under - 5 : 48,
-    ),
+  const badgesH = sideBadges ? p.badgeRows * BADGE_ROW : 0;
+  const under = wide ? Math.max(sideGrid?.h ?? 0, badgesH) : 0;
+  const comfortable = clamp(
+    Math.min(bodyH * (wide ? 0.28 : 0.13), bodyW * 0.15),
+    wide ? 18 : 22,
+    48,
   );
+  const glyph = Math.floor(Math.min(comfortable, under ? bodyH - under - 5 : 48));
   if (glyph < 18) return null;
+  // More rows of badges only where the + keeps its size.
+  if (wide && p.badgeRows > 1 && badgesH > bodyH - 5 - comfortable) return null;
   if (sideGrid && !wide && sideGrid.w > bodyW / 2 - glyph / 2 - TILE_PAD - 4) return null;
   const column = wide
     ? TILE_PAD + Math.max(glyph, sideGrid?.w ?? 0, sideBadges ? BADGE_W : 0) + 4
@@ -305,7 +316,7 @@ function arrange(
   const labelH = i.label ? Math.ceil(labelPx * 1.5) + 2 : 0;
   // Tall tiles: + in a row above the number; − (with the corners beside it) in one below.
   const plusRow = wide ? 0 : glyph + 6;
-  const minusRow = wide ? 0 : Math.max(glyph + 6, sideGrid?.h ?? 0, sideBadges ? BADGE_ROW : 0) + 4;
+  const minusRow = wide ? 0 : Math.max(glyph + 6, sideGrid?.h ?? 0, badgesH) + 4;
   const stackH = bodyH - labelH - plusRow - minusRow - (wide ? 4 : 2);
 
   // --- number and clock share what is left
@@ -336,7 +347,10 @@ function arrange(
     }
   }
   if (i.clockChars && clockPx < 14) return null;
-  const fontPx = Math.floor(fontFor(bandH));
+  let fontPx = Math.floor(fontFor(bandH));
+  // TMR-042: a number that is a hair too big for the clock beside it gives that hair up.
+  const thrice = Math.floor(clockPx) * 3;
+  if (clockPx && fontPx > thrice && thrice >= fontPx * 0.9) fontPx = thrice;
   if (fontPx < 16) return null;
 
   // --- place it
@@ -420,8 +434,9 @@ function arrange(
   const score =
     value(fontPx, clockPx) +
     (grid ? 26 + p.cell * 0.8 - p.shape * 6 : 0) +
-    // Badges in full where possible, rather than folded into "+2".
-    Math.min(badgeSlots, i.badges, 3) * 12 +
+    // Badges in full where possible, rather than folded into "+2"; the third isn't worth a visibly
+    // smaller number.
+    BADGE_WORTH[Math.min(badgeSlots, i.badges, 3)]! +
     // Buttons narrower than a comfortable thumb target cost a lot; wider ones help a little.
     (bar ? Math.min(bar.w, 260) * 0.05 - short * (p.barAtSide ? 0.2 : 0.9) : 0) -
     (p.barAtSide ? 12 : 0);

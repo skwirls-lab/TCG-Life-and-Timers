@@ -181,9 +181,27 @@ describe("tileLayout", () => {
       // Where the name row is too short for a bigger clock, it still has a readable size.
       expect(l.clockPx * 3 >= l.fontPx || l.clockPx >= 26, t.name).toBe(true);
     }
-    const four = tiles(false).find((t) => t.name.startsWith("393×852 4p"))!;
-    const l = tileLayout({ ...four, ...base });
-    expect(l.clockPx * 3).toBeGreaterThanOrEqual(l.fontPx - 6);
+    for (const size of ["390×664", "393×852", "412×915"]) {
+      const four = tiles(false).find((t) => t.name.startsWith(`${size} 4p`))!;
+      const l = tileLayout({ ...four, ...base });
+      expect(l.clockPx * 3, size).toBeGreaterThanOrEqual(l.fontPx);
+    }
+  });
+
+  // @req TOK-001 @req LIFE-002
+  it("two badges both show at a table of 4 without clocks, and cost the number little", () => {
+    for (const t of tiles(false)) {
+      if (!/ 4p /.test(t.name)) continue;
+      const free = { ...t, ...base, clockChars: 0, bar: null };
+      const two = tileLayout({ ...free, badges: 2 });
+      expect(two.badgeSlots, t.name).toBeGreaterThanOrEqual(2);
+      expect(two.fontPx, t.name).toBeGreaterThan(tileLayout({ ...free, badges: 1 }).fontPx * 0.9);
+      // Nor does a third one shrink it, with or without a clock.
+      const px = (badges: number, clock: boolean) =>
+        tileLayout({ ...(clock ? { ...t, ...base } : free), badges }).fontPx;
+      for (const clock of [false, true])
+        expect(px(3, clock), t.name).toBeGreaterThan(px(2, clock) * 0.9);
+    }
   });
 
   it("damage cells hold two readable digits, or give way to one chip", () => {
