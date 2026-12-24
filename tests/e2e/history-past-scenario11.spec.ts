@@ -65,7 +65,7 @@ test("Scenario 11: history and stats", async ({ page }) => {
   await expect(cards.nth(0).getByTestId("game-card-duration")).toHaveText("1 min");
   await cards.nth(0).click();
   await expect(page.getByTestId("past-game-duration")).toHaveText(
-    "Active 1 min · Wall clock 2 h 01 min",
+    "Playing time 1 min · Start to finish 2 h 01 min",
   );
   await expect(page.getByTestId("past-log").getByTestId("past-log-row").first()).toBeVisible();
   await expectNoSeriousA11yViolations(page);

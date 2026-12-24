@@ -29,6 +29,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          functions: "true" # the build type-checks functions/ as well
       - run: npm run build:test
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -116,6 +118,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          functions: "true" # the build type-checks functions/ as well
       - name: The app (G-LH)
         run: npm run lhci
       - name: The marketing site (95+ in every category)

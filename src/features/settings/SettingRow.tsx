@@ -1,16 +1,18 @@
 "use client";
-/** Renders one registry row with its control (LifeTap settings visual language, SET-015). */
+/**
+ * One registry row (SET-015): title and subtitle on the left, its value on the right. Every row is
+ * the same height; choices that need more room (pictures, a keypad) open a sheet.
+ */
 import { ChevronRight, CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
-import { Button, ChipRow, IconButton, LockBadge, Segmented, Sheet, Toggle } from "@/components/ui";
-import { primaryCounter } from "@/engine";
-import { StartValuePicker } from "@/features/setup/StartValuePicker";
+import { Button, IconButton, Keypad, LockBadge, Sheet, Toggle } from "@/components/ui";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/settings";
 import { cn } from "@/lib/ui/cn";
 // PAY lane (T7.1): a tap on a Pro-locked option opens the paywall instead of applying it.
 import { openPaywall } from "@/lib/entitlements/paywall";
+import { afterOverlayClose } from "./afterOverlayClose";
 import { Select } from "./Select";
 import { CardLayoutPreview, ThumbnailPicker, layoutThumbOptions } from "./Thumbnails";
 import {
@@ -32,20 +34,18 @@ export interface RowHandlers {
   runAction: (action: ActionId) => void;
 }
 
-const BLOCK = new Set(["chips", "segmented", "thumbnails", "startValue"]);
-
-export function SettingRow({
-  def,
-  ctx,
-  handlers,
-}: {
+interface RowProps {
   def: SettingDef;
   ctx: SettingsContext;
   handlers: RowHandlers;
-}) {
-  const [help, setHelp] = useState(false);
+}
+
+const CUSTOM = "custom";
+
+export function SettingRow({ def, ctx, handlers }: RowProps) {
+  const [sheet, setSheet] = useState<"help" | "choose" | null>(null);
+  const close = () => setSheet(null);
   const title = settingTitle(def, ctx);
-  const subtitle = settingSubtitle(def, ctx);
   const disabledKey = def.disabledIf?.(ctx) ?? null;
   const disabled = disabledKey !== null;
   const value = def.get?.(ctx);
@@ -56,8 +56,6 @@ export function SettingRow({
   const c = def.control;
   const testId = `setting-${def.id}`;
   const controlId = `${testId}-control`;
-  const anyLocked =
-    (c.kind === "chips" || c.kind === "select") && c.options(ctx).some((o) => o.locked);
   /** PAY (T7.1): locked options stay tappable and open the paywall instead of applying. */
   const choose = (opts: ChoiceOption[], v: SettingValue) => {
     const opt = opts.find((o) => String(o.value) === String(v));
@@ -65,74 +63,76 @@ export function SettingRow({
     if (opt.locked) openPaywall(opt.lockFeature ?? null);
     else set(opt.value);
   };
+  const select = (opts: ChoiceOption[], onChange: (v: string) => void) => (
+    <Select
+      label={title}
+      value={String(value ?? "")}
+      options={opts.map((o) => ({
+        value: String(o.value),
+        label: o.label,
+        disabled: o.disabled && !o.locked,
+      }))}
+      onChange={onChange}
+      disabled={disabled}
+      testId={controlId}
+    />
+  );
+  const opens = (text?: string) => (
+    <span className="flex shrink-0 items-center gap-1 text-fg-muted">
+      {text && <span className="max-w-36 truncate">{text}</span>}
+      <ChevronRight aria-hidden size={20} />
+    </span>
+  );
 
-  let inline: ReactNode = null;
-  let block: ReactNode = null;
-  let rowAction: (() => void) | null = null;
+  let control: ReactNode = null;
+  /** The whole row is one button / one link. */
+  let onTap: (() => void) | null = null;
   let href: string | null = null;
+  let locked = false;
+  let chooser: ReactNode = null;
 
   switch (c.kind) {
     case "toggle":
-      inline = (
+      control = (
         <Toggle
           label={title}
           checked={Boolean(value)}
-          onChange={(v) => set(v)}
+          onChange={set}
           disabled={disabled}
           testId={controlId}
         />
       );
       break;
-    case "select":
-      inline = (
-        <Select
-          label={title}
-          value={String(value ?? "")}
-          options={c.options(ctx).map((o) => ({
-            value: String(o.value),
-            label: o.label,
-            disabled: o.disabled && !o.locked,
-          }))}
-          onChange={(v) => choose(c.options(ctx), v)}
-          disabled={disabled}
-          testId={controlId}
+    case "select": {
+      const opts = c.options(ctx);
+      locked = opts.some((o) => o.locked);
+      control = select(opts, (v) => choose(opts, v));
+      break;
+    }
+    case "startValue": {
+      const values = [...new Set([...(ctx.preset.quickStartValues ?? []), Number(value)])].sort(
+        (a, b) => a - b,
+      );
+      const opts: ChoiceOption[] = [
+        ...values.map((v) => ({ value: v, label: String(v) })),
+        { value: CUSTOM, label: t("shell.settings.custom") },
+      ];
+      control = select(opts, (v) => (v === CUSTOM ? setSheet("choose") : set(Number(v))));
+      chooser = (
+        <Keypad
+          mode="set"
+          initial={String(value)}
+          testId={`${controlId}-keypad`}
+          submitLabel={t("common.confirm")}
+          onSubmit={(r) => {
+            close();
+            // A structural change asks to confirm in a sheet of its own.
+            if (r.op === "set" && r.value > 0) afterOverlayClose(() => set(r.value));
+          }}
         />
       );
       break;
-    case "info":
-      inline = (
-        <span className="text-base text-fg-muted tabular" data-testid={controlId}>
-          {String(value ?? "")}
-        </span>
-      );
-      break;
-    case "chips":
-      block = (
-        <ChipRow
-          label={title}
-          value={(value as string | number | undefined) ?? null}
-          options={c.options(ctx).map((o) => ({
-            value: o.value,
-            label: o.label,
-            locked: o.locked,
-            disabled: disabled || (o.disabled && !o.locked),
-          }))}
-          onChange={(v) => choose(c.options(ctx), v)}
-          testId={controlId}
-        />
-      );
-      break;
-    case "segmented":
-      block = (
-        <Segmented
-          label={title}
-          value={String(value ?? "")}
-          options={c.options(ctx).map((o) => ({ value: String(o.value), label: o.label }))}
-          onChange={(v) => set(v)}
-          testId={controlId}
-        />
-      );
-      break;
+    }
     case "thumbnails": {
       const options = c.options(ctx).map((o) => {
         const spec = o.preview;
@@ -144,129 +144,118 @@ export function SettingRow({
           );
         return { value: String(o.value), label: o.label, preview };
       });
-      block = (
+      control = opens(options.find((o) => o.value === String(value))?.label);
+      onTap = () => setSheet("choose");
+      chooser = (
         <ThumbnailPicker
           label={title}
           value={String(value ?? "")}
           options={options}
-          onChange={(v) => set(v)}
-          testId={controlId}
-        />
-      );
-      break;
-    }
-    case "startValue": {
-      const primary = primaryCounter(ctx.preset);
-      block = (
-        <StartValuePicker
-          label={title}
-          values={ctx.preset.quickStartValues ?? [primary.start]}
-          value={Number(value ?? primary.start)}
-          onChange={(v) => set(v)}
+          onChange={(v) => {
+            set(v);
+            close();
+          }}
           testId={controlId}
         />
       );
       break;
     }
     case "preset":
-      inline = (
-        <span className="flex items-center gap-1 text-fg-muted">
-          <span className="max-w-[9rem] truncate">{ctx.preset.name}</span>
-          <ChevronRight aria-hidden />
-        </span>
-      );
-      rowAction = handlers.openPresetPicker;
+      control = opens(ctx.preset.name);
+      onTap = handlers.openPresetPicker;
       break;
     case "subpage":
-      inline = <ChevronRight aria-hidden className="text-fg-muted" />;
-      rowAction = () => handlers.openSubPage(c.page);
+      control = opens();
+      onTap = () => handlers.openSubPage(c.page);
       break;
     case "link":
-      inline = disabled ? null : <ChevronRight aria-hidden className="text-fg-muted" />;
+      control = disabled ? null : opens();
       href = disabled ? null : c.href;
       break;
     case "action":
-      inline = disabled ? null : (
-        <Button size="sm" onClick={() => handlers.runAction(c.action)} data-testid={controlId}>
+      control = disabled ? null : (
+        <Button
+          size="sm"
+          className="min-h-11"
+          onClick={() => handlers.runAction(c.action)}
+          data-testid={controlId}
+        >
           {t(`shell.settings.action.${c.action}`)}
         </Button>
       );
       break;
   }
+  if (disabled) onTap = null;
 
-  const helpButton = def.helpKey ? (
-    <IconButton
-      label={t("shell.settings.help", { title })}
-      onClick={() => setHelp(true)}
-      data-testid={`${testId}-help`}
-      className="-my-3"
-    >
-      <CircleHelp aria-hidden size={20} className="text-fg-muted" />
-    </IconButton>
-  ) : null;
-  const inlineHelp = !(rowAction && !disabled) && !href;
-
-  const head = (
+  const text = (
     <span className="flex min-w-0 flex-1 flex-col text-left">
       <span
         className={cn(
-          "flex flex-wrap items-center gap-2 text-lg leading-tight",
+          "flex items-center gap-2 leading-tight",
           disabled ? "text-fg-muted" : "text-fg",
         )}
       >
         {title}
-        {disabledKey && (
-          <span className="rounded-full bg-surface-3 px-2 py-0.5 text-xs text-fg-muted">
-            {t(disabledKey)}
-          </span>
+        {locked && <LockBadge />}
+        {def.helpKey && !onTap && !href && (
+          <IconButton
+            label={t("shell.settings.help", { title })}
+            onClick={() => setSheet("help")}
+            data-testid={`${testId}-help`}
+            className="-my-3 -ml-3 shrink-0"
+          >
+            <CircleHelp aria-hidden size={18} className="text-fg-muted" />
+          </IconButton>
         )}
-        {anyLocked && <LockBadge />}
-        {inlineHelp && helpButton}
       </span>
-      <span className="text-sm leading-snug text-fg-muted">{subtitle}</span>
+      <span className="mt-0.5 text-[0.8125rem] leading-snug text-fg-muted">
+        {disabledKey ? t(disabledKey) : settingSubtitle(def, ctx)}
+      </span>
     </span>
   );
-
-  const rowCls = "flex min-h-16 w-full items-center gap-3 py-2";
+  const row = "flex min-h-14 min-w-0 flex-1 items-center gap-3 py-1";
+  const tappable = cn(row, "rounded-xl hover:bg-surface/60");
 
   return (
     <div
       data-testid={testId}
       data-disabled={disabled ? "1" : "0"}
-      className="border-b border-border/50"
+      className="flex items-center border-b border-border/50"
     >
-      {rowAction && !disabled ? (
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={rowAction}
-            className={cn(rowCls, "rounded-xl hover:bg-surface/60")}
-            data-testid={controlId}
-          >
-            {head}
-            {inline}
-          </button>
-          {helpButton}
-        </div>
-      ) : href ? (
-        <Link
-          href={href}
-          className={cn(rowCls, "rounded-xl hover:bg-surface/60")}
-          data-testid={controlId}
+      {onTap ? (
+        <button
+          type="button"
+          onClick={onTap}
+          className={tappable}
+          data-testid={chooser ? `${controlId}-open` : controlId}
         >
-          {head}
-          {inline}
+          {text}
+          {control}
+        </button>
+      ) : href ? (
+        <Link href={href} className={tappable} data-testid={controlId}>
+          {text}
+          {control}
         </Link>
       ) : (
-        <div className={rowCls}>
-          {head}
-          {inline}
+        <div className={row}>
+          {text}
+          {control}
         </div>
       )}
-      {block && BLOCK.has(c.kind) && <div className="pb-3">{block}</div>}
       {def.helpKey && (
-        <Sheet open={help} onClose={() => setHelp(false)} title={title} testId="setting-help">
+        <Sheet open={sheet === "help"} onClose={close} title={title} testId="setting-help">
           <p className="text-base leading-relaxed">{t(def.helpKey)}</p>
+        </Sheet>
+      )}
+      {chooser && (
+        <Sheet
+          open={sheet === "choose"}
+          onClose={close}
+          title={title}
+          testId={`${controlId}-sheet`}
+        >
+          {chooser}
         </Sheet>
       )}
     </div>

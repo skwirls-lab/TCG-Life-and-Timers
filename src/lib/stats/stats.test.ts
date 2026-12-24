@@ -294,7 +294,7 @@ describe("filter (HIST-024)", () => {
     expect(applyFilter(R, { startValues: [20] })).toHaveLength(8);
     expect(applyFilter(R, { timer: "on" })).toHaveLength(9);
     expect(applyFilter(R, { timer: "off" })).toHaveLength(17);
-    expect(applyFilter(R, { winnerOnly: true })).toHaveLength(23);
+    expect(applyFilter(R, { outcome: "win" })).toHaveLength(23);
     // Days 1..3 (endedAt = base + day): from inclusive, to exclusive.
     expect(ids(applyFilter(R, { from: FIXTURE_BASE + DAY, to: FIXTURE_BASE + 4 * DAY }))).toEqual([
       "a1",
@@ -313,7 +313,7 @@ describe("filter (HIST-024)", () => {
       decks: ["d:1"],
       startValues: [40],
       timer: "on" as const,
-      winnerOnly: true,
+      outcome: "win" as const,
       includeDefaultNames: true,
     };
     expect(activeFilterKeys(f)).toEqual([
@@ -324,7 +324,7 @@ describe("filter (HIST-024)", () => {
       "decks",
       "startValues",
       "timer",
-      "winnerOnly",
+      "outcome",
       "includeDefaultNames",
     ]);
     expect(activeFilterKeys({ presetIds: [] })).toEqual([]);

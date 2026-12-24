@@ -329,7 +329,7 @@ describe("document validation (SEC-003)", () => {
   });
 });
 
-describe("game records are write-once (SYNC-003)", () => {
+describe("game records stay as played, except for corrections (SYNC-003)", () => {
   const path = "users/alice/games/g1";
 
   // @req SYNC-003
@@ -345,5 +345,28 @@ describe("game records are write-once (SYNC-003)", () => {
   it("rejects edits to a stored record", async () => {
     await assertSucceeds(setDoc(doc(alice(), path), valid.game()));
     await assertFails(setDoc(doc(alice(), path), { ...valid.game(), durationMs: 1 }));
+    const { log: _log, ...noLog } = valid.game() as Record<string, unknown>;
+    await setDoc(doc(alice(), path), { ...noLog, log: "x" });
+    await assertFails(setDoc(doc(alice(), path), noLog));
+  });
+
+  // @req SYNC-003 @req HIST-035
+  it("lets the owner correct who played, their decks and the result", async () => {
+    await assertSucceeds(setDoc(doc(alice(), path), { ...valid.game(), log: "x" }));
+    const seats = [
+      { name: "Bob", winner: false, place: 1 },
+      { name: "Dana", winner: false, place: 1, profileId: "p1", deckName: "Goblins" },
+    ];
+    await assertSucceeds(setDoc(doc(alice(), path), { ...valid.game(), log: "y", seats }));
+    await assertFails(
+      setDoc(doc(alice(), path), { ...valid.game(), log: "y", seats: [{ name: "A" }] }),
+    );
+    await assertFails(setDoc(doc(bob(), path), { ...valid.game(), log: "y", seats }));
+    // Not together with a delete, and never after one.
+    await assertFails(setDoc(doc(alice(), path), { ...valid.game(), log: "z", deleted: true }));
+    await assertSucceeds(
+      setDoc(doc(alice(), path), { ...valid.game(), log: "y", seats, deleted: true }),
+    );
+    await assertFails(setDoc(doc(alice(), path), { ...valid.game(), log: "y", seats: [seats[0]] }));
   });
 });

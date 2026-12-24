@@ -105,3 +105,48 @@ export function salesStatus(
   if (purchasablePlans(plans).length === 0) return "pricesMissing";
   return "ready";
 }
+
+/** A display price taken apart: "$1.99" → { prefix: "$", value: 1.99, decimals: 2, … }. */
+interface Money {
+  prefix: string;
+  value: number;
+  suffix: string;
+  decimals: number;
+  comma: boolean;
+}
+
+function parseMoney(display: string): Money | null {
+  const m = /^([^\d]*)(\d+)(?:([.,])(\d{1,2}))?([^\d]*)$/.exec(display.trim());
+  if (!m) return null;
+  const [, prefix = "", whole = "0", sep, cents = "", suffix = ""] = m;
+  const value = Number(`${whole}.${cents || "0"}`);
+  return value > 0 ? { prefix, value, suffix, decimals: cents.length, comma: sep === "," } : null;
+}
+
+export interface YearlySaving {
+  /** Whole percent off twelve monthly payments, rounded down. */
+  percent: number;
+  /** The yearly price per month, written like the other prices ("$1.67"). */
+  perMonth: string;
+}
+
+/**
+ * What Yearly saves compared to twelve months of Monthly, from the prices on the cards. Null when
+ * that can't be said: a plan is missing, the prices aren't comparable, or there is no saving.
+ */
+export function yearlySaving(plans: readonly Plan[]): YearlySaving | null {
+  const money = (id: PlanId) => {
+    const plan = plans.find((p) => p.id === id);
+    return plan ? parseMoney(plan.display) : null;
+  };
+  const month = money("monthly");
+  const year = money("yearly");
+  if (!month || !year || month.prefix !== year.prefix || month.suffix !== year.suffix) return null;
+  const percent = Math.floor((1 - year.value / (month.value * 12)) * 100);
+  if (percent < 1) return null;
+  const amount = (year.value / 12).toFixed(Math.max(year.decimals, month.decimals));
+  return {
+    percent,
+    perMonth: `${year.prefix}${year.comma || month.comma ? amount.replace(".", ",") : amount}${year.suffix}`,
+  };
+}

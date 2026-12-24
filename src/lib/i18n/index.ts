@@ -33,6 +33,7 @@ import type profiles from "@/i18n/en/profiles.json";
 import type settings from "@/i18n/en/settings.json";
 import type setup from "@/i18n/en/setup.json";
 import type table from "@/i18n/en/table.json";
+import type share from "@/i18n/en/share.json";
 import type timerSettings from "@/i18n/en/timerSettings.json";
 import type tools from "@/i18n/en/tools.json";
 
@@ -59,6 +60,7 @@ type ScopedDictionaries = [
   typeof settings,
   typeof setup,
   typeof table,
+  typeof share,
   typeof timerSettings,
   typeof tools,
 ];

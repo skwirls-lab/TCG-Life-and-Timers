@@ -243,6 +243,36 @@ p {
   display: none;
 }
 
+/* Small phones: the header keeps to one line whatever font the phone uses. */
+.top-row {
+  min-width: 0;
+}
+
+.brand {
+  min-width: 0;
+}
+
+.brand span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 359px) {
+  .top-row,
+  .brand {
+    gap: 0.5rem;
+  }
+
+  .brand {
+    font-size: 1rem;
+  }
+
+  .nav .btn-small {
+    white-space: nowrap;
+    padding-inline: 0.75rem;
+  }
+}
+
 @media (min-width: 640px) {
   .nav-extra {
     display: list-item;
@@ -262,7 +292,7 @@ p {
   color: var(--accent-fg);
   font-weight: 700;
   text-decoration: none;
-  white-space: nowrap;
+  text-align: center;
 }
 
 .btn:hover {

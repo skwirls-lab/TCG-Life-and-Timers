@@ -178,11 +178,18 @@ service cloud.firestore {
         allow read, delete: if isOwner(uid);
         // History sync is Pro when the paywall is enabled (B-4, PRD §17.2).
         allow create: if isOwner(uid) && pathIdOk(gameId) && validGame() && proOrFree(uid);
-        // Write-once (SYNC-003): re-sends and tombstones may only touch updatedAt / deleted, and a
-        // tombstone is never resurrected (B-9).
-        allow update: if isOwner(uid) && validGame()
-          && data().diff(resource.data).affectedKeys().hasOnly(['updatedAt', 'deleted'])
-          && notResurrected();
+        // A stored game stays as it was played (SYNC-003). Re-sends and tombstones only touch
+        // updatedAt / deleted; "Edit game" may correct the seats (who played, decks, the result)
+        // and the snapshot with them, never drop the snapshot. Like storing one, that is Pro.
+        // A tombstone is never resurrected (B-9).
+        function touches(keys) {
+          return data().diff(resource.data).affectedKeys().hasOnly(keys);
+        }
+        allow update: if isOwner(uid) && validGame() && notResurrected()
+          && (touches(['updatedAt', 'deleted'])
+            || (touches(['updatedAt', 'seats', 'log'])
+              && ('log' in data() || !('log' in resource.data))
+              && proOrFree(uid)));
       }
 
       match /art/{artId} {

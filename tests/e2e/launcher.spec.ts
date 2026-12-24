@@ -38,6 +38,7 @@ test("theme setting is applied to the document", async ({ page }) => {
   await page.goto("/settings");
   await pageReady(page);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect(page.getByTestId("settings-scope")).toContainText("next"); // hydrated
   await page.getByTestId("setting-theme-control").selectOption("light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.goto("/");

@@ -2,7 +2,7 @@
 /**
  * HIST-020 Game detail: read-only standings, event log and life chart of a past game (reusing the
  * current-game formatters and chart with the decoded snapshot), Rematch with same setup, Edit
- * (HIST-035: winner, names, deck) and Delete.
+ * (HIST-035, ./EditGameSheet) and Delete.
  */
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -19,20 +19,16 @@ import {
   type Tone,
 } from "@/features/history-current/format";
 import { startNewGame } from "@/features/setup/startGame";
+import { ShareResultButton } from "@/features/share-card";
 import { getAnyPreset } from "@/lib/customPresets";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/historyPast";
 import "@/lib/i18n/scoped/history";
-import {
-  decodeLog,
-  deleteRecord,
-  updateRecord,
-  type GameRecord,
-  type RecordEdit,
-} from "@/lib/records";
+import { correctedGame, decodeLog, deleteRecord, type GameRecord } from "@/lib/records";
 import { leavePage } from "@/lib/nav/useUpNavigation";
 import { cn } from "@/lib/ui/cn";
 import { causeText, dateText, durationText, outcomeText } from "./format";
+import { EditGameSheet } from "./EditGameSheet";
 import { BackButton, Card, Section } from "./parts";
 
 const CHIP: Record<Tone, string> = {
@@ -159,106 +155,6 @@ export async function rematchConfig(
   };
 }
 
-function EditSheet({ record, onClose }: { record: GameRecord; onClose: () => void }) {
-  const show = useSnackbar((s) => s.show);
-  const initial = record.winners[0] ?? (record.outcome === "draw" ? "draw" : "none");
-  const [winner, setWinner] = useState<string>(initial);
-  const [names, setNames] = useState<Record<string, string>>(
-    Object.fromEntries(record.players.map((p) => [p.seatId, p.name])),
-  );
-  const [decks, setDecks] = useState<Record<string, string>>(
-    Object.fromEntries(record.players.map((p) => [p.seatId, p.deckName ?? ""])),
-  );
-  const save = async () => {
-    const edit: RecordEdit = { names };
-    if (winner === "draw") Object.assign(edit, { winners: [], outcome: "draw" });
-    else if (winner === "none") Object.assign(edit, { winners: [], outcome: "none" });
-    else edit.winners = [winner];
-    edit.decks = {};
-    for (const p of record.players) {
-      const name = decks[p.seatId]?.trim() ?? "";
-      if (name !== (p.deckName ?? "")) {
-        edit.decks[p.seatId] = name
-          ? { ...(p.deckId ? { deckId: p.deckId } : {}), deckName: name }
-          : {};
-      }
-    }
-    await updateRecord(record.id, edit);
-    show({ message: t("historyPast.edit.saved") });
-    onClose();
-  };
-  const options = [
-    ...record.players.map((p) => ({ value: p.seatId, label: p.name })),
-    { value: "draw", label: t("historyPast.who.draw") },
-    { value: "none", label: t("historyPast.who.none") },
-  ];
-  return (
-    <Sheet open onClose={onClose} title={t("historyPast.edit.title")} testId="edit-game">
-      <fieldset>
-        <legend className="mb-2 text-fg-muted">{t("historyPast.edit.winner")}</legend>
-        <div
-          className="flex flex-wrap gap-2"
-          role="radiogroup"
-          aria-label={t("historyPast.edit.winner")}
-        >
-          {options.map((o) => (
-            <button
-              key={o.value}
-              type="button"
-              role="radio"
-              aria-checked={winner === o.value}
-              onClick={() => setWinner(o.value)}
-              data-testid={`edit-winner-${o.value}`}
-              className={cn(
-                "min-h-12 rounded-full px-4",
-                winner === o.value ? "bg-surface-3 ring-2 ring-accent" : "bg-surface-2",
-              )}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-      </fieldset>
-      <div className="mt-4 flex flex-col gap-3">
-        {record.players.map((p, i) => (
-          <div key={p.seatId} className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              {t("historyPast.edit.name", { n: i + 1 })}
-              <input
-                value={names[p.seatId] ?? ""}
-                maxLength={40}
-                onChange={(e) => setNames((s) => ({ ...s, [p.seatId]: e.target.value }))}
-                className="min-h-12 rounded-xl bg-surface-2 px-3 text-base text-fg"
-                data-testid={`edit-name-${i}`}
-              />
-            </label>
-            <label className="flex flex-col gap-1 text-sm text-fg-muted">
-              {t("historyPast.edit.deck", { n: i + 1 })}
-              <input
-                value={decks[p.seatId] ?? ""}
-                maxLength={60}
-                onChange={(e) => setDecks((s) => ({ ...s, [p.seatId]: e.target.value }))}
-                className="min-h-12 rounded-xl bg-surface-2 px-3 text-base text-fg"
-                data-testid={`edit-deck-${i}`}
-              />
-            </label>
-          </div>
-        ))}
-      </div>
-      <p className="mt-3 text-sm text-fg-muted">{t("historyPast.edit.hint")}</p>
-      <Button
-        className="mt-3"
-        block
-        variant="primary"
-        onClick={() => void save()}
-        data-testid="edit-save"
-      >
-        {t("historyPast.edit.save")}
-      </Button>
-    </Sheet>
-  );
-}
-
 interface Props {
   record: GameRecord;
   number: number;
@@ -268,18 +164,21 @@ interface Props {
 export function GameDetail({ record: r, number, onBack }: Props) {
   const router = useRouter();
   const show = useSnackbar((s) => s.show);
-  const [snapshot, setSnapshot] = useState<Game | null | undefined>(undefined);
+  const [stored, setStored] = useState<Game | null | undefined>(undefined);
   const [view, setView] = useState<"list" | "chart">("list");
   const [confirm, setConfirm] = useState(false);
   const [editing, setEditing] = useState(false);
 
   useEffect(() => {
     let alive = true;
-    void decodeLog(r.log).then((g) => alive && setSnapshot(g));
+    void decodeLog(r.log).then((g) => alive && setStored(g));
     return () => {
       alive = false;
     };
   }, [r.log]);
+
+  // With the players as they were corrected afterwards (log, chart and rematch).
+  const snapshot = stored && correctedGame(stored, r);
 
   const players = [...r.players].sort(
     (a, b) => (a.place ?? 99) - (b.place ?? 99) || a.seatIndex - b.seatIndex,
@@ -348,17 +247,21 @@ export function GameDetail({ record: r, number, onBack }: Props) {
                 )}
                 data-testid="past-standing"
               >
-                <span aria-hidden className="h-16 w-1.5 shrink-0" style={{ background: p.color }} />
+                <span
+                  aria-hidden
+                  className="w-1.5 shrink-0 self-stretch"
+                  style={{ background: p.color }}
+                />
                 <span className="w-8 shrink-0 text-fg-muted tabular">
                   {p.place !== undefined ? t("historyPast.detail.place", { place: p.place }) : ""}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="flex items-center gap-2 truncate text-lg">
-                    {p.name}
+                <span className="flex min-w-0 flex-1 flex-col py-2">
+                  <span className="flex items-center gap-2 text-lg leading-tight">
+                    <span className="truncate">{p.name}</span>
                     {p.winner && (
                       <Trophy
                         size={16}
-                        className="text-warning"
+                        className="shrink-0 text-warning"
                         role="img"
                         aria-label={t("history.winner")}
                       />
@@ -397,8 +300,9 @@ export function GameDetail({ record: r, number, onBack }: Props) {
         </ul>
       </Section>
 
-      <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="mt-5 grid grid-cols-2 gap-2">
         <Button
+          className="col-span-2"
           variant="primary"
           icon={<RotateCcw size={18} aria-hidden />}
           onClick={() => void rematch()}
@@ -406,6 +310,7 @@ export function GameDetail({ record: r, number, onBack }: Props) {
         >
           {t("historyPast.detail.rematch")}
         </Button>
+        <ShareResultButton record={r} />
         <Button
           icon={<Pencil size={18} aria-hidden />}
           onClick={() => setEditing(true)}
@@ -414,7 +319,8 @@ export function GameDetail({ record: r, number, onBack }: Props) {
           {t("historyPast.detail.edit")}
         </Button>
         <Button
-          variant="danger"
+          className="col-span-2 text-danger-text!"
+          variant="ghost"
           icon={<Trash2 size={18} aria-hidden />}
           onClick={() => setConfirm(true)}
           data-testid="past-delete"
@@ -473,7 +379,7 @@ export function GameDetail({ record: r, number, onBack }: Props) {
           </Button>
         </div>
       </Sheet>
-      {editing && <EditSheet record={r} onClose={() => setEditing(false)} />}
+      {editing && <EditGameSheet record={r} onClose={() => setEditing(false)} />}
     </div>
   );
 }

@@ -18,6 +18,7 @@ import {
   planSettingsApply,
   presetMapper,
   profileMapper,
+  correctedRecord,
   recordMapper,
   settingsToItem,
   setupMapper,
@@ -280,6 +281,87 @@ describe("recordMapper", () => {
       undefined,
     );
     expect(fresh).toMatchObject({ id: "g", schemaVersion: 1, endedAt: 0, presetId: "" });
+  });
+});
+
+describe("a corrected game (SYNC-003, HIST-035)", () => {
+  const seat = { name: "Dana", profileId: "p1", deckId: "d1", deckName: "Goblins" };
+  const row = {
+    id: "g1",
+    schemaVersion: 1,
+    presetId: "mtg.commander",
+    game: "Magic",
+    startedAt: 1000,
+    endedAt: 2000,
+    durationMs: 1000,
+    updatedAt: 2000,
+    presetName: "Commander",
+    outcome: "win",
+    winners: ["s1"],
+    seats: [
+      { ...seat, winner: true, place: 1 },
+      { name: "Josh", winner: false, place: 2 },
+    ],
+    players: [
+      {
+        ...seat,
+        seatId: "s1",
+        identity: "p:p1",
+        winner: true,
+        place: 1,
+        primary: 12,
+        commanders: [],
+      },
+      {
+        seatId: "s2",
+        name: "Josh",
+        identity: "n:josh",
+        winner: false,
+        place: 2,
+        eliminatedOrder: 1,
+        commanders: [],
+      },
+    ],
+  } as unknown as StoredRecord;
+  const incoming = (data: Record<string, unknown>) =>
+    recordMapper.fromItem(
+      { id: "g1", updatedAt: 9000, deleted: false, data: data as never },
+      row,
+    ) as unknown as Record<string, never>;
+
+  it("moves the result to the right person in this device's own detail", () => {
+    const { item } = roundTrip(recordMapper, row);
+    const seats = [
+      { name: "Bob", winner: false, place: 2 },
+      { name: "Josh", winner: true, place: 1 },
+    ];
+    const next = incoming({ ...item.data, seats });
+    expect(next).toMatchObject({ edited: true, updatedAt: 9000, winners: ["s2"], outcome: "win" });
+    expect(next.players).toMatchObject([
+      { name: "Bob", identity: "n:bob", winner: false, primary: 12 },
+      { name: "Josh", identity: "n:josh", winner: true, place: 1 },
+    ]);
+    expect(next.players![0]).not.toHaveProperty("profileId");
+    // It doesn't look like an edit made here.
+    expect(recordMapper.toItem(next as never)?.data).toEqual({ ...item.data, seats });
+  });
+
+  it("a shared first place is a draw", () => {
+    const seats = [
+      { ...seat, winner: false, place: 1 },
+      { name: "Josh", winner: false, place: 1 },
+    ];
+    expect(incoming({ ...row, seats })).toMatchObject({ outcome: "draw", winners: [] });
+  });
+
+  it("only seats and snapshot count as a correction", () => {
+    const known = { game: "Magic", durationMs: 5, seats: [1], log: "L" };
+    expect(correctedRecord({ game: "X", durationMs: 1, seats: [1] }, known)).toEqual(known);
+    expect(correctedRecord({ seats: [2], log: "M" }, known)).toEqual({
+      ...known,
+      seats: [2],
+      log: "M",
+    });
   });
 });
 

@@ -172,6 +172,12 @@ export type ImportParse =
   | { ok: true; records: GameRecord[]; invalid: number }
   | { ok: false; error: "json" | "format" | "empty" };
 
+/** One exported record, checked (null when it doesn't fit). */
+export function parseRecord(item: unknown): GameRecord | null {
+  const parsed = recordSchema.safeParse(item);
+  return parsed.success ? hydrateRecord(parsed.data as Record<string, unknown>) : null;
+}
+
 /** Parse an export file. Invalid entries are counted and skipped. */
 export function parseRecordsJson(text: string): ImportParse {
   let data: unknown;
@@ -194,13 +200,13 @@ export function parseRecordsJson(text: string): ImportParse {
   const seen = new Set<string>();
   let invalid = 0;
   for (const item of list) {
-    const parsed = recordSchema.safeParse(item);
-    if (!parsed.success || seen.has(parsed.data.id)) {
+    const record = parseRecord(item);
+    if (!record || seen.has(record.id)) {
       invalid++;
       continue;
     }
-    seen.add(parsed.data.id);
-    records.push(hydrateRecord(parsed.data as Record<string, unknown>));
+    seen.add(record.id);
+    records.push(record);
   }
   if (records.length === 0 && invalid === 0) return { ok: false, error: "empty" };
   return { ok: true, records, invalid };

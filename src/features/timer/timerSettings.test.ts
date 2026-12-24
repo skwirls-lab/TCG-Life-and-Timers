@@ -22,6 +22,7 @@ function ctx(game: Game | null, pro = true, preset: Preset = commander): Setting
     env: { haptics: true, fullscreen: true, standalone: false },
     can: () => pro,
     version: "0",
+    signedIn: false,
   };
 }
 

@@ -1,5 +1,6 @@
 // /account and /feedback without cloud configuration (normal build): everything local still works.
 // @req AUTH-002 @req AUTH-006 @req A11Y-002
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 
@@ -59,6 +60,54 @@ test.describe("account without cloud config", () => {
     await page.goto("/profiles");
     await expect(page.getByTestId("profiles-page")).toBeVisible();
     await expect(page.getByTestId("profiles-page")).not.toContainText("Guest Gina");
+  });
+
+  // Owner review, feature 8: "Export my data" can be brought back.
+  test("a backup comes back after everything was removed; a wrong file changes nothing", async ({
+    page,
+  }) => {
+    await page.goto("/profiles");
+    await page.getByTestId("profile-new").click();
+    await page.getByTestId("profile-name-input").fill("Guest Gina");
+    await page.getByTestId("profile-save").click();
+    await expect(page.getByTestId("deck-new")).toBeVisible();
+
+    // Settings → Backup leads here.
+    await page.goto("/settings");
+    await page.getByTestId("setting-exportData-control").click();
+    await expect(page).toHaveURL(/\/account#backup$/);
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByTestId("account-export").click(),
+    ]);
+    const backup = readFileSync(await download.path());
+
+    await page.getByTestId("account-remove-data").click();
+    await page.getByTestId("account-remove-confirm").click();
+    await expect(page.getByTestId("account-remove-data")).toContainText("was removed");
+
+    const pick = (body: Buffer) =>
+      page
+        .getByTestId("account-restore-file")
+        .setInputFiles({ name: "backup.json", mimeType: "application/json", buffer: body });
+    await pick(Buffer.from('{"format":"something-else"}'));
+    await expect(page.getByTestId("account-restore")).toContainText("isn't a backup");
+    await expect(page.getByTestId("restore-sheet")).toHaveCount(0);
+
+    await pick(backup);
+    await expect(page.getByTestId("restore-profiles")).toContainText("1 profile");
+    await expect(page.getByTestId("restore-profiles")).toContainText("1 new");
+    await expectNoSeriousA11yViolations(page);
+    await page.getByTestId("restore-confirm").click();
+    await expect(page.getByTestId("account-restore")).toContainText("is restored");
+    // The same file again: nothing is doubled.
+    await pick(backup);
+    await expect(page.getByTestId("restore-note")).toContainText("already on this device");
+    await page.getByTestId("restore-confirm").click();
+
+    await page.goto("/profiles");
+    await expect(page.getByTestId("profiles-page")).toContainText("Guest Gina");
+    await expect(page.locator('[data-testid^="profile-row-"]')).toHaveCount(1);
   });
 
   // @req AUTH-005

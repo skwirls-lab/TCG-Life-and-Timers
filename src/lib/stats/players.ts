@@ -1,8 +1,8 @@
 /**
  * Player & deck stats (HIST-021, HIST-022, HIST-033). Pure functions over records.
  *
- * W/L: a win is a game the identity won; a loss is a game someone else won. Draws and
- * "No winner" games count as games but not as W/L. Win % = W / (W + L) (null when 0).
+ * W/L: a win is a game the identity won; a loss is a game someone else won. A draw is counted on
+ * its own; "No winner" games only count as games. Win % = W / (W + L) (null when 0).
  */
 import { isDefaultIdentity } from "@/lib/records/identity";
 import type { CauseKind, GameRecord, RecordPlayer } from "@/lib/records/types";
@@ -12,6 +12,7 @@ export interface WL {
   games: number;
   wins: number;
   losses: number;
+  draws: number;
   /** 0..1, null without decided games. */
   winPct: number | null;
 }
@@ -28,10 +29,11 @@ function tally(target: WL, r: GameRecord, p: RecordPlayer) {
   target.games++;
   if (p.winner) target.wins++;
   else if (r.outcome === "win") target.losses++;
+  else if (r.outcome === "draw") target.draws++;
   target.winPct = pct(target.wins, target.losses);
 }
 
-const empty = (): WL => ({ games: 0, wins: 0, losses: 0, winPct: null });
+const empty = (): WL => ({ games: 0, wins: 0, losses: 0, draws: 0, winPct: null });
 
 export interface IdentityRow extends WL {
   identity: string;

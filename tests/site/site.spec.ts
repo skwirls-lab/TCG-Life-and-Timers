@@ -200,6 +200,12 @@ test("no horizontal scrolling down to 320 px", async ({ page }) => {
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, path).toBeLessThanOrEqual(0);
+    // A phone with a wide system font (the page uses the phone's own font).
+    const wide = await page.evaluate(() => {
+      document.body.style.letterSpacing = "0.08em";
+      return document.documentElement.scrollWidth - document.documentElement.clientWidth;
+    });
+    expect(wide, `${path}, wide font`).toBeLessThanOrEqual(0);
   }
 });
 

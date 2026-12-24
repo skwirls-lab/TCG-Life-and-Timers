@@ -207,12 +207,12 @@ describe("records repo", () => {
     expect(await enrichPartial(noLog, { db })).toBe(noLog);
     const badLog = hydrateRecord({ ...synced, log: "nope" });
     expect(await enrichPartial(badLog, { db })).toBe(badLog);
-    // No winner remotely → the snapshot's own result.
+    // No winner in the seats: that is the result, whatever the game itself said at its end.
     const none = hydrateRecord({
       ...synced,
       seats: synced.seats.map((s) => ({ ...s, winner: false })),
     });
-    expect((await enrichPartial(none, { db })).winners).toEqual(["s1"]);
+    expect(await enrichPartial(none, { db })).toMatchObject({ winners: [], outcome: "none" });
   });
 });
 

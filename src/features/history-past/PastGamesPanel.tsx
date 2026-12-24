@@ -1,11 +1,12 @@
 "use client";
 /**
  * Past Games (PRD §12.2): sub-tabs Games · Players · Decks · Insights, a Filter bar with chips
- * and Export (⤓). Free-tier gating per §17.2 through `useCan` / `useLimit` (all free today).
+ * and Export (⤓). Free-tier gating per §17.2 through `useCan` / `useLimit`: the stats count every
+ * game for everybody; the free plan opens the most recent games only, whatever the filter.
  */
 import { useMemo, useState } from "react";
 import { Download, History, SlidersHorizontal } from "lucide-react";
-import { IconButton, Tabs } from "@/components/ui";
+import { Button, IconButton, Tabs } from "@/components/ui";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/historyPast";
 import { useCan, useLimit } from "@/lib/entitlements/store";
@@ -22,6 +23,7 @@ import { DeckDetailView, DecksTab } from "./DecksTab";
 import { ExportSheet } from "./ExportSheet";
 import { FilterChips, FilterSheet } from "./FilterSheet";
 import { gameNumbers } from "./format";
+import { GoToGame } from "@/features/history-current/GoToGame";
 import { GameDetail } from "./GameDetail";
 import { GamesTab } from "./GamesTab";
 import { InsightsTab } from "./InsightsTab";
@@ -54,8 +56,13 @@ export function PastGamesPanel() {
   const numbers = useMemo(() => gameNumbers(all ?? []), [all]);
   const names = useMemo(() => identityNames(all ?? []), [all]);
   const opts = { includeDefaultNames: applied.includeDefaultNames === true };
-  // HIST-007: stats only use the games a free user can view (the most recent N).
-  const viewable = Number.isFinite(visibleLimit) ? records.slice(0, visibleLimit) : records;
+  // HIST-007: which games can be opened is decided before the filter, so no date range brings
+  // another game into view.
+  const { open, locked } = useMemo(() => {
+    const viewable = new Set((all ?? []).slice(0, visibleLimit).map((r) => r.id));
+    const inView = records.filter((r) => viewable.has(r.id));
+    return { open: inView, locked: records.length - inView.length };
+  }, [all, records, visibleLimit]);
 
   if (all === null) {
     return (
@@ -72,6 +79,7 @@ export function PastGamesPanel() {
           {t("historyPast.empty")}
         </p>
         <p className="max-w-xs text-fg-muted">{t("historyPast.emptyHint")}</p>
+        <GoToGame />
       </div>
     );
   }
@@ -84,7 +92,7 @@ export function PastGamesPanel() {
   } else if (detail?.kind === "player") {
     body = (
       <PlayerDetailView
-        records={viewable}
+        records={records}
         identity={detail.id}
         opts={opts}
         allowed={canPlayerDetail}
@@ -92,7 +100,7 @@ export function PastGamesPanel() {
       />
     );
   } else if (detail?.kind === "deck") {
-    body = <DeckDetailView records={viewable} deckKey={detail.id} onBack={back} />;
+    body = <DeckDetailView records={records} deckKey={detail.id} onBack={back} />;
   } else {
     body = (
       <>
@@ -133,22 +141,23 @@ export function PastGamesPanel() {
         </div>
         <FilterChips value={filter} names={names} onChange={setFilter} />
         {records.length === 0 ? (
-          <p className="mt-8 text-center text-fg-muted" data-testid="past-no-match">
-            {t("historyPast.noMatch")}
-          </p>
+          <div className="mt-8 flex flex-col items-center gap-3" data-testid="past-no-match">
+            <p className="text-fg-muted">{t("historyPast.noMatch")}</p>
+            <Button onClick={() => setFilter({})}>{t("historyPast.clearFilter")}</Button>
+          </div>
         ) : (
           <div role="tabpanel" aria-label={t(`historyPast.tab.${tab}`)}>
             {tab === "games" && (
               <GamesTab
-                records={records}
+                records={open}
                 numbers={numbers}
-                limit={visibleLimit}
+                locked={locked}
                 onOpen={(id) => setDetail({ kind: "game", id })}
               />
             )}
             {tab === "players" && (
               <PlayersTab
-                records={viewable}
+                records={records}
                 opts={opts}
                 onToggleDefaults={(v) => setFilter((f) => ({ ...f, includeDefaultNames: v }))}
                 onOpen={(id) => setDetail({ kind: "player", id })}
@@ -156,7 +165,7 @@ export function PastGamesPanel() {
             )}
             {tab === "decks" && (
               <DecksTab
-                records={viewable}
+                records={records}
                 opts={opts}
                 allowed={canDecks}
                 previewCount={deckPreview}
@@ -164,7 +173,7 @@ export function PastGamesPanel() {
               />
             )}
             {tab === "insights" && (
-              <InsightsTab records={viewable} opts={opts} allowed={canInsights} />
+              <InsightsTab records={records} opts={opts} allowed={canInsights} />
             )}
           </div>
         )}

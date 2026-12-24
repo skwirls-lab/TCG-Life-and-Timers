@@ -15,6 +15,7 @@ import { cn } from "@/lib/ui/cn";
 import { useGameStore } from "@/state/gameStore";
 import { EventLog } from "./EventLog";
 import { formatDuration, formatRelativeStart, headerView } from "./format";
+import { GoToGame } from "./GoToGame";
 import { LifeChart } from "./LifeChart";
 
 /** Wall clock that ticks every `ms` (0 until mounted, so render stays pure). */
@@ -104,7 +105,7 @@ function HeaderCard({ game, now }: { game: Game; now: number }) {
               })}
             </li>
           ))}
-          <li>{t("history.detail.timer", { mode: game.timer.mode })}</li>
+          <li>{t("history.detail.timer", { mode: t(`timer.mode.${game.timer.mode}`) })}</li>
           <li>
             {t("history.detail.turnTracking", {
               state: t(game.options.turnTracking ? "history.on" : "history.off"),
@@ -224,6 +225,7 @@ export function CurrentGamePanel() {
           <>
             <p className="text-xl">{t("history.empty")}</p>
             <p className="text-fg-muted">{t("history.emptyHint")}</p>
+            <GoToGame />
           </>
         ) : (
           <p className="text-fg-muted">{t("history.loading")}</p>

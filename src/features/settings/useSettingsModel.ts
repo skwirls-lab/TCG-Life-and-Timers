@@ -1,6 +1,7 @@
 "use client";
 /**
- * Settings page state: which game-scope draft is being edited (active game vs next game), and how
+ * Settings page state: which game-scope draft is being edited (the game in progress, or the next
+ * game's defaults: also once the last game has ended, so a finished game is never changed), and how
  * changes are applied (SET-011 structural confirm + re-create, live SET_OPTION, app patches,
  * SET-012 save/restore preset defaults).
  */
@@ -12,6 +13,7 @@ import { startNewGame } from "@/features/setup/startGame";
 import { applyTimerPatch } from "@/features/timer/timerSettings";
 import { afterOverlayClose } from "./afterOverlayClose";
 import { fullscreenSupported, isStandalone } from "@/lib/device/fullscreen";
+import { useAuth } from "@/lib/auth/store";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { can } from "@/lib/entitlements/policy";
 import { t } from "@/lib/i18n";
@@ -80,11 +82,15 @@ export interface SettingsModel {
 }
 
 export function useSettingsModel(): SettingsModel {
-  const game = useGameStore((s) => s.session?.game ?? null);
+  const game = useGameStore((s) => {
+    const g = s.session?.game;
+    return g && g.status !== "ended" ? g : null;
+  });
   const dispatch = useGameStore((s) => s.dispatch);
   const app = useSettingsStore((s) => s.settings);
   const entitlements = useEntitlements();
   const env = useDeviceEnv();
+  const signedIn = useAuth((s) => !!s.user && !s.user.isAnonymous);
   const show = useSnackbar((s) => s.show);
 
   // Next-game mode (no active game): which preset, and its draft.
@@ -127,6 +133,7 @@ export function useSettingsModel(): SettingsModel {
     env,
     can: (f) => can(entitlements, f),
     version: pkg.version,
+    signedIn,
   };
 
   const persistNext = useCallback((d: GameDraft) => {

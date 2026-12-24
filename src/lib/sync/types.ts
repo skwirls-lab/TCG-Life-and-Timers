@@ -89,8 +89,12 @@ export interface CollectionSpec {
   name: string;
   local: LocalAdapter;
   remote: RemoteAdapter;
-  /** Write-once documents (game records, SYNC-003): only creates and tombstones are pushed. */
-  writeOnce?: boolean;
+  /**
+   * Documents that stay as they were first stored except for a correction (game records,
+   * SYNC-003): what a local version amounts to, given the version both sides know. Anything it
+   * leaves as it is in `known` never counts as a change.
+   */
+  correct?(local: JsonObject, known: JsonObject): JsonObject;
   /** Documents are never deleted (users/{uid}): a missing local item means "nothing to push". */
   noDeletes?: boolean;
   /**

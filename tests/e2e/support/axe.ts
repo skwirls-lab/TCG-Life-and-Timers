@@ -1,8 +1,20 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page } from "@playwright/test";
 
+/** Colours are only final once fades and slides have ended (endless animations don't count). */
+async function animationsSettled(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    const running = document
+      .getAnimations()
+      .filter((a) => Number.isFinite(a.effect?.getComputedTiming().endTime));
+    const limit = new Promise((resolve) => setTimeout(resolve, 2000));
+    await Promise.race([Promise.allSettled(running.map((a) => a.finished)), limit]);
+  });
+}
+
 /** G-A11Y: fail on serious or critical axe violations. */
 export async function expectNoSeriousA11yViolations(page: Page, opts: { exclude?: string[] } = {}) {
+  await animationsSettled(page);
   let builder = new AxeBuilder({
     page: page as unknown as ConstructorParameters<typeof AxeBuilder>[0]["page"],
   }).withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"]);

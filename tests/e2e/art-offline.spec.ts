@@ -52,11 +52,18 @@ test.describe("offline art", () => {
                 r.onsuccess = () => resolve(r.result as T[]);
                 r.onerror = () => reject(r.error);
               });
-            const art = await get<{ meta: { source?: string; url?: string }; blob: Blob }>("art");
+            const art = await get<{
+              meta: { source?: string; url?: string };
+              blob?: Blob;
+              bytes?: ArrayBuffer;
+            }>("art");
             const games = await get<{ game: { seats: { art?: { value: string } }[] } }>("games");
             db.close();
             return {
-              copy: art.some((a) => a.meta.source === "scryfall" && a.blob.size > 0),
+              copy: art.some(
+                (a) =>
+                  a.meta.source === "scryfall" && (a.blob?.size ?? a.bytes?.byteLength ?? 0) > 0,
+              ),
               saved: games.some((g) => g.game.seats[0]?.art?.value?.includes("fe368d57")),
             };
           }),
