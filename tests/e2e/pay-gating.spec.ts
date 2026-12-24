@@ -3,6 +3,7 @@
 // @req PAY-001 @req PAY-002 @req PAY-004 @req ART-007 @req A11Y-002
 import { expect, test, type Page } from "@playwright/test";
 import { menuTap } from "./support/menu";
+import { pageReady } from "./support/ready";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { gotoHarness, openSeatMenu } from "./support/seatHarness";
 
@@ -55,6 +56,7 @@ test.describe("paywall enabled (pw=1, free user)", () => {
     await expect(page.getByTestId("paywall")).toHaveCount(0);
 
     await page.goto("/settings");
+    await pageReady(page);
     await page.getByTestId("setting-players-control").selectOption("8");
     await expectPaywall(page, "players7to8");
     await closePaywall(page);

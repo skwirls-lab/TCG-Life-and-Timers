@@ -7,7 +7,10 @@ import * as fs from "firebase/firestore";
 import { deleteProfile, saveDeck, saveProfile } from "@/lib/profiles/repo";
 import { createSetup, deleteSetup, getSetup, renameSetup } from "@/lib/setups/repo";
 import type { SetupDraft } from "@/lib/setups/types";
+import { createGame, reduce, seededRng } from "@/engine";
 import { setSetting } from "@/lib/db";
+import { createRecord, enrichPartial, getRecord, saveRecord, updateRecord } from "@/lib/records";
+import { getBuiltInPreset } from "@/presets";
 import { snapshotLocal } from "@/lib/account/localData";
 import { executeMerge, planMerge } from "@/lib/account/merge";
 import { fetchRemoteItems, remoteAdapters } from "@/lib/sync/firestoreRemote";
@@ -171,7 +174,7 @@ describe("sync across two devices of the same user (emulator)", () => {
   });
 
   // @req SYNC-003
-  it("game records sync write-once when history sync is on", async () => {
+  it("game records sync when history sync is on", async () => {
     const email = uniqueEmail("records");
     const a = await dev(email);
     const b = await dev(email);
@@ -196,6 +199,62 @@ describe("sync across two devices of the same user (emulator)", () => {
     );
     await new Promise((r) => setTimeout(r, 300));
     expect(await b.db.records.count()).toBe(0); // history sync off on B
+  });
+
+  // @req SYNC-003 @req HIST-035
+  it("a corrected game reaches the other device: player, deck, commander, result", async () => {
+    const email = uniqueEmail("correct");
+    const a = await dev(email);
+    const b = await dev(email);
+    await a.startSync({ historySync: true });
+    await b.startSync({ historySync: true });
+    const rng = seededRng(1);
+    let game = createGame(
+      {
+        preset: getBuiltInPreset("mtg.commander")!,
+        players: 2,
+        seats: [
+          { name: "Dana", profileId: "p1", deckId: "d1", commanders: ["Krenko, Mob Boss"] },
+          { name: "Josh" },
+        ],
+      },
+      rng,
+      Date.now() - 60_000,
+    );
+    const [first, second] = game.seats.map((s) => s.id) as [string, string];
+    game = reduce(game, { type: "ELIMINATE", seatId: second, now: Date.now() }, { rng });
+    await saveRecord(await createRecord(game, { now: Date.now() }), { db: a.db });
+
+    const onB = () => getRecord(game.id, { db: b.db });
+    const arrived = await until(onB, (r) => r !== undefined);
+    await enrichPartial(arrived!, { db: b.db });
+    expect((await onB())!.players[0]).toMatchObject({ identity: "p:p1", winner: true });
+
+    await updateRecord(
+      game.id,
+      {
+        names: { [first]: "Bob" },
+        commanders: { [first]: ["Kaalia of the Vast"] },
+        winners: [],
+        outcome: "draw",
+      },
+      { db: a.db },
+    );
+    const corrected = await until(onB, (r) => r?.edited === true);
+    expect(corrected!.outcome).toBe("draw");
+    expect(corrected!.players[0]).toMatchObject({ name: "Bob", identity: "n:bob", winner: false });
+    // The commander is in the snapshot, read when the history opens.
+    const full = await enrichPartial(corrected!, { db: b.db });
+    expect(full.players[0]!.commanders).toEqual(["Kaalia of the Vast"]);
+    expect(full).toMatchObject({ outcome: "draw", edited: true });
+
+    // And back: B corrects it again; what each device worked out for itself is no change.
+    await updateRecord(game.id, { winners: [second] }, { db: b.db });
+    await until(
+      () => getRecord(game.id, { db: a.db }),
+      (r) => r?.winners[0] === second,
+    );
+    expect((await getRecord(game.id, { db: a.db }))!.players[0]!.name).toBe("Bob");
   });
 });
 

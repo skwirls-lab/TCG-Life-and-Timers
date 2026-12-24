@@ -11,7 +11,8 @@
  * C (4)  Commander 4p [Ana, Ben, Player 3, Player 4], starting seat k, days 21–24
  * D (2)  Commander 3p [Declan, Ben, Cy], starting seat 0 / 1, days 25–26
  */
-import { assignPlaces, syncSeats } from "@/lib/records/build";
+import { assignPlaces } from "@/lib/records/build";
+import { syncSeats } from "@/lib/records/seats";
 import { identityOf } from "@/lib/records/identity";
 import type {
   CauseKind,

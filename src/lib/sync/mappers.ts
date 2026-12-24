@@ -27,6 +27,8 @@ import {
   userDataSchema,
 } from "@/lib/firebase/docs";
 import { DECK_SCHEMA_VERSION, PROFILE_SCHEMA_VERSION } from "@/lib/profiles/types";
+import { withSeats } from "@/lib/records/seats";
+import type { GameRecord, RecordSeat } from "@/lib/records/types";
 import { SAVED_SETUP_SCHEMA_VERSION, SavedSetupSchema } from "@/lib/setups/types";
 import { jsonEqual, toJsonObject } from "./json";
 import type { JsonObject, SyncItem } from "./types";
@@ -287,6 +289,20 @@ const GAME_FIELDS = [
 ] as const;
 
 /**
+ * What may change in a stored game (SYNC-003, firestore.rules): its seats (who played, decks, the
+ * result) and the snapshot with them. Everything else stays as it was first stored, and a device
+ * that dropped an old game's snapshot (HIST-007) keeps the cloud's.
+ */
+export function correctedRecord(local: JsonObject, known: JsonObject): JsonObject {
+  const log = local.log ?? known.log;
+  return {
+    ...known,
+    ...(local.seats !== undefined ? { seats: local.seats } : {}),
+    ...(log !== undefined ? { log } : {}),
+  };
+}
+
+/**
  * Game records (HIST-003) sync when they carry the `users/{uid}/games` fields (see docs.ts
  * gameDataSchema); other record shapes stay local.
  */
@@ -301,7 +317,7 @@ export const recordMapper: RowMapper<StoredRecord> = {
   },
   fromItem(item, existing) {
     const d = item.data;
-    return {
+    const row: StoredRecord = {
       ...existing,
       ...d,
       id: item.id,
@@ -309,6 +325,17 @@ export const recordMapper: RowMapper<StoredRecord> = {
       endedAt: num(d.endedAt),
       presetId: str(d.presetId),
     };
+    if (!existing || !Array.isArray(existing.players)) return row;
+    const newLog = d.log !== undefined && existing.log !== undefined && d.log !== existing.log;
+    if (!newLog && jsonEqual(existing.seats, d.seats)) return row;
+    // Corrected on another device: this device's detail follows the seats now; `partial` has the
+    // rest (commanders) read from the new snapshot the next time the history opens.
+    const next = withSeats(
+      { ...(row as unknown as GameRecord), edited: true, updatedAt: item.updatedAt },
+      d.seats as unknown as RecordSeat[],
+    );
+    if (typeof d.log === "string") next.partial = true;
+    return next as unknown as StoredRecord;
   },
 };
 

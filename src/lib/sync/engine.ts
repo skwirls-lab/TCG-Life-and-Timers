@@ -405,7 +405,7 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
         continue;
       }
       const d = decide(id, mine, remote.get(id), shadow.get(id), {
-        writeOnce: spec.writeOnce,
+        correct: spec.correct,
         noDeletes: spec.noDeletes,
         merge: spec.merge,
         now: t,

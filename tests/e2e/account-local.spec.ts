@@ -82,7 +82,7 @@ test.describe("account without cloud config", () => {
     ]);
     const backup = readFileSync(await download.path());
 
-    await page.goto("/account#remove-data");
+    await page.getByTestId("account-remove-data").click();
     await page.getByTestId("account-remove-confirm").click();
     await expect(page.getByTestId("account-remove-data")).toContainText("was removed");
 

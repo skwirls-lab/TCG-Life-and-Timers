@@ -174,7 +174,7 @@ export const setupDocSchema = setupDataSchema.extend({ updatedAt: timestampSchem
 export type SetupData = z.infer<typeof setupDataSchema>;
 export type SetupDoc = z.infer<typeof setupDocSchema>;
 
-// users/{uid}/games/{gameId} (write-once, SYNC-003: later writes may only touch updatedAt/deleted)
+// users/{uid}/games/{gameId} (SYNC-003: stays as stored; a correction may change seats and log)
 export const gameSeatSchema = z.strictObject({
   name: z.string().max(LIMITS.profileNameMax),
   profileId: idSchema.optional(),

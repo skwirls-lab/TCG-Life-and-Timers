@@ -3,16 +3,18 @@
  *
  * - `saveRecord` is write-once: an existing id is kept unless `replace` is set (D-013/D-053).
  * - Soft cap (HIST-007): beyond RECORD_SOFT_CAP the oldest records are compacted (log dropped).
- * - Edits (winner / names / deck) bump `updatedAt` and set `edited`; they stay local (write-once
- *   sync never pushes updates).
+ * - Edits (winner / names / deck) bump `updatedAt` and set `edited`. They reach the other devices
+ *   through the record's seats and, for commanders, its snapshot (SYNC-003, src/lib/sync).
  */
 import { getDb, normalizeName, type StoredRecord, type TcgDb } from "@/lib/db/db";
 import { deleteByUser } from "@/lib/db/deletions";
 import { sameProfileName } from "@/lib/profiles/link";
-import { assignPlaces, buildRecord, syncSeats } from "./build";
-import { decodeLog } from "./compress";
+import { assignPlaces, buildRecord } from "./build";
+import { decodeLog, encodeLog } from "./compress";
+import { correctedGame } from "./corrected";
 import { hydrateRecord } from "./hydrate";
 import { NAME_PREFIX, PROFILE_PREFIX, identityOf } from "./identity";
+import { syncSeats, withSeats } from "./seats";
 import { RECORD_SOFT_CAP, type GameRecord, type RecordOutcome, type RecordPlayer } from "./types";
 
 export interface RepoOptions {
@@ -86,7 +88,8 @@ export async function enforceCap(opts: RepoOptions & { cap?: number } = {}): Pro
 
 /**
  * Records that arrived from another device carry only the sync fields. When the snapshot log is
- * present, rebuild the local detail from it (keeping the synced winners / times) and store it.
+ * present, rebuild the local detail from it and store it. Who played, what and who won comes from
+ * the synced seats: they may have been corrected after the game.
  */
 export async function enrichPartial(record: GameRecord, opts?: RepoOptions): Promise<GameRecord> {
   if (!record.partial || !record.log) return record;
@@ -100,13 +103,15 @@ export async function enrichPartial(record: GameRecord, opts?: RepoOptions): Pro
     decision: winners.length ? { kind: "winners", seatIds: winners } : { kind: "auto" },
   });
   const out: GameRecord = {
-    ...rebuilt,
+    ...withSeats(rebuilt, record.seats),
+    seats: record.seats,
     startedAt: record.startedAt,
     endedAt: record.endedAt,
     durationMs: record.durationMs,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     log: record.log,
+    ...(record.edited ? { edited: true } : {}),
   };
   await dbOf(opts).records.put(toRow(out));
   return out;
@@ -203,6 +208,14 @@ export async function updateRecord(
   const row = await db.records.get(id);
   if (!row) return undefined;
   const next = applyEdit(hydrateRecord(row), edit, nowOf(opts));
+  // The snapshot gets the right players too: a rematch and the event log use it, and it is where
+  // the other devices find the commanders.
+  const game = await decodeLog(next.log);
+  if (game) {
+    const { log, truncated } = await encodeLog(correctedGame(game, next));
+    if (log !== undefined) next.log = log;
+    if (truncated) next.logTruncated = true;
+  }
   await db.records.put(toRow(next));
   return next;
 }

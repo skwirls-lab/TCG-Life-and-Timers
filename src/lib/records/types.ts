@@ -2,7 +2,7 @@
  * Completed game record (HIST-003). Stored in the Dexie `records` table (id = game id).
  *
  * The top-level D-013 fields (`schemaVersion, presetId, game, startedAt, endedAt, durationMs,
- * seats, log`) are the only ones the sync engine sends to `users/{uid}/games` (D-053; write-once).
+ * seats, log`) are the only ones the sync engine sends to `users/{uid}/games` (D-053, SYNC-003: only a correction of the seats changes a stored game).
  * Everything else is local-only detail used by stats. A record that arrives from another device
  * carries only the sync fields; `hydrateRecord` rebuilds the local view from them.
  */

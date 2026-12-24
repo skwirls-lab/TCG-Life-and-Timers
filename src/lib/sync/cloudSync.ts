@@ -11,7 +11,7 @@ import { defaultAppSettings } from "@/state/settingsStore";
 import { dexieKv, localAdapters, settingsAdapter } from "./dexieLocal";
 import { createSyncEngine, kvKeys, type SyncEngine } from "./engine";
 import { remoteAdapters, type FirestoreApi, type RemoteContext } from "./firestoreRemote";
-import { mergeSettings } from "./mappers";
+import { correctedRecord, mergeSettings } from "./mappers";
 import { useSyncStatus } from "./status";
 import type { CollectionSpec, NetworkMonitor } from "./types";
 
@@ -67,7 +67,7 @@ function recordsCollection(user: SyncUser, deps: ResolvedDeps): CollectionSpec {
     name: "records",
     local: localAdapters.records(deps.db, warn),
     remote: remoteAdapters.records(contextOf(user, deps)),
-    writeOnce: true,
+    correct: correctedRecord,
   };
 }
 

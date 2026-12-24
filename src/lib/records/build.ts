@@ -18,6 +18,7 @@ import {
 import { activeTime } from "./activity";
 import { encodeLog, type EncodeOptions } from "./compress";
 import { identityOf } from "./identity";
+import { syncSeats } from "./seats";
 import {
   RECORD_SCHEMA_VERSION,
   type CauseKind,
@@ -27,12 +28,9 @@ import {
   type RecordElimination,
   type RecordOutcome,
   type RecordPlayer,
-  type RecordSeat,
   type WinnerDecision,
 } from "./types";
 
-const SEAT_NAME_MAX = 40;
-const DECK_NAME_MAX = 60;
 const GAME_NAME_MAX = 60;
 /** The table (and a synced record) has at most 8 players. */
 const MAX_PLAYERS = 8;
@@ -215,18 +213,6 @@ export function assignPlaces(players: RecordPlayer[], outcome: RecordOutcome): R
     else if (winners > 0) place = winners + 1;
     else if (outcome === "draw") place = 1;
     return place !== undefined ? { ...rest, place } : rest;
-  });
-}
-
-/** The D-013 seats array derived from the players. */
-export function syncSeats(players: readonly RecordPlayer[]): RecordSeat[] {
-  return players.map((p) => {
-    const s: RecordSeat = { name: p.name.slice(0, SEAT_NAME_MAX), winner: p.winner };
-    if (p.profileId) s.profileId = p.profileId;
-    if (p.deckId) s.deckId = p.deckId;
-    if (p.deckName) s.deckName = p.deckName.slice(0, DECK_NAME_MAX);
-    if (p.place !== undefined) s.place = p.place;
-    return s;
   });
 }
 

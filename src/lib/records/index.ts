@@ -8,3 +8,4 @@ export * from "./identity";
 export * from "./repo";
 export * from "./exportImport";
 export * from "./policy";
+export * from "./seats";

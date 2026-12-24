@@ -57,7 +57,7 @@ test.describe("Past Games with the 26 stats fixtures", () => {
     const rows = page.getByTestId("player-row");
     await expect(rows).toHaveCount(5);
     await expect(rows.nth(0).getByTestId("player-name")).toHaveText("Ben");
-    await expect(rows.nth(0).getByTestId("player-wl")).toHaveText("7 W · 16 L");
+    await expect(rows.nth(0).getByTestId("player-wl")).toHaveText("7 W · 16 L · 1 D");
     await expect(rows.nth(1).getByTestId("player-name")).toHaveText("Ana");
     await expect(rows.nth(1).getByTestId("player-pct")).toHaveText("43%");
     await expect(page.getByTestId("past-players")).not.toContainText("Player 3");
@@ -199,7 +199,7 @@ test("edit game: another player gets the win, in the stats too; a draw is a draw
   await page.getByTestId("past-tabs-players").click();
   const row = (name: string) => page.getByTestId("player-row").filter({ hasText: name });
   await expect(row("Robin")).toContainText("1 W · 0 L");
-  await expect(row("Ben")).toContainText("6 W · 16 L");
+  await expect(row("Ben")).toContainText("6 W · 16 L · 1 D");
 
   await page.getByTestId("past-tabs-games").click();
   await page.locator('[data-game-id="d2"]').click();
@@ -214,5 +214,6 @@ test("edit game: another player gets the win, in the stats too; a draw is a draw
   await page.getByTestId("filter-outcome-draw").click();
   await page.getByTestId("filter-apply").click();
   await page.getByTestId("past-tabs-games").click();
-  await expect(page.getByTestId("game-card")).toHaveCount(1);
+  // The fixtures have one draw of their own.
+  await expect(page.getByTestId("game-card")).toHaveCount(2);
 });
