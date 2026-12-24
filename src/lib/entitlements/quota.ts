@@ -1,6 +1,6 @@
 "use client";
 /**
- * Free-tier profile / deck quotas (PRD §17.2: 4 profiles, 3 decks each). Checked on the paths
+ * Free-tier profile / deck quotas (PRD §17.2: 4 profiles, 1 deck each). Checked on the paths
  * that CREATE a profile or deck (profiles screen, ProfilePicker "New deck", seat "Save as
  * profile"); editing existing ones is never blocked, and nothing over the limit is ever deleted.
  */

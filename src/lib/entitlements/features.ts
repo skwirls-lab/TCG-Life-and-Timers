@@ -8,7 +8,7 @@ export const PRO_FEATURES = [
   "savedSetupsUnlimited", // saved setups, shown as "Presets" (free: 1)
   "presetShareLinks",
   "profilesUnlimited",
-  "historyFull", // beyond the most recent 20 games
+  "historyFull", // open games beyond the most recent ones (FREE_LIMITS.historyVisibleGames)
   "historyPlayerDetail",
   "historyDecks",
   "historyInsightsFull",

@@ -4,7 +4,7 @@
  * another person moves the result to them, in the players' and decks' stats too (./editModel).
  */
 import { ArrowLeft, ChevronRight } from "lucide-react";
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, IconButton, Sheet, useSnackbar } from "@/components/ui";
 import type { Preset } from "@/engine";
 import { CommanderInput } from "@/features/profiles/CommanderInput";
@@ -74,6 +74,14 @@ export function EditGameSheet({ record, onClose }: { record: GameRecord; onClose
   const [seats, setSeats] = useState(() => editSeats(record));
   const [result, setResult] = useState(() => editResult(record));
   const [editing, setEditing] = useState<number | null>(null);
+  /** Focus follows into the seat and back to the row it was opened from. */
+  const list = useRef<HTMLUListElement>(null);
+  const opened = useRef<number | null>(null);
+  useEffect(() => {
+    if (editing === null && opened.current !== null)
+      list.current?.children[opened.current]?.querySelector("button")?.focus();
+    opened.current = editing;
+  }, [editing]);
   useBackLevels("edit-game", editing === null ? 0 : 1, () => setEditing(null), { silent: true });
 
   useEffect(() => {
@@ -151,7 +159,7 @@ export function EditGameSheet({ record, onClose }: { record: GameRecord; onClose
             </div>
           </fieldset>
           <h3 className="mb-2 mt-4 text-fg-muted">{t("historyPast.edit.players")}</h3>
-          <ul className="overflow-hidden rounded-2xl bg-surface-2">
+          <ul ref={list} className="overflow-hidden rounded-2xl bg-surface-2">
             {seats.map((s, i) => (
               <li key={s.seatId} className="border-t border-border first:border-t-0">
                 <button
@@ -207,6 +215,8 @@ function SeatEditor({ index, seats, onChange, onDone, data, preset, commanders }
   const nameId = useId();
   const deckId = useId();
   const seat = seats[index]!;
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => top.current?.focus(), []);
   const patch = (p: Partial<EditSeat>) =>
     onChange(seats.map((s, i) => (i === index ? { ...s, ...p } : s)));
 
@@ -250,7 +260,7 @@ function SeatEditor({ index, seats, onChange, onDone, data, preset, commanders }
   };
 
   return (
-    <div data-testid="edit-seat">
+    <div ref={top} tabIndex={-1} className="outline-none" data-testid="edit-seat">
       <div className="-ml-2 flex items-center gap-1">
         <IconButton label={t("common.back")} onClick={onDone} data-testid="edit-seat-back">
           <ArrowLeft size={24} />

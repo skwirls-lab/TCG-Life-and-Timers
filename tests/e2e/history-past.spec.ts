@@ -36,9 +36,11 @@ test.describe("Past Games with the 26 stats fixtures", () => {
     await page.getByTestId("edit-winner-d1-s2").click();
     await expectNoSeriousA11yViolations(page);
     await page.getByTestId("edit-seat-2").click();
+    await expect(page.getByTestId("edit-seat")).toBeFocused();
     await page.getByTestId("edit-deck").fill("Kaalia Combo");
     await expectNoSeriousA11yViolations(page);
     await page.getByTestId("edit-seat-done").click();
+    await expect(page.getByTestId("edit-seat-2")).toBeFocused();
     await expect(page.getByTestId("edit-seat-2")).toContainText("Kaalia Combo");
     await page.getByTestId("edit-save").click();
     await expect(detail.getByTestId("past-game-outcome")).toContainText("Winner Cy");
