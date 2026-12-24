@@ -106,20 +106,32 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
   const [saveOpen, setSaveOpen] = useState(false);
   /** The game is decided (a restored draft, a preset, or the player's tap): stop looking. */
   const settled = useRef(draft !== null);
+  /** Something was tapped or typed: from here on it is worth keeping (setupDraft.ts). */
+  const touched = useRef(draft !== null);
+  const change = (next: (s: SetupState) => SetupState) => {
+    touched.current = true;
+    setState(next);
+  };
   const choice = useRef(0);
   const regulars = useRegulars();
 
   const stepIndex = path.at(-1)!;
   const step = SETUP_STEPS[stepIndex]!;
   const last = stepIndex === SETUP_STEPS.length - 1;
-  const goTo = (i: number) =>
+  const goTo = (i: number) => {
+    touched.current = true;
     setPath((p) => (p.includes(i) ? p.slice(0, p.indexOf(i) + 1) : [...p, i]));
+  };
   useBackLevels(SETUP_LEVELS, path.length - 1, () =>
     setPath((p) => (p.length > 1 ? p.slice(0, -1) : p)),
   );
 
+  // A new setup ends the one before it.
   useEffect(() => {
-    if (live && !starting) saveSetupDraft({ path, state, preset, source });
+    if (live && !draft) clearSetupDraft();
+  }, [live, draft]);
+  useEffect(() => {
+    if (live && touched.current && !starting) saveSetupDraft({ path, state, preset, source });
   }, [live, path, state, preset, source, starting]);
   useEffect(() => () => leaveSetupDraft(), []);
 
@@ -165,7 +177,7 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
     const defaults = await getPresetDefaults(p.id).catch(() => undefined);
     if (mine !== choice.current) return; // another card was tapped meanwhile
     setPreset(p);
-    setState((s) => switchGame(s, p, defaults));
+    change((s) => switchGame(s, p, defaults));
   };
 
   const snapshot = useMemo(() => draftFromSetupState(state, preset), [state, preset]);
@@ -292,7 +304,7 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
 
       {step === "players" && (
         <div className="pt-3">
-          <PlayersStep state={state} preset={preset} can78={can78} onChange={setState} />
+          <PlayersStep state={state} preset={preset} can78={can78} onChange={change} />
         </div>
       )}
 
@@ -303,14 +315,14 @@ function Wizard({ draft, live }: { draft: WizardDraft | null; live: boolean }) {
             preset={preset}
             data={regulars}
             can78={can78}
-            onChange={setState}
+            onChange={change}
           />
         </div>
       )}
 
       {step === "options" && (
         <div className="pt-3">
-          <OptionsStep state={state} preset={preset} onChange={setState} />
+          <OptionsStep state={state} preset={preset} onChange={change} />
           {verifyItems.length > 0 && (
             <div
               className="mt-4 flex items-start gap-2 rounded-2xl border border-warning/40 bg-warning/10 p-3 text-sm"
