@@ -32,7 +32,8 @@ import { TapButton } from "@/components/ui/TapButton";
 import { aliveSeats, enumLabel, globalValue, type HistoryStep } from "@/engine";
 import { shouldOpenCalculator } from "@/features/calculator/calc";
 
-import { MatchClock, clockControlKind } from "@/features/timer/ClockToolbar";
+import { MatchClock } from "@/features/timer/ClockToolbar";
+import { clockControlKind } from "@/features/timer/model";
 import { startClocks } from "@/features/timer/actions";
 import { enterFullscreen, exitFullscreen, fullscreenSupported } from "@/lib/device/fullscreen";
 import { overlayStack } from "@/lib/hooks/overlayStack";
@@ -47,7 +48,7 @@ import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameStore, useGameValue } from "@/state/gameStore";
 import { useSettingsStore } from "@/state/settingsStore";
 import { stepLabel, useUndoSteps } from "@/state/undoSteps";
-import { enumStateIcon, toolbarGlobals } from "./boardHelpers";
+import { enumStateIcon, toolbarGlobals } from "./toolbarHelpers";
 import { useBoardUi } from "./boardStore";
 import {
   closeCenterMenu,

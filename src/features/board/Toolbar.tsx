@@ -11,7 +11,8 @@ import { GameIcon } from "@/components/icons/GameIcon";
 import type { Rect, ToolbarOrientation } from "@/engine/layout";
 import type { Rotation } from "@/lib/ui/rotation";
 import { enumLabel, globalValue, type CounterDefinition } from "@/engine";
-import { ClockControl, MatchClock, clockControlKind } from "@/features/timer/ClockToolbar";
+import { ClockControl, MatchClock } from "@/features/timer/ClockToolbar";
+import { clockControlKind } from "@/features/timer/model";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/table";
@@ -19,13 +20,8 @@ import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameValue } from "@/state/gameStore";
 import { historyVisible } from "@/lib/records/policy";
 import { useSetting, useSettingsStore } from "@/state/settingsStore";
-import {
-  enumStateIcon,
-  fitToolbar,
-  toolbarGlobals,
-  trackGlobals,
-  type ToolbarItem,
-} from "./boardHelpers";
+import { trackGlobals } from "./boardHelpers";
+import { enumStateIcon, fitToolbar, toolbarGlobals, type ToolbarItem } from "./toolbarHelpers";
 import { TrackGauge, type TrackOwner } from "./TrackGauge";
 import { useBoardUi } from "./boardStore";
 import { PlayersSheet, QuickToolsMenu } from "./lazySheets";

@@ -12,6 +12,7 @@ import { CommanderInput } from "@/features/profiles/CommanderInput";
 import { commandersPlayed, deckOf } from "@/features/setup/regulars";
 import type { Regulars } from "@/features/setup/useRegulars";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import "@/lib/i18n/scoped/gameOver";
 import { normalizeName } from "@/lib/db";
 import { renameSeatActions } from "@/lib/profiles/link";

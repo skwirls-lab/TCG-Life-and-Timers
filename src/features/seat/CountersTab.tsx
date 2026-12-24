@@ -5,6 +5,7 @@ import { GameIcon } from "@/components/icons/GameIcon";
 import { primaryCounter, type Game, type SeatId } from "@/engine";
 import { thresholdFor } from "@/engine/thresholds";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch } from "@/state/gameStore";
 import {

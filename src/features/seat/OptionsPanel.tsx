@@ -3,6 +3,7 @@ import { ArrowLeft, Minus, RotateCcw } from "lucide-react";
 import type { ReactNode } from "react";
 import { Button, IconButton, Keypad, type KeypadResult } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 
 interface Props {
   title: string;

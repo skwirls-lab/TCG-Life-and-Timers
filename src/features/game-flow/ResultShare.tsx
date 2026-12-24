@@ -1,7 +1,8 @@
 "use client";
-/** The place for "Share result" on the end-of-game screen (the card itself: features/share-card). */
+/** "Share result" on the end-of-game screen; the card itself loads when it is tapped. */
 import type { Game } from "@/engine";
+import { ShareResultButton } from "@/features/share-card";
 
-export function ResultShare(_props: { game: Game }): React.ReactElement | null {
-  return null;
+export function ResultShare({ game }: { game: Game }) {
+  return <ShareResultButton game={game} block />;
 }

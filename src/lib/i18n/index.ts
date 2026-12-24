@@ -18,7 +18,8 @@ import brand from "@/i18n/en/brand.json";
 import type install from "@/i18n/en/install.json";
 import legal from "@/i18n/en/legal.json";
 import type presets from "@/i18n/en/presets.json";
-import seat from "@/i18n/en/seat.json";
+import type seat from "@/i18n/en/seat.json";
+import type gameFlow from "@/i18n/en/gameFlow.json";
 import type setups from "@/i18n/en/setups.json";
 import shell from "@/i18n/en/shell.json";
 import timer from "@/i18n/en/timer.json";
@@ -37,7 +38,7 @@ import type share from "@/i18n/en/share.json";
 import type timerSettings from "@/i18n/en/timerSettings.json";
 import type tools from "@/i18n/en/tools.json";
 
-const dictionaries = [common, engine, board, brand, legal, seat, shell, timer] as const;
+const dictionaries = [common, engine, board, brand, legal, shell, timer] as const;
 
 type Merge<T extends readonly object[]> = T extends readonly [infer H, ...infer R extends object[]]
   ? H & Merge<R>
@@ -52,11 +53,13 @@ type ScopedDictionaries = [
   typeof account,
   typeof artPages,
   typeof builder,
+  typeof gameFlow,
   typeof gameOver,
   typeof history,
   typeof historyPast,
   typeof pay,
   typeof profiles,
+  typeof seat,
   typeof settings,
   typeof setup,
   typeof table,

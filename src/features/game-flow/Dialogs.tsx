@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui";
 import type { Game } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/gameFlow";
 import { useDispatch } from "@/state/gameStore";
 import { formatCause, seatName } from "./flow";
 

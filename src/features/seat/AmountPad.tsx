@@ -8,6 +8,7 @@ import { useState } from "react";
 import { Button, IconButton } from "@/components/ui";
 import { TapButton } from "@/components/ui/TapButton";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { cn } from "@/lib/ui/cn";
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "clear", "0", "back"] as const;

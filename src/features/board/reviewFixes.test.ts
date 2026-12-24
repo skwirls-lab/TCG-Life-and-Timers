@@ -6,14 +6,9 @@ import { getLayout } from "@/engine/layout";
 import { getBuiltInPreset } from "@/presets";
 import { firstMarkerKey } from "@/features/game-flow/flow";
 import { offersStartPicker } from "@/features/setup/setupModel";
-import {
-  TOOLBAR_MORE_PX,
-  fitToolbar,
-  pipLayout,
-  trackGlobals,
-  trackPlusAtEnd,
-  type ToolbarItem,
-} from "./boardHelpers";
+import { trackGlobals } from "./boardHelpers";
+import { pipLayout } from "./Pips";
+import { TOOLBAR_MORE_PX, fitToolbar, trackPlusAtEnd, type ToolbarItem } from "./toolbarHelpers";
 import { cellValues } from "./MiniGrid";
 
 const preset = (id: string) => getBuiltInPreset(id)!;

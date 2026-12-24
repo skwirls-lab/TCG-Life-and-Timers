@@ -7,6 +7,7 @@ import { ColorsPicker } from "@/features/backgrounds/ColorsPicker";
 import { CommanderInput } from "@/features/profiles/CommanderInput";
 import { ProfilePicker } from "@/features/profiles/ProfilePicker";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { selectionToSeatActions, seatToDeckInput, seatToProfileInput } from "@/lib/profiles/apply";
 import { renameSeatActions } from "@/lib/profiles/link";
 import {

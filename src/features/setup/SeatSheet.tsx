@@ -5,6 +5,7 @@ import { Button, Sheet, useSnackbar } from "@/components/ui";
 import { SEAT_COLORS, type Preset } from "@/engine";
 import { canCreateProfile } from "@/lib/entitlements/quota";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import "@/lib/i18n/scoped/setup";
 import { seatToDeckInput, seatToProfileInput } from "@/lib/profiles/apply";
 import { findProfilesByName, saveDeck, saveProfile } from "@/lib/profiles/repo";

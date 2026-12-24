@@ -11,8 +11,8 @@
  * - the "open in another tab" notice with "Use here" (B-2; see src/lib/db/tabGuard.ts)
  */
 import { useEffect } from "react";
-import { Button, useSnackbar } from "@/components/ui";
-import type { SnackAnchor } from "@/components/ui/Snackbar";
+import { Button } from "@/components/ui/Button";
+import { useSnackbar, type SnackAnchor } from "@/components/ui/Snackbar";
 import type { Rotation } from "@/lib/ui/rotation";
 import { t } from "@/lib/i18n";
 import { useGameStore } from "@/state/gameStore";

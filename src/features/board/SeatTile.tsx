@@ -37,10 +37,11 @@ import { useSetting } from "@/state/settingsStore";
 import { shouldOpenCalculator } from "@/features/calculator/calc";
 import { ArtBackground } from "@/features/art/ArtBackground";
 import { Badges, useBadges } from "./Badges";
-import { HOLD_REPEAT_MS, formatDelta, formatValue, pipLayout } from "./boardHelpers";
+import { HOLD_REPEAT_MS, formatDelta, formatValue } from "./boardHelpers";
 import { useBoardUi } from "./boardStore";
 import { reducedMotion, tapFeedback } from "./feedback";
-import { DamageChip, QuickCmdGrid, TileMiniGrid } from "./MiniGrid";
+import { Pips, QuickCmdGrid } from "./lazySheets";
+import { DamageChip, TileMiniGrid } from "./MiniGrid";
 import type { SeatLook } from "./useSeatLooks";
 import { notchRow, type NotchRow } from "./notch";
 import { INK, TILE_PAD, tileLayout } from "./tileLayout";
@@ -687,73 +688,6 @@ function WinnerOverlay({ index }: { index: number }) {
             }}
           />
         ))}
-    </div>
-  );
-}
-
-/**
- * §10.5 pips display (`display: "pips"`, e.g. FFTCG damage): `max` slots that fill up, with the
- * count underneath. The whole group reads "Damage 3 of 7" to assistive tech.
- */
-function Pips({
-  index,
-  value,
-  max,
-  name,
-  w,
-  h,
-  numberRef,
-  valueText,
-}: {
-  index: number;
-  value: number;
-  max: number;
-  name: string;
-  w: number;
-  h: number;
-  numberRef: React.RefObject<HTMLSpanElement | null>;
-  valueText: string;
-}) {
-  const countPx = Math.round(Math.max(14, Math.min(40, h * 0.2)));
-  const pl = pipLayout(max, Math.max(16, w), Math.max(16, h - countPx * 1.3));
-  const filled = Math.max(0, Math.min(max, value));
-  return (
-    <div
-      role="img"
-      aria-label={t("board.seat.pips", { name, value, max })}
-      data-testid={`seat-${index}-pips`}
-      data-value={value}
-      data-max={max}
-      className="flex flex-col items-center"
-      style={{ gap: Math.round(countPx * 0.3) }}
-    >
-      <div
-        aria-hidden
-        className="grid justify-center"
-        style={{
-          gridTemplateColumns: `repeat(${pl.cols}, ${pl.d}px)`,
-          gap: pl.gap,
-        }}
-      >
-        {Array.from({ length: max }, (_, k) => (
-          <span
-            key={k}
-            data-testid={`seat-${index}-pip-${k}`}
-            data-filled={k < filled ? "1" : "0"}
-            className={cn(
-              "block rounded-full border-[3px] shadow",
-              k < filled ? "border-white bg-white" : "border-white/70 bg-black/30",
-            )}
-            style={{ width: pl.d, height: pl.d }}
-          />
-        ))}
-      </div>
-      <span aria-hidden className="font-bold leading-none tabular" style={{ fontSize: countPx }}>
-        <span ref={numberRef} data-testid={`seat-${index}-value`}>
-          {valueText}
-        </span>
-        <span className="opacity-70">{` / ${max}`}</span>
-      </span>
     </div>
   );
 }

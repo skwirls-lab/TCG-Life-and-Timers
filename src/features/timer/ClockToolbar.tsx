@@ -11,24 +11,13 @@
  */
 import { Pause, Play, Timer } from "lucide-react";
 import { useTickNow } from "./useTickNow";
-import { matchRemaining, formatClock, type Game } from "@/engine";
+import { matchRemaining, formatClock } from "@/engine";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameStore, useGameValue } from "@/state/gameStore";
 import { openCenterMenu } from "@/features/board/centerMenu";
 import { startClocks } from "./actions";
-import { timeCalled } from "./model";
-
-export type ClockControlKind = "off" | "start" | "running" | "paused" | "ended";
-
-/** What the toolbar's clock slot shows (primitive, for store selectors). */
-export function clockControlKind(g: Game): ClockControlKind {
-  if (g.timer.mode === "off" && g.timer.match === undefined) return "off";
-  const s = g.timer.status;
-  if (s === "idle" && g.status !== "ended") return "start";
-  if (s === "running" || s === "paused") return s;
-  return "ended";
-}
+import { clockControlKind, timeCalled } from "./model";
 
 const btnBase =
   "relative inline-flex shrink-0 select-none items-center justify-center rounded-xl text-fg transition active:scale-95 focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-40";

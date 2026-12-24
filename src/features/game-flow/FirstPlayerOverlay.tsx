@@ -29,6 +29,7 @@ import { cryptoRng, seatById, type Game, type SeatId } from "@/engine";
 import { useReducedMotion } from "@/features/app-effects/AppEffects";
 import { toLogNote } from "@/features/tools/tools";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/gameFlow";
 import { flipCoin, type CoinFace } from "@/lib/random";
 import { cn } from "@/lib/ui/cn";
 import type { Rotation } from "@/lib/ui/rotation";

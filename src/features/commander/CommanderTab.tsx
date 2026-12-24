@@ -22,6 +22,7 @@ import { artToCss } from "@/features/backgrounds/gradients";
 import { AmountPad } from "@/features/seat/AmountPad";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch, useGameStore } from "@/state/gameStore";
 import { useSetting } from "@/state/settingsStore";

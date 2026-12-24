@@ -12,8 +12,7 @@ import { TapButton } from "@/components/ui/TapButton";
 import { aliveSeats, tracksTurns, type Game, type SeatId } from "@/engine";
 import { afterOverlayClose } from "@/features/settings/afterOverlayClose";
 import { startClocks } from "@/features/timer/actions";
-import { clockControlKind } from "@/features/timer/ClockToolbar";
-import { shortDuration } from "@/features/timer/model";
+import { clockControlKind, shortDuration } from "@/features/timer/model";
 import {
   QUICK_CLOCKS,
   clockChoice,
@@ -21,6 +20,7 @@ import {
   type QuickClockId,
 } from "@/features/timer/quickClocks";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/timerSettings";
 import "@/lib/i18n/scoped/table";
 import { cn } from "@/lib/ui/cn";
 import { isInProgress, useGameStore } from "@/state/gameStore";

@@ -149,6 +149,17 @@ export function clockChars(game: Game, seatId: SeatId): number {
   return Math.abs(clockDisplayMs(c, game.timer.config)) >= 60 * MIN ? 7 : 5;
 }
 
+export type ClockControlKind = "off" | "start" | "running" | "paused" | "ended";
+
+/** What the toolbar's clock slot shows (primitive, for store selectors). */
+export function clockControlKind(g: Game): ClockControlKind {
+  if (g.timer.mode === "off" && g.timer.match === undefined) return "off";
+  const s = g.timer.status;
+  if (s === "idle" && g.status !== "ended") return "start";
+  if (s === "running" || s === "paused") return s;
+  return "ended";
+}
+
 /** TMR-032: once time is called, "TIME · 3" while there are extra turns, then "TIME". */
 export function timeCalled(extraTurns: number): { text: string; label: string } {
   return extraTurns > 0

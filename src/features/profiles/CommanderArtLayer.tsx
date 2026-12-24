@@ -12,6 +12,7 @@ import { createCommanderArtRunner } from "@/lib/art/commanderArtRunner";
 import { cacheRemoteArt } from "@/lib/art/repo";
 import { getScryfall } from "@/lib/art/scryfall";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { useGameStore } from "@/state/gameStore";
 
 export function CommanderArtLayer() {

@@ -12,6 +12,7 @@ import { counterValue, primaryCounter, type Game, type Rotation } from "@/engine
 import { CommanderTab } from "@/features/commander/CommanderTab";
 import { matrixCounter } from "@/features/commander/damage";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { useGameStore } from "@/state/gameStore";
 import { CountersTab } from "./CountersTab";
 import { PlayerTab } from "./PlayerTab";
