@@ -17,11 +17,21 @@ export function UpdatePrompt() {
     let cancelled = false;
     void navigator.serviceWorker.getRegistration().then((reg) => {
       if (!reg || cancelled) return;
-      if (reg.waiting) setWaiting(reg.waiting);
+      // A first install is also `installed` / `waiting` for a moment before it activates (Safari
+      // shows that state to the page). It is only an update when an older worker is active.
+      const offer = (sw: ServiceWorker | null) => {
+        if (!sw || !reg.active || cancelled) return;
+        setWaiting(sw);
+        // Activated (e.g. from another tab) or replaced by a newer one: nothing left to offer.
+        sw.addEventListener("statechange", () => {
+          if (sw.state !== "installed") setWaiting((cur) => (cur === sw ? null : cur));
+        });
+      };
+      offer(reg.waiting);
       reg.addEventListener("updatefound", () => {
         const sw = reg.installing;
         sw?.addEventListener("statechange", () => {
-          if (sw.state === "installed" && navigator.serviceWorker.controller) setWaiting(sw);
+          if (sw.state === "installed") offer(sw);
         });
       });
     });
