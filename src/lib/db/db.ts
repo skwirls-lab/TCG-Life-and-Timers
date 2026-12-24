@@ -1,6 +1,7 @@
 /** Dexie 4 database `tcg-life` (ARCH-006). Row types are minimal; feature lanes own payloads. */
 import { Dexie, type EntityTable } from "dexie";
 import type { Game } from "@/engine";
+import { releaseWhenFrozen } from "./pageCache";
 import { applyVersions, DB_NAME, DB_VERSIONS, type DbVersion } from "./migrations";
 
 export interface StoredGame {
@@ -91,7 +92,10 @@ let instance: TcgDb | null = null;
 
 /** Shared app database (lazily created). */
 export function getDb(): TcgDb {
-  instance ??= new TcgDb();
+  if (!instance) {
+    instance = new TcgDb();
+    if (typeof window !== "undefined") releaseWhenFrozen(instance, window);
+  }
   return instance;
 }
 
