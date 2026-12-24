@@ -3,7 +3,7 @@
 import { RotateCcw, Settings2, Skull, Trophy, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
-import type { Game } from "@/engine";
+import { isDraw, type Game } from "@/engine";
 import { requestReset } from "@/features/history-past/whoWon";
 import { formatClock } from "@/features/launcher/summary";
 import { t } from "@/lib/i18n";
@@ -21,7 +21,7 @@ export function GameOverOverlay({ game }: { game: Game }) {
   const stats = gameOverStats(game);
   const title =
     stats.winners.length === 0
-      ? t("shell.gameOver.noWinner")
+      ? t(isDraw(game) ? "shell.gameOver.draw" : "shell.gameOver.noWinner")
       : t("shell.gameOver.winner", { names: stats.winners.join(" & ") });
   return (
     <div

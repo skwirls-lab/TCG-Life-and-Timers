@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { newGame, T0, testPreset } from "../../tests/unit/helpers/engine";
 import {
+  commanderDamageGrid,
   counterKey,
   counterValue,
   globalValue,
@@ -161,13 +162,67 @@ describe("commander damage and tax", () => {
     expect(
       step(noPartners, {
         type: "CMD_DAMAGE_ADD",
-        targetSeatId: "s2",
+        targetSeatId: "s1",
         sourceSeatId: "s3",
         sourceIndex: 1,
         delta: 1,
         now: T0 + 5000,
       }),
     ).toBe(noPartners);
+    // Damage already dealt by the second commander stays editable and visible.
+    const more = step(noPartners, {
+      type: "CMD_DAMAGE_ADD",
+      targetSeatId: "s2",
+      sourceSeatId: "s3",
+      sourceIndex: 1,
+      delta: 1,
+      now: T0 + 5000,
+    });
+    expect(counterValue(more, "cmd", "s2", "s3", 1)).toBe(3);
+  });
+
+  // @req CMD-003 @req CMD-005
+  it("damage from a removed partner still counts: the player it killed stays out", () => {
+    let g = step(
+      newGame(),
+      { type: "SEAT_SET_COMMANDERS", seatId: "s1", commanders: ["X", "Y"] },
+      {
+        type: "CMD_DAMAGE_ADD",
+        targetSeatId: "s2",
+        sourceSeatId: "s1",
+        sourceIndex: 1,
+        delta: 21,
+        now: T0 + 1,
+      },
+      // Keep life out of it: 21 damage took s2 to −1.
+      { type: "COUNTER_SET", counterId: "life", seatId: "s2", value: 30, now: T0 + 5000 },
+    );
+    expect(g.seats[1]!.eliminated).toBe(true);
+    g = step(g, { type: "SEAT_SET_COMMANDERS", seatId: "s1", commanders: ["X"] });
+    g = step(g, {
+      type: "COUNTER_ADD",
+      counterId: "life",
+      seatId: "s3",
+      delta: -1,
+      now: T0 + 6000,
+    });
+    expect(g.seats[1]!.eliminated).toBe(true);
+    // The old cell stays in this player's grid only, so the damage can still be corrected.
+    const cells = (target: string) =>
+      commanderDamageGrid(g, target).filter((c) => c.sourceSeatId === "s1");
+    expect(cells("s2").map((c) => c.value)).toEqual([0, 21]);
+    expect(cells("s3")).toHaveLength(1);
+    g = step(g, {
+      type: "COUNTER_SET",
+      counterId: "cmd",
+      seatId: "s2",
+      sourceSeatId: "s1",
+      sourceIndex: 1,
+      value: 0,
+      now: T0 + 7000,
+    });
+    expect(g.seats[1]!.eliminated).toBe(false);
+    expect(cells("s2")).toHaveLength(1);
   });
 
   it("CMD_DAMAGE_ADD is a no-op without a matrix counter", () => {
@@ -758,7 +813,8 @@ describe("reset and seats", () => {
     );
     expect(g.seats.map((s) => s.id)).toEqual(["s2", "s3", "s4"]);
     expect(Object.keys(g.values).some((k) => k.includes("|s1|"))).toBe(false);
-    expect(tokenHolder(g, "monarch")).toBeNull();
+    // The Monarch passes to the next player; the turn moves on like after an elimination.
+    expect(tokenHolder(g, "monarch")).toBe("s2");
     expect(g.turn.activeSeat).toBe("s2");
     expect(g.turn.firstSeat).toBe("s2");
     expect(g.eliminations[0]).toMatchObject({

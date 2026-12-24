@@ -51,6 +51,10 @@ describe("resetPlan (HIST-031)", () => {
     draw.do({ type: "END_GAME", winners: [] });
     expect(resetPlan(draw.g, draw.now, "unclear")).toBe("skip");
     expect(resetPlan(draw.g, draw.now, "always")).toBe("prompt");
+    // A declared draw is a result: nothing left to ask.
+    const agreed = meaningful();
+    agreed.do({ type: "DRAW" });
+    expect(resetPlan(agreed.g, agreed.now, "always")).toBe("skip");
     const off = meaningful();
     off.do({ type: "SET_OPTION", key: "historyEnabled", value: false });
     expect(resetPlan(off.g, off.now, "always")).toBe("skip");

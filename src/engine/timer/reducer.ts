@@ -9,20 +9,17 @@
  *
  * Model (§9.8): clock values are exact as of `runningSince`. Every transition first *settles*
  * the running clock to `now` (charging the holder), then changes who holds it. Undo is a
- * snapshot restore (GameSession; pause/resume are applied to every snapshot, B-1): restoring
- * the state before a PASS_TURN puts the clock back on
- * the passer with its old `runningSince`, so recomputing at `now` charges all time since then —
- * including the time after the pass — to the original holder, exactly as TMR-004 requires.
+ * snapshot restore; `undo.ts` decides who pays for the time since (TMR-004: undoing a recent pass
+ * charges the passer).
  *
  * Holder rules: holder = top of the response stack, else the turn holder (activeSeat), while
  * the timer is running or paused; null when idle/ended. A hold starts whenever the holder
  * changes (bankDelay grants `delayMs` free per hold). Freeze-mode responses (TMR-010) keep the
  * responder as holder but charge nobody.
  */
-import { appendEvent } from "../log";
 import { eliminateSeat } from "../thresholds";
 import { advanceTurn } from "../turn";
-import type { EventMetaValue, Game, GameAction, SeatId, TimerAction } from "../types";
+import type { Game, GameAction, SeatId, TimerAction } from "../types";
 import {
   chargeClock,
   clockRemaining,
@@ -33,10 +30,12 @@ import {
   projectTimer,
   timerEngaged,
 } from "./clock";
+import { settle, timerEvent } from "./settle";
 import {
   DEFAULT_BLOCKERS_MS,
   clockTurnMs,
   initialTimerState,
+  needsTurnTracking,
   type SeatClock,
   type TimerConfig,
   type TimerState,
@@ -69,6 +68,7 @@ export const TIMER_HOOK_ACTIONS = [
   "SEAT_REMOVE",
   "RESOLVE_PROMPT",
   "END_GAME",
+  "DRAW",
 ] as const satisfies readonly GameAction["type"][];
 
 export function isTimerAction(action: GameAction): action is TimerAction {
@@ -87,15 +87,6 @@ const patchClock = (g: Game, seatId: SeatId, clock: SeatClock): Game =>
 const isAlive = (g: Game, id: SeatId) => g.seats.some((s) => s.id === id && !s.eliminated);
 
 const started = (t: TimerState) => t.status === "running" || t.status === "paused";
-
-function timerEvent(
-  g: Game,
-  now: number,
-  meta: Record<string, EventMetaValue>,
-  extra: { seatId?: SeatId; delta?: number; from?: number; to?: number; at?: number } = {},
-): Game {
-  return appendEvent(g, { kind: "timer", ...extra, meta }, now)[0];
-}
 
 /** Why the clock changed hands: a new turn, a Respond, or priority coming back. */
 type HoldKind = "turn" | "respond" | "return";
@@ -126,23 +117,6 @@ function normalizeState(c: SeatClock): SeatClock {
   return (c.state === "overtime" || c.state === "flagged") && c.bankMs > 0
     ? { ...c, state: "normal" }
     : c;
-}
-
-/** Settle the running clock to `now` (charges the holder, runs the match timer, logs match end). */
-export function settle(g: Game, now: number): Game {
-  const t = g.timer;
-  const p = projectTimer(t, now);
-  if (p === t) return g;
-  let out = withTimer(g, p);
-  if (t.match && t.match.remainingMs > 0 && p.match && p.match.remainingMs <= 0) {
-    out = timerEvent(
-      out,
-      now,
-      { action: "matchEnd", extraTurns: p.match.extraTurnsRemaining ?? 0 },
-      { at: t.runningSince! + t.match.remainingMs },
-    );
-  }
-  return out;
 }
 
 /** Start the clocks (TMR-002): the turn holder's clock runs from `now`. */
@@ -410,7 +384,7 @@ function setConfig(game: Game, patch: Partial<TimerConfig>, now: number): Game {
       game.seats.map((s) => s.id),
     );
     const options =
-      config.mode !== "off" && !game.options.turnTracking
+      needsTurnTracking(config) && !game.options.turnTracking
         ? { ...game.options, turnTracking: true }
         : game.options;
     return { ...game, options, timer };
@@ -439,7 +413,7 @@ function resetClocks(game: Game, patch: Partial<TimerConfig>, now: number): Game
   );
   if (t.status === "idle" && JSON.stringify(timer) === JSON.stringify(t)) return game;
   const options =
-    config.mode !== "off" && !game.options.turnTracking
+    needsTurnTracking(config) && !game.options.turnTracking
       ? { ...game.options, turnTracking: true }
       : game.options;
   return timerEvent({ ...game, options, timer }, now, { action: "restart", mode: config.mode });
@@ -507,6 +481,8 @@ function timerTransition(game: Game, action: TimerAction, now: number): Game | n
     case "TIMER_PAUSE": {
       if (t.status !== "running") return null;
       const reason = action.reason ?? "user";
+      // A round timer on its own follows the event's real clock: only a manual pause stops it.
+      if (t.mode === "off" && reason !== "user") return null;
       const g = settle(game, now);
       return timerEvent(
         withTimer(g, { ...g.timer, status: "paused", runningSince: null, pausedReason: reason }),

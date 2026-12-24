@@ -11,6 +11,7 @@ import { LORCANA_PRESETS } from "./lorcana/presets";
 import { MTG_PRESETS } from "./mtg/presets";
 import { ONE_PIECE_PRESETS } from "./onepiece/presets";
 import { POKEMON_PRESETS } from "./pokemon/presets";
+import { RIFTBOUND_PRESETS } from "./riftbound/presets";
 import { SORCERY_PRESETS } from "./sorcery/presets";
 import { SWU_PRESETS } from "./swu/presets";
 import { YUGIOH_PRESETS } from "./yugioh/presets";
@@ -21,6 +22,7 @@ export const BUILT_IN_PRESETS: readonly Preset[] = [
   ...YUGIOH_PRESETS,
   ...FFTCG_PRESETS,
   ...LORCANA_PRESETS,
+  ...RIFTBOUND_PRESETS,
   ...ONE_PIECE_PRESETS,
   ...SWU_PRESETS,
   ...DIGIMON_PRESETS,

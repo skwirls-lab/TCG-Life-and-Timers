@@ -155,9 +155,11 @@ function checkInvariants(prev: Game, g: Game, action: GameAction) {
   expect(holder(g) === null).toBe(t.status !== "running" || g.status === "ended");
   if (t.status === "running") expect(t.holder).not.toBeNull();
   if (t.status !== "idle") expect(t.status === "ended").toBe(g.status === "ended");
-  // A bank never increases except by increment / adjust / addOnce (and per-turn refresh).
+  // A bank never increases except by increment / adjust / addOnce (and per-turn refresh), or when
+  // the turn goes back to a player who was knocked out by mistake (the next player's time returns).
   const turnChanged = g.turn.turnNumber !== prev.turn.turnNumber;
-  if (!BANK_RAISERS.has(action.type) && !(t.mode === "perTurn" && turnChanged)) {
+  const turnReturned = g.turn.turnNumber < prev.turn.turnNumber;
+  if (!BANK_RAISERS.has(action.type) && !(t.mode === "perTurn" && turnChanged) && !turnReturned) {
     const now = action.now!;
     for (const id of SEATS) {
       const before = clockAt(prev, id, now)?.bankMs;
@@ -213,6 +215,69 @@ describe("timer properties", () => {
       }),
       { numRuns: 400, seed: SEED, examples: REGRESSIONS },
     );
+  });
+
+  // @req TMR-023 @req CTR-004
+  it("comebacks: no time is lost or charged twice when the turn goes back", () => {
+    const seen = { returned: 0, stayed: 0 };
+    const stepsArb = fc.array(
+      fc.record({
+        gap: fc.integer({ min: 0, max: 30 * SEC }),
+        what: fc.constantFrom("dip", "dip", "heal", "heal", "heal", "pass", "respond", "back"),
+        who: fc.nat(3),
+      }),
+      { minLength: 10, maxLength: 60 },
+    );
+    fc.assert(
+      fc.property(configArb, stepsArb, (cfg, steps) => {
+        let g = newGame({ timer: { ...cfg, bankMs: 20 * MIN, reserveMs: 20 * MIN } }, seededRng(5));
+        let now = T0;
+        let expectedUsed = 0;
+        const apply = (a: Input) => {
+          const prev = g;
+          const action = { ...a, now } as GameAction;
+          g = reduce(g, action, { rng });
+          checkInvariants(prev, g, action);
+          if (g.turn.turnNumber < prev.turn.turnNumber) {
+            seen.returned++;
+            expect(prev.seats.find((s) => s.id === g.turn.activeSeat)!.eliminated).toBe(true);
+          } else if (a.type === "COUNTER_SET" && a.value === 20 && g !== prev) seen.stayed++;
+        };
+        apply({ type: "START_GAME" });
+        for (const { gap, what, who } of steps) {
+          const target = now + gap;
+          for (;;) {
+            const ev = nextSignificantEvent(g, now);
+            if (!ev || ev.at > target) break;
+            if (charging(g)) expectedUsed += ev.at - now;
+            now = ev.at;
+            if (ev.kind === "timeout" || ev.kind === "graceEnd")
+              apply({ type: "TIMER_TIMEOUT", seatId: ev.seatId! });
+          }
+          if (charging(g)) expectedUsed += target - now;
+          now = target;
+          const seatId = what === "dip" ? g.turn.activeSeat : SEATS[who]!;
+          if (what === "pass") apply({ type: "PASS_TURN" });
+          else if (what === "respond") apply({ type: "TIMER_RESPOND", seatId });
+          else if (what === "back") apply({ type: "TIMER_PASS_BACK", seatId });
+          else
+            apply({
+              type: "COUNTER_SET",
+              counterId: "life",
+              seatId,
+              value: what === "dip" ? 0 : 20,
+            });
+          const total = SEATS.reduce((n, id) => n + timeUsed(g, id, now), 0);
+          // Back to a moment where a response had frozen every clock: nobody pays for the time since.
+          if (cfg.responses === "freeze") expect(total).toBeLessThanOrEqual(expectedUsed);
+          else expect(total).toBe(expectedUsed);
+        }
+      }),
+      { numRuns: 200, seed: SEED + 3 },
+    );
+    // Both outcomes really happen in these runs.
+    expect(seen.returned).toBeGreaterThan(50);
+    expect(seen.stayed).toBeGreaterThan(50);
   });
 
   // @req TMR-004

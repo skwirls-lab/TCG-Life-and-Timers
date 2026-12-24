@@ -4,7 +4,8 @@
  *
  * `startRecordKeeper(store)` subscribes to the game store:
  * - when a game reaches status 'ended' it is saved as a record (unless history is off or the
- *   game is trivial);
+ *   game is trivial); when the result of an ended game changes (the second player falls a moment
+ *   later: a draw; the winner is corrected), the record is replaced;
  * - when the store switches to a different game while the previous one was unfinished and nobody
  *   called `finalizeBeforeReset` for it (a reset path that bypassed the Who-won flow), the
  *   previous game is saved with no winner (or discarded when trivial).
@@ -92,10 +93,10 @@ export function finalizeBeforeReset(
   return enqueue(() => persist(game, decision, decision.kind !== "auto"));
 }
 
-/** Save an ended game (auto result). */
-function onEnded(game: Game) {
+/** Save an ended game (auto result). `replace`: its result changed after it was saved. */
+function onEnded(game: Game, replace = false) {
   if (!historyEnabled(game) || shouldDiscard(game, env.now())) return;
-  void enqueue(() => persist(game, { kind: "auto" }, false));
+  void enqueue(() => persist(game, { kind: "auto" }, replace));
 }
 
 /** Previous unfinished game replaced without going through the Who-won flow. */
@@ -105,6 +106,8 @@ function onReplaced(prev: Game) {
   if (!historyEnabled(prev) || shouldDiscard(prev, env.now())) return;
   void enqueue(() => persist(prev, { kind: "auto" }, false));
 }
+
+const resultKey = (g: Game) => `${g.result?.draw === true}|${g.result?.winners.join()}`;
 
 let stop: (() => void) | null = null;
 
@@ -118,9 +121,9 @@ export function startRecordKeeper(store: GameStoreApi): () => void {
     const prev = prevState.session?.game;
     if (game === prev) return;
     if (prev && game && prev.id !== game.id && prev.status !== "ended") onReplaced(prev);
-    if (game?.status === "ended" && (prev?.id !== game.id || prev.status !== "ended")) {
-      onEnded(game);
-    }
+    if (game?.status !== "ended") return;
+    if (prev?.id !== game.id || prev.status !== "ended") onEnded(game);
+    else if (resultKey(prev) !== resultKey(game)) onEnded(game, true);
   });
   stop = () => {
     unsub();

@@ -11,6 +11,7 @@ import {
   type SeatId,
 } from "@/engine";
 import { t } from "@/lib/i18n";
+import type { ActionInput } from "@/state/gameStore";
 
 /** Total spin length (GAME-011: ~1.5–2 s). */
 export const SPIN_MS = 1800;
@@ -147,10 +148,38 @@ export function detectUndoable(
   }
   if (next.eliminations.length > prev.eliminations.length) {
     const before = new Set(prev.eliminations.map((e) => e.seatId));
-    const seatIds = next.eliminations.map((e) => e.seatId).filter((id) => !before.has(id));
+    // A seat that left the table (LAY-009) is not an elimination to undo here.
+    const seatIds = next.eliminations
+      .filter((e) => !e.removed && !before.has(e.seatId))
+      .map((e) => e.seatId);
     return seatIds.length ? { kind: "eliminate", seatIds } : null;
   }
   return null;
+}
+
+/**
+ * What the snackbar's Undo dispatches: exactly the change it names, even when somebody tapped
+ * something since (GAME-015).
+ */
+export function undoActionFor(
+  change: NonNullable<UndoableChange>,
+  next: Game,
+): Extract<ActionInput, { type: "UNDO" | "UNDO_TO" | "UNDO_ELIMINATION" }> {
+  if (change.kind === "eliminate") {
+    return { type: "UNDO_ELIMINATION", seatId: change.seatIds[0]! };
+  }
+  const reset = next.log.find((e) => e.kind === "reset");
+  return reset ? { type: "UNDO_TO", eventId: reset.id } : { type: "UNDO" };
+}
+
+/** "Game reset", "JP conceded" or "JP eliminated" for the snackbar. */
+export function undoMessage(change: NonNullable<UndoableChange>, next: Game): string {
+  if (change.kind === "reset") return t("shell.undo.reset");
+  const names = change.seatIds.map((id) => seatName(next, id)).join(", ");
+  const conceded = change.seatIds.every(
+    (id) => next.seats.find((s) => s.id === id)?.eliminatedCause?.kind === "concede",
+  );
+  return t(conceded ? "shell.undo.conceded" : "shell.undo.eliminated", { names });
 }
 
 // ---------------------------------------------------------------------------------------------

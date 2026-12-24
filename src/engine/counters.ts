@@ -8,6 +8,7 @@ import type {
   CounterDefinition,
   CounterId,
   CounterKey,
+  EventId,
   Game,
   GameEvent,
   Seat,
@@ -69,6 +70,28 @@ export function sourceCount(
   return Math.max(base, partners);
 }
 
+/** Most commander sources a seat can have (partners). */
+const MAX_SOURCES = 2;
+
+type MatrixSource = Pick<Game, "options"> & { values?: Game["values"] };
+
+/**
+ * Damage cells `target` has for `source`: its current commanders, plus a removed partner whose
+ * damage is still stored (it keeps counting, CMD-003/005).
+ */
+export function matrixSourceCount(
+  game: MatrixSource,
+  def: CounterDefinition,
+  target: SeatId,
+  source: Seat,
+): number {
+  const n = sourceCount(game, def, source);
+  for (let i = MAX_SOURCES - 1; i >= n; i--) {
+    if (game.values?.[counterKey(def.id, target, source.id, i)]) return i + 1;
+  }
+  return n;
+}
+
 /** Instances of a perCommander counter for a seat (commander tax ×2 for partners). */
 export function commanderCount(game: Pick<Game, "options">, seat: Seat): number {
   return game.options.partnersAllowed && seat.commanders.length >= 2 ? 2 : 1;
@@ -76,7 +99,7 @@ export function commanderCount(game: Pick<Game, "options">, seat: Seat): number 
 
 /** All value keys of `def` where `seat` is the target/owner. */
 export function seatKeys(
-  game: Pick<Game, "options" | "seats">,
+  game: MatrixSource & Pick<Game, "seats">,
   def: CounterDefinition,
   seat: Seat,
 ): CounterKey[] {
@@ -89,7 +112,7 @@ export function seatKeys(
     case "playerVsOpponent": {
       const out: CounterKey[] = [];
       for (const src of game.seats) {
-        const n = sourceCount(game, def, src);
+        const n = matrixSourceCount(game, def, seat.id, src);
         for (let i = 0; i < n; i++) out.push(counterKey(def.id, seat.id, src.id, i));
       }
       return out;
@@ -161,7 +184,8 @@ export function normalizeAddress(
       const src = seatById(a.sourceSeatId);
       if (!seat || !src) return undefined;
       const idx = a.sourceIndex ?? 0;
-      if (!Number.isInteger(idx) || idx < 0 || idx >= sourceCount(game, def, src)) return undefined;
+      const sources = matrixSourceCount(game, def, seat.id, src);
+      if (!Number.isInteger(idx) || idx < 0 || idx >= sources) return undefined;
       return { counterId: def.id, seatId: seat.id, sourceSeatId: src.id, sourceIndex: idx };
     }
     default:
@@ -199,22 +223,42 @@ function eventFor(c: Change) {
   };
 }
 
-/** INP-006: merge into the trailing log event(s) of the same counter within the batch window. */
-function tryMerge(game: Game, primary: Change, linked: Change | undefined, now: number) {
-  const log = game.log;
-  const last = log[log.length - 1];
-  let p: GameEvent | undefined;
-  let l: GameEvent | undefined;
-  if (eventMatches(last, primary.addr) && last.linkedTo === undefined) {
-    p = last;
-  } else if (last?.linkedTo !== undefined) {
-    const prev = log[log.length - 2];
-    if (eventMatches(prev, primary.addr) && last.linkedTo === prev.id) {
-      p = prev;
-      l = last;
+/**
+ * INP-006: the entry a change to `addr` may extend — this seat's own latest entry, when it is for
+ * the same counter. Entries of other seats in between don't matter (two people tapping at once);
+ * anything else (a turn, an elimination, a clock event) ends the batch. `linked` is the entry's
+ * linked effect (life lost to commander damage), if any.
+ */
+function batchEntry(
+  log: readonly GameEvent[],
+  addr: CounterAddress,
+): { entry: GameEvent; linked?: GameEvent } | undefined {
+  let linked: GameEvent | undefined;
+  for (let i = log.length - 1; i >= 0; i--) {
+    const e = log[i]!;
+    if (e.kind !== "counter") return undefined;
+    if (e.seatId !== addr.seatId) continue;
+    if (e.linkedTo !== undefined && !linked) {
+      linked = e;
+      continue;
     }
+    if (!eventMatches(e, addr) || e.linkedTo !== undefined) return undefined;
+    if (linked && linked.linkedTo !== e.id) return undefined;
+    return linked ? { entry: e, linked } : { entry: e };
   }
-  if (!p) return undefined;
+  return undefined;
+}
+
+/** INP-006: merge into this seat's latest log entry (and its linked one) within the window. */
+function tryMerge(
+  game: Game,
+  primary: Change,
+  linked: Change | undefined,
+  now: number,
+): [Game, EventId] | undefined {
+  const found = batchEntry(game.log, primary.addr);
+  if (!found) return undefined;
+  const { entry: p, linked: l } = found;
   if (linked && (!l || !eventMatches(l, linked.addr))) return undefined;
   const lastAt = p.updatedAt ?? p.at;
   const gap = now - lastAt;
@@ -230,16 +274,21 @@ function tryMerge(game: Game, primary: Change, linked: Change | undefined, now: 
       updatedAt: now,
     });
   }
-  return {
-    ...game,
-    log: replaceEvents(game, updated),
-    activity: touchActivity(game.activity, now, game.options.idleGapMs, false),
-  };
+  return [
+    {
+      ...game,
+      log: replaceEvents(game, updated),
+      activity: touchActivity(game.activity, now, game.options.idleGapMs, false),
+    },
+    p.id,
+  ];
 }
 
 export interface ChangeResult {
   game: Game;
   merged: boolean;
+  /** The log entry the change was merged into. */
+  mergedInto?: EventId;
 }
 
 /**
@@ -282,7 +331,7 @@ export function applyNumberChange(
   const primary: Change = { addr, from, to };
   if (allowMerge) {
     const merged = tryMerge(withValues, primary, linked, now);
-    if (merged) return { game: merged, merged: true };
+    if (merged) return { game: merged[0], merged: true, mergedInto: merged[1] };
   }
   const [g, id] = appendEvent(withValues, eventFor(primary), now);
   if (!linked) return { game: g, merged: false };

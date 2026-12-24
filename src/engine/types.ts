@@ -232,6 +232,12 @@ export interface GameOptions {
 export interface PresetDefaults {
   /** Player count → layout id. */
   layoutByPlayers?: Record<string, string>;
+  /**
+   * Player count → start of the primary counter, where the rules depend on it (Brawl: 25 for two
+   * players, 30 for more). Used only while the counter's own start is the one listed for
+   * `defaultPlayers`: an edited copy keeps the start its owner chose.
+   */
+  startByPlayers?: Record<string, number>;
   timer: TimerConfig;
   firstPlayerRule: FirstPlayerRule;
   options?: Partial<GameOptions>;
@@ -362,6 +368,35 @@ export interface TurnState {
   rolloff?: Record<SeatId, number[]>;
 }
 
+/**
+ * What an elimination moved on, kept so it goes back if the seat returns before the turn moves on
+ * again (a miscounted life total; see `reviveSeat`). Dropped at the next turn change.
+ */
+export interface ComebackPoint {
+  /** Tokens that passed on with the elimination: token counter id → the seat that got it. */
+  tokens?: Record<CounterId, SeatId>;
+  /** Present when the seat held the turn. */
+  turn?: {
+    /** The automatic "turn" log event. */
+    eventId: EventId;
+    state: TurnState;
+    /** The clocks at the elimination (exact as of that moment; the config stays the game's). */
+    timer: Omit<TimerState, "config">;
+    /** Per-turn counters that were reset when the turn moved on. */
+    values: Record<CounterKey, number>;
+  };
+}
+
+/** A seat that left the table (LAY-009), as it was, so records can still list the player. */
+export interface DepartedSeat {
+  seat: Seat;
+  /** Seat position when it left. */
+  index: number;
+  /** The seat's own counter values. */
+  values: Record<CounterKey, number>;
+  turnsTaken: number;
+}
+
 export interface EliminationRecord {
   seatId: SeatId;
   /** Kept so removed seats (SEAT_REMOVE) stay readable in history. */
@@ -372,6 +407,9 @@ export interface EliminationRecord {
   at: number;
   /** The seat was removed from the table (LAY-009). */
   removed?: boolean;
+  /** Set with `removed` (absent in games saved before it existed). */
+  departed?: DepartedSeat;
+  back?: ComebackPoint;
 }
 
 export type GameEndReason = "lastStanding" | "winThreshold" | "manual";
@@ -383,6 +421,8 @@ export interface GameResult {
   eliminated: EliminationRecord[];
   endedAt: number;
   reason: GameEndReason;
+  /** The game is a draw: DRAW, or nobody was left standing. `winners` is empty. */
+  draw?: boolean;
 }
 
 /** Summary of the previous game, used by firstPlayerRule 'loser' / 'winner'. */
@@ -580,7 +620,13 @@ export type LifecycleAction =
   | ({ type: "REVIVE"; seatId: SeatId } & Timed)
   | ({ type: "CONCEDE"; seatId: SeatId } & Timed)
   | ({ type: "RESOLVE_PROMPT"; promptId: string; accept: boolean } & Timed)
+  /** End the game with these winners; on an ended game it corrects the result. */
   | ({ type: "END_GAME"; winners: SeatId[] } & Timed)
+  /**
+   * End the game as a draw (agreed, or time was called); on an ended game it corrects the result.
+   * Recorded as a draw: counts as a game played, not as a win or loss.
+   */
+  | ({ type: "DRAW" } & Timed)
   | ({ type: "RESET_GAME" } & Timed)
   | ({ type: "SET_FIRST_PLAYER"; seatId: SeatId } & Timed)
   | ({ type: "START_GAME" } & Timed)
@@ -625,7 +671,12 @@ export type SetOptionAction = {
 export type HistoryAction =
   | ({ type: "UNDO" } & MaybeTimed)
   | ({ type: "REDO" } & MaybeTimed)
-  | ({ type: "UNDO_TO"; eventId: EventId } & MaybeTimed);
+  | ({ type: "UNDO_TO"; eventId: EventId } & MaybeTimed)
+  /**
+   * Undo a seat's elimination together with the change that caused it, keeping what the other
+   * players did since (see undo.ts). No-op when the seat isn't eliminated.
+   */
+  | ({ type: "UNDO_ELIMINATION"; seatId: SeatId } & MaybeTimed);
 
 /** Timer transitions (TMR-050). Implemented by the TIMER-CORE lane in timer/reducer.ts. */
 export type TimerAction =

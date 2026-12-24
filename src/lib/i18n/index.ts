@@ -33,6 +33,7 @@ import type settings from "@/i18n/en/settings.json";
 import type setup from "@/i18n/en/setup.json";
 import type timerSettings from "@/i18n/en/timerSettings.json";
 import type tools from "@/i18n/en/tools.json";
+import type whoWon from "@/i18n/en/whoWon.json";
 
 const dictionaries = [
   common,
@@ -66,6 +67,7 @@ type ScopedDictionaries = [
   typeof setup,
   typeof timerSettings,
   typeof tools,
+  typeof whoWon,
 ];
 
 export type Messages = Merge<typeof dictionaries> & Merge<ScopedDictionaries>;

@@ -20,8 +20,9 @@ import {
   detectUndoable,
   firstTurnReminderDue,
   latestFirstPlayerEvent,
-  seatName,
   shouldAnnounce,
+  undoActionFor,
+  undoMessage,
 } from "./flow";
 import { lazyComponent } from "@/lib/hooks/lazyComponent";
 
@@ -90,22 +91,16 @@ function useUndoSnackbar() {
       const isUndo = next.future.length > before.future.length;
       const change = detectUndoable(before.game, next.game, isUndo);
       if (!change) return;
-      const message =
-        change.kind === "reset"
-          ? t("shell.undo.reset")
-          : t("shell.undo.eliminated", {
-              names: change.seatIds.map((id) => seatName(next.game, id)).join(", "),
-            });
       const anchor =
         change.kind === "reset"
           ? toolbarAnchor()
           : seatTileAnchor(next.game.seats.findIndex((s) => s.id === change.seatIds[0]));
       const id = useSnackbar.getState().show({
-        message,
+        message: undoMessage(change, next.game),
         actionLabel: t("common.undo"),
         durationMs: UNDO_SNACK_MS,
         ...(anchor ? { anchor } : {}),
-        onAction: () => useGameStore.getState().dispatch({ type: "UNDO" }),
+        onAction: () => useGameStore.getState().dispatch(undoActionFor(change, next.game)),
       });
       shown.push(id);
       if (shown.length > 5) shown.shift();

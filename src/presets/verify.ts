@@ -20,20 +20,21 @@ export interface VerifyItem {
 
 /** What to check for each `verify: true` counter (keyed by counter id). */
 export const COUNTER_CHECKS: Record<string, string> = {
-  "mtg.life": "Brawl starting life (25 for multiplayer Brawl; 20 in some 1v1 variants).",
   "mtg.speed": "Speed maximum (Aetherdrift 'Start your engines!').",
   "mtg.ring": "The Ring tempts you: ring-bearer level cap.",
   "ygo.lp": "Speed Duel starting Life Points.",
   "fftcg.damage": "A player loses on receiving the 7th point of damage.",
   "lorcana.lore": "Lore needed to win.",
   "op.life":
-    "Life is the Leader's printed Life (4 or 5 for most). The loss happens when you take damage with 0 Life; the preset ends the game at 0 Life.",
+    "Life is the Leader's printed Life (4 or 5 for most). 0 Life is still in the game; the next damage loses (modeled as Life −1 → lose).",
   "swu.baseDamage":
     "Default base HP (30) and the common values 25 / 28 / 30 used for per-seat thresholds.",
   "digimon.security":
-    "Starting Security (5). Strictly, you lose when attacked with no Security left; the preset ends the game at 0.",
+    "Starting Security (5). With none left the next successful attack loses (modeled as Security −1 → lose).",
   "fab.life": "Hero life (e.g. 40 adult heroes in Classic Constructed, 20 young heroes in Blitz).",
   "fab.ap": "Action points at the start of a turn (1) and that they clear at end of turn.",
+  "riftbound.points":
+    "Points to win: 8 (1v1 and free-for-all), 11 (2v2). A tie at the victory score plays on; the app ends the game for the first player who gets there.",
   "sorcery.life":
     "Death's Door at 0 life, and the next damage is a death blow (modeled as life −1 → lose).",
   "sorcery.deathsDoor":
@@ -63,8 +64,16 @@ export const PRESET_CHECKS: Record<string, ExtraItem[]> = {
   "ygo.advanced": [
     {
       target: "Match timer",
-      value: "40 min + 2 turns",
-      check: "Official match length and the End of Match procedure (extra turns).",
+      value: "50 min, no extra turns",
+      check:
+        "Tournament Policy 2.5: 50-minute rounds, and the match ends when time runs out (no extra turns).",
+    },
+  ],
+  "riftbound.standard": [
+    {
+      target: "Match timer",
+      value: "60 min + 3 turns",
+      check: "Best-of-three round length and the additional turns after time (Tournament Rules).",
     },
   ],
 };

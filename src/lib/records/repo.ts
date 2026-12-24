@@ -141,6 +141,7 @@ export function refreshDerived(r: GameRecord, players: RecordPlayer[], outcome: 
 
 export function applyEdit(r: GameRecord, edit: RecordEdit, now: number): GameRecord {
   let outcome = r.outcome;
+  const outOrder = r.eliminations.filter((e) => r.players.some((p) => p.seatId === e.seatId));
   const players = r.players.map((p) => {
     let q: RecordPlayer = { ...p };
     if (edit.winners) {
@@ -149,7 +150,7 @@ export function applyEdit(r: GameRecord, edit: RecordEdit, now: number): GameRec
         const { eliminatedOrder: _e, ...rest } = q;
         q = rest;
       } else {
-        const idx = r.eliminations.findIndex((e) => e.seatId === p.seatId);
+        const idx = outOrder.findIndex((e) => e.seatId === p.seatId);
         if (idx >= 0) q.eliminatedOrder = idx + 1;
       }
     }

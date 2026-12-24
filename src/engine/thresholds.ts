@@ -5,9 +5,14 @@
 import { enabledDefs, getValue, seatKeys } from "./counters";
 import { counterKey, parseCounterKey } from "./keys";
 import { appendEvent } from "./log";
-import { advanceTurn } from "./turn";
+import { RECENT_HANDOVER_MS } from "./options";
+import { dueKind, projectTimer, timerEngaged } from "./timer/clock";
+import { settle } from "./timer/settle";
+import type { TimerState } from "./timer/types";
+import { advanceTurn, nextSeat, turnResetEntries } from "./turn";
 import type {
   AutoKOMode,
+  ComebackPoint,
   CounterDefinition,
   EliminationCause,
   EventMetaValue,
@@ -120,9 +125,61 @@ function participants(game: Game): number {
   return game.seats.length + game.eliminations.filter((e) => e.removed).length;
 }
 
+/** The turn moves by itself: turn tracking is on, or clocks are running / paused. */
+export function turnsRun(game: Game): boolean {
+  const { status } = game.timer;
+  return (
+    game.status === "running" &&
+    (game.options.turnTracking ||
+      (timerEngaged(game.timer) && (status === "running" || status === "paused")))
+  );
+}
+
+/** Where the exclusive markers of a player who leaves go: the active player, else the next one. */
+function heir(game: Game, leaver: SeatId): SeatId | null {
+  const active = game.turn.activeSeat;
+  const alive = game.seats.some((s) => s.id === active && !s.eliminated);
+  const to = turnsRun(game) && active !== leaver && alive ? active : nextSeat(game, leaver);
+  return to === leaver ? null : to;
+}
+
 /**
- * Mark a seat eliminated (no-op if already). If it held the turn while turn tracking runs, the
- * turn passes to the next living seat (TMR-023).
+ * Tokens held by a player who leaves pass on (Monarch and Initiative: to the active player, or the
+ * next living player in turn order when the leaver was active). Call after the turn moved on.
+ */
+export function passTokens(
+  game: Game,
+  leaver: SeatId,
+  linkedTo: string | undefined,
+  now: number,
+): { game: Game; passed: Record<string, SeatId> } {
+  const passed: Record<string, SeatId> = {};
+  const held = Object.keys(game.tokens).filter((id) => game.tokens[id] === leaver);
+  const to = held.length > 0 ? heir(game, leaver) : null;
+  if (to === null) return { game, passed };
+  let g = game;
+  for (const counterId of held) {
+    passed[counterId] = to;
+    g = { ...g, tokens: { ...g.tokens, [counterId]: to } };
+    [g] = appendEvent(
+      g,
+      {
+        kind: "token",
+        counterId,
+        seatId: to,
+        ...(linkedTo !== undefined ? { linkedTo } : {}),
+        meta: { from: leaver, to },
+      },
+      now,
+    );
+  }
+  return { game: g, passed };
+}
+
+/**
+ * Mark a seat eliminated (no-op if already). If it held the turn while turns run, the turn passes
+ * to the next living seat (TMR-023); its tokens pass on too. What moved on is remembered on the
+ * elimination record (`back`) so a quick correction gives it all back (`reviveSeat`).
  */
 export function eliminateSeat(
   game: Game,
@@ -132,13 +189,45 @@ export function eliminateSeat(
 ): Game {
   const seat = game.seats.find((s) => s.id === seatId);
   if (!seat || seat.eliminated) return game;
-  let g: Game = {
-    ...game,
-    seats: game.seats.map((s) =>
-      s.id === seatId ? { ...s, eliminated: true, eliminatedCause: cause } : s,
-    ),
+  const [marked, eventId] = appendEvent(
+    {
+      ...game,
+      seats: game.seats.map((s) =>
+        s.id === seatId ? { ...s, eliminated: true, eliminatedCause: cause } : s,
+      ),
+      pendingPrompts: game.pendingPrompts.filter((p) => p.seatId !== seatId),
+    },
+    { kind: cause.kind === "concede" ? "concede" : "eliminate", seatId, meta: causeMeta(cause) },
+    now,
+  );
+  let g = marked;
+  const back: ComebackPoint = {};
+  // With one player left the game is over: nothing moves on.
+  if (aliveCount(g) > 1) {
+    if (g.turn.activeSeat === seatId && turnsRun(g)) {
+      const before = settle(g, now);
+      const reset = turnResetEntries(before, seatId).map(([k]) => k);
+      g = advanceTurn(before, now, true);
+      const { config: _c, ...timer } = before.timer;
+      back.turn = {
+        eventId: g.log.at(-1)!.id,
+        state: before.turn,
+        timer,
+        values: Object.fromEntries(
+          reset
+            .filter((k) => g.values[k] !== before.values[k])
+            .map((k) => [k, getValue(before, k)]),
+        ),
+      };
+    }
+    const r = passTokens(g, seatId, eventId, now);
+    g = r.game;
+    if (Object.keys(r.passed).length > 0) back.tokens = r.passed;
+  }
+  return {
+    ...g,
     eliminations: [
-      ...game.eliminations,
+      ...g.eliminations,
       {
         seatId,
         name: seat.name,
@@ -146,29 +235,105 @@ export function eliminateSeat(
         turn: game.turn.turnNumber,
         round: game.turn.round,
         at: now,
+        ...(back.turn || back.tokens ? { back } : {}),
       },
     ],
-    pendingPrompts: game.pendingPrompts.filter((p) => p.seatId !== seatId),
   };
-  [g] = appendEvent(
-    g,
-    { kind: cause.kind === "concede" ? "concede" : "eliminate", seatId, meta: causeMeta(cause) },
-    now,
-  );
-  if (
-    g.turn.activeSeat === seatId &&
-    g.options.turnTracking &&
-    g.status === "running" &&
-    aliveCount(g) > 1
-  ) {
-    g = advanceTurn(g, now, true);
+}
+
+const heldMs = (t: Pick<TimerState, "clocks">) =>
+  Object.values(t.clocks).reduce((sum, c) => sum + c.usedMs, 0);
+
+/** Log entries that don't mean anybody took a turn or the clock (see `giveBack`). */
+const PASSIVE_TIMER = new Set(["pause", "resume", "timeout", "matchEnd"]);
+
+/** Nobody passed, responded or changed the seats since the automatic turn change `eventId`. */
+function turnUntouched(game: Game, eventId: string): boolean {
+  for (let i = game.log.length - 1; i >= 0; i--) {
+    const e = game.log[i]!;
+    if (e.id === eventId) return true;
+    if (e.kind === "timer") {
+      if (!PASSIVE_TIMER.has(String(e.meta?.action))) return false;
+    } else if (/^(turn|start|firstPlayer|seat|reset)/.test(e.kind)) return false;
+  }
+  return false;
+}
+
+/**
+ * A seat came back soon after its elimination: tokens that passed on return to it, and when it
+ * held the turn and nobody has acted since, so do the turn, the turn number and the clocks. The
+ * time in between is the returning player's (never enough to time them out), not the next
+ * player's. "Soon" is RECENT_HANDOVER_MS of running clock time (wall time without clocks).
+ */
+function giveBack(game: Game, seatId: SeatId, back: ComebackPoint, at: number, now: number): Game {
+  const { turn } = back;
+  const clocked = turn?.timer.status === "running" || turn?.timer.status === "paused";
+  let g = clocked ? settle(game, now) : game;
+  const held = turn && clocked ? Math.max(0, heldMs(g.timer) - heldMs(turn.timer)) : 0;
+  if ((clocked ? held : now - at) > RECENT_HANDOVER_MS) return game;
+  if (turn && turnUntouched(g, turn.eventId)) {
+    const starts = new Map(turnResetEntries(g, seatId));
+    const values = { ...g.values };
+    for (const [k, v] of Object.entries(turn.values))
+      if (values[k] === starts.get(k)) values[k] = v;
+    g = {
+      ...g,
+      values,
+      turn: { ...turn.state, order: g.turn.order },
+      log: g.log.filter((e) => e.id !== turn.eventId),
+    };
+    if (clocked) g = { ...g, timer: timerGivenBack(g.timer, turn.timer, held, now) };
+  }
+  for (const [counterId, to] of Object.entries(back.tokens ?? {})) {
+    if (g.tokens[counterId] !== to) continue;
+    g = { ...g, tokens: { ...g.tokens, [counterId]: seatId } };
+    const revived = g.log.findLast((e) => e.kind === "revive" && e.seatId === seatId);
+    [g] = appendEvent(
+      g,
+      {
+        kind: "token",
+        counterId,
+        seatId,
+        ...(revived ? { linkedTo: revived.id } : {}),
+        meta: { from: to, to: seatId },
+      },
+      now,
+    );
   }
   return g;
 }
 
+/** The clocks as saved, with `held` ms since charged to their holder; `cur` is settled to `now`. */
+function timerGivenBack(
+  cur: TimerState,
+  saved: Omit<TimerState, "config">,
+  held: number,
+  now: number,
+): TimerState {
+  const { pausedReason: _p, ...rest } = saved;
+  const base: TimerState = { ...rest, config: cur.config };
+  let t = projectTimer({ ...base, status: "running", runningSince: now - held }, now);
+  const h = base.holder;
+  if (h !== null && dueKind(t.clocks[h]!, t.config) && !dueKind(base.clocks[h]!, t.config)) {
+    // Coming back must not time the player out: the time counts as used, not against the clock.
+    const c = base.clocks[h]!;
+    t = { ...base, clocks: { ...base.clocks, [h]: { ...c, usedMs: c.usedMs + held } } };
+  }
+  return {
+    ...t,
+    status: cur.status,
+    runningSince: cur.runningSince,
+    ...(cur.pausedReason !== undefined ? { pausedReason: cur.pausedReason } : {}),
+    // The round timer runs on real time.
+    ...(t.match && cur.match ? { match: { ...t.match, remainingMs: cur.match.remainingMs } } : {}),
+  };
+}
+
+/** Bring an eliminated seat back; soon enough, its turn and tokens come back with it. */
 export function reviveSeat(game: Game, seatId: SeatId, now: number): Game {
   const seat = game.seats.find((s) => s.id === seatId);
   if (!seat || !seat.eliminated) return game;
+  const record = game.eliminations.findLast((e) => e.seatId === seatId && !e.removed);
   const g: Game = {
     ...game,
     seats: game.seats.map((s) => {
@@ -178,19 +343,43 @@ export function reviveSeat(game: Game, seatId: SeatId, now: number): Game {
     }),
     eliminations: game.eliminations.filter((e) => e.seatId !== seatId || e.removed),
   };
-  return appendEvent(g, { kind: "revive", seatId }, now)[0];
+  const [out] = appendEvent(g, { kind: "revive", seatId }, now);
+  return record?.back ? giveBack(out, seatId, record.back, record.at, now) : out;
 }
 
-/** End the game (GAME-014). */
-export function endGame(game: Game, winners: SeatId[], reason: GameEndReason, now: number): Game {
-  if (game.status === "ended") return game;
+const sameSeats = (a: readonly SeatId[], b: readonly SeatId[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
+/**
+ * End the game (GAME-014), or correct the result of a game that already ended. `draw`: nobody won.
+ */
+export function endGame(
+  game: Game,
+  winners: SeatId[],
+  reason: GameEndReason,
+  now: number,
+  draw = false,
+): Game {
+  const over = game.status === "ended" ? game.result : undefined;
+  if (over && sameSeats(over.winners, winners) && (over.draw ?? false) === draw) return game;
+  const endedAt = over && reason === "manual" ? over.endedAt : now;
   const g: Game = {
     ...game,
     status: "ended",
-    endedAt: now,
-    result: { winners, eliminated: game.eliminations, endedAt: now, reason },
+    endedAt,
+    result: {
+      winners,
+      eliminated: game.eliminations,
+      endedAt,
+      reason,
+      ...(draw ? { draw: true } : {}),
+    },
   };
-  return appendEvent(g, { kind: "gameEnd", meta: { reason, winners: winners.join(",") } }, now)[0];
+  return appendEvent(
+    g,
+    { kind: "gameEnd", meta: { reason, winners: winners.join(","), ...(draw ? { draw } : {}) } },
+    now,
+  )[0];
 }
 
 function reopen(game: Game): Game {
@@ -201,6 +390,12 @@ function reopen(game: Game): Game {
 function lastStandingEnded(game: Game): boolean {
   const alive = aliveCount(game);
   return participants(game) >= 2 ? alive <= 1 : alive === 0;
+}
+
+/** The last player standing wins; with nobody left it is a draw (never for a solo game). */
+function endLastStanding(game: Game, now: number): Game {
+  const alive = game.seats.filter((s) => !s.eliminated).map((s) => s.id);
+  return endGame(game, alive, "lastStanding", now, alive.length === 0 && participants(game) >= 2);
 }
 
 /** Apply thresholds: auto-KO / prompts, auto-revive, win thresholds and game end. */
@@ -225,6 +420,9 @@ export function evaluate(game: Game, now: number): Game {
     for (const seat of g.seats) {
       if (!seat.eliminated || seat.eliminatedCause?.kind !== "threshold") continue;
       if (triggers.some((t) => t.seatId === seat.id && t.outcome === "lose")) continue;
+      // The commander that did it left with its player (LAY-009): still out.
+      const { sourceSeatId } = seat.eliminatedCause;
+      if (sourceSeatId !== undefined && !g.seats.some((s) => s.id === sourceSeatId)) continue;
       g = reviveSeat(g, seat.id, now);
     }
   }
@@ -262,15 +460,10 @@ export function evaluate(game: Game, now: number): Game {
     else if (g.result.eliminated !== g.eliminations) {
       g = { ...g, result: { ...g.result, eliminated: g.eliminations } };
     }
+    // Both players down (the second a moment later): nobody won.
+    if (g.status === "ended" && g.result?.reason === "lastStanding") g = endLastStanding(g, now);
   }
-  if (g.status !== "ended" && lastStandingEnded(g)) {
-    g = endGame(
-      g,
-      g.seats.filter((s) => !s.eliminated).map((s) => s.id),
-      "lastStanding",
-      now,
-    );
-  }
+  if (g.status !== "ended" && lastStandingEnded(g)) g = endLastStanding(g, now);
   return g;
 }
 

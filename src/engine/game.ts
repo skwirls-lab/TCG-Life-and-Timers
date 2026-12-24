@@ -1,6 +1,6 @@
 /** Game factory (createGame), RESET_GAME (GAME-010/011) and mid-game seat add/remove (LAY-009). */
 import { enabledDefs, initialValues, seatKeys, startValue } from "./counters";
-import { keyInvolvesSeat } from "./keys";
+import { keyInvolvesSeat, parseCounterKey } from "./keys";
 import { appendEvent } from "./log";
 import {
   GAME_SCHEMA_VERSION,
@@ -10,13 +10,30 @@ import {
   defaultGameOptions,
 } from "./options";
 import { randomId, type Rng } from "./rng";
-import { initialTurn, nextSeat, pickFirstSeat, turnOrderFor, type FirstPick } from "./turn";
-import { initialClock, initialTimerState, pruneSeatExtra } from "./timer/types";
+import { passTokens, turnsRun } from "./thresholds";
+import {
+  advanceTurn,
+  initialTurn,
+  nextSeat,
+  pickFirstSeat,
+  turnOrderFor,
+  type FirstPick,
+} from "./turn";
+import {
+  initialClock,
+  initialTimerState,
+  needsTurnTracking,
+  pruneSeatExtra,
+  type TimerConfig,
+} from "./timer/types";
 import type {
   CounterId,
+  DepartedSeat,
   FirstPlayerRule,
   Game,
+  GameOptions,
   NewGameConfig,
+  Preset,
   PreviousResult,
   Seat,
   SeatId,
@@ -90,6 +107,20 @@ function firstPlayerEvent(game: Game, now: number): Game {
   )[0];
 }
 
+/** Extra turns after a round timer (and any clock) count turns, so turns must be tracked. */
+const withTurns = (options: GameOptions, config: TimerConfig): GameOptions =>
+  (config.match?.extraTurns ?? 0) > 0 && !options.turnTracking
+    ? { ...options, turnTracking: true }
+    : options;
+
+/** The primary counter's start for a table of `players` (some rules depend on the count). */
+export function defaultStart(preset: Preset, players: number): number {
+  const start = preset.counters.find((c) => c.isPrimary)?.start ?? 0;
+  const table = preset.defaults.startByPlayers;
+  if (table?.[String(preset.defaultPlayers)] !== start) return start;
+  return table[String(players)] ?? start;
+}
+
 /**
  * Create a game (status 'ready') from a preset, player count, seat inputs and overrides.
  * Picks the first player with `rng` per the first-player rule (GAME-011/012).
@@ -110,18 +141,27 @@ export function createGame(config: NewGameConfig, rng: Rng, now: number): Game {
     seats.push(seat);
   }
   const timerConfig = { ...preset.defaults.timer, ...config.timer };
-  const options = defaultGameOptions({
-    turnTracking: timerConfig.mode !== "off",
-    firstPlayerRule: preset.defaults.firstPlayerRule,
-    ...preset.defaults.options,
-    ...config.options,
-  });
+  const options = withTurns(
+    defaultGameOptions({
+      turnTracking: needsTurnTracking(timerConfig),
+      firstPlayerRule: preset.defaults.firstPlayerRule,
+      ...preset.defaults.options,
+      ...config.options,
+    }),
+    timerConfig,
+  );
   const ids = new Set(preset.counters.map((c) => c.id));
   const primary = preset.counters.find((c) => c.isPrimary);
   const enabled: CounterId[] = (
     config.enabledCounters ?? preset.counters.filter((c) => c.enabledByDefault).map((c) => c.id)
   ).filter((id) => ids.has(id));
   if (primary && !enabled.includes(primary.id)) enabled.unshift(primary.id);
+
+  const startOverrides = { ...config.startOverrides };
+  if (primary && startOverrides[primary.id] === undefined) {
+    const start = defaultStart(preset, players);
+    if (start !== primary.start) startOverrides[primary.id] = start;
+  }
 
   const id = config.id ?? randomId(rng);
   const fp = firstPick(
@@ -139,7 +179,7 @@ export function createGame(config: NewGameConfig, rng: Rng, now: number): Game {
     seats,
     layoutId: config.layoutId ?? preset.defaults.layoutByPlayers?.[String(players)] ?? "default",
     options,
-    startOverrides: { ...config.startOverrides },
+    startOverrides,
     thresholdOverrides: { ...config.thresholdOverrides },
     perSeatStart: { ...config.perSeatStart },
     perSeatThreshold: { ...config.perSeatThreshold },
@@ -187,6 +227,7 @@ export function resetGame(game: Game, rng: Rng, now: number): Game {
   const { startedAt: _s, endedAt: _e, result: _r, ...rest } = game;
   let g: Game = {
     ...rest,
+    options: withTurns(game.options, game.timer.config),
     id: randomId(rng),
     createdAt: now,
     seats,
@@ -213,17 +254,26 @@ export function resetGame(game: Game, rng: Rng, now: number): Game {
   return firstPlayerEvent(g, now);
 }
 
-/** LAY-009: add a seat mid-game with preset start values, inserted at `index` in seat/turn order. */
+/**
+ * LAY-009: add a seat mid-game with preset start values, inserted at `index` in seat/turn order.
+ * It gets a full clock and a new id: the ids of seats that left stay theirs in the history. No-op
+ * at 8 seats or once the game is over.
+ */
 export function addSeat(
   game: Game,
   input: SeatInput | undefined,
   index: number | undefined,
   now: number,
 ): Game {
-  if (game.seats.length >= MAX_SEATS) return game;
+  if (game.seats.length >= MAX_SEATS || game.status === "ended") return game;
   const used = new Set(game.seats.map((s) => s.id));
+  for (const e of [...game.log, ...game.eliminations]) if (e.seatId) used.add(e.seatId);
   const colors = new Set(game.seats.map((s) => s.color));
-  const seat = makeSeat(input, game.seats.length, used, colors);
+  const names = new Set(game.seats.map((s) => s.name));
+  let n = game.seats.length + 1;
+  while (names.has(`Player ${n}`)) n++;
+  const name = input?.name?.trim() ? input.name : `Player ${n}`;
+  const seat = makeSeat({ ...input, name }, game.seats.length, used, colors);
   const at = Math.max(0, Math.min(index ?? game.seats.length, game.seats.length));
   const seats = [...game.seats.slice(0, at), seat, ...game.seats.slice(at)];
   let g: Game = { ...game, seats };
@@ -261,22 +311,47 @@ function omitKey<T>(rec: Record<string, T>, key: string): Record<string, T> {
   return rest;
 }
 
-/** LAY-009: remove a seat mid-game; recorded as a concession in history. */
+/**
+ * LAY-009: remove a seat mid-game; recorded as a concession in history. Like an elimination, the
+ * turn moves on when it was theirs and their tokens pass on. The elimination record keeps the
+ * seat as it was (`departed`). No-op for the last seat or once the game is over.
+ */
 export function removeSeat(game: Game, seatId: SeatId, now: number): Game {
   const seat = game.seats.find((s) => s.id === seatId);
-  if (!seat || game.seats.length <= MIN_SEATS) return game;
+  if (!seat || game.seats.length <= MIN_SEATS || game.status === "ended") return game;
   const seats = game.seats.filter((s) => s.id !== seatId);
   const order = turnOrderFor(seats, game.options.turnOrder);
-  const successor = nextSeat(game, seatId) ?? order[0]!;
+  const others = seats.filter((s) => !s.eliminated).length;
+  let g = game;
+  if (others > 1) {
+    if (g.turn.activeSeat === seatId && turnsRun(g)) g = advanceTurn(g, now, true);
+    g = passTokens(g, seatId, undefined, now).game;
+  }
+  const successor = nextSeat(g, seatId) ?? order[0]!;
   const fallback = successor === seatId ? order[0]! : successor;
+  // The next seat in order starts the rounds from now on, even if it is out.
+  const at = game.turn.order.indexOf(seatId);
+  const nextFirst = game.turn.order[(at + 1) % game.turn.order.length]!;
   const values: Record<string, number> = {};
-  for (const [k, v] of Object.entries(game.values)) if (!keyInvolvesSeat(k, seatId)) values[k] = v;
+  const own: Record<string, number> = {};
+  for (const [k, v] of Object.entries(g.values)) {
+    if (!keyInvolvesSeat(k, seatId)) values[k] = v;
+    else if (parseCounterKey(k).seatId === seatId) own[k] = v;
+  }
   const tokens: TokenMap = {};
-  for (const [k, v] of Object.entries(game.tokens)) tokens[k] = v === seatId ? null : v;
+  for (const [k, v] of Object.entries(g.tokens)) tokens[k] = v === seatId ? null : v;
+  const departed: DepartedSeat = {
+    seat,
+    index: game.seats.indexOf(seat),
+    values: own,
+    turnsTaken: game.turn.turnsTaken[seatId] ?? 0,
+  };
   const eliminations = seat.eliminated
-    ? game.eliminations.map((e) => (e.seatId === seatId ? { ...e, removed: true } : e))
+    ? g.eliminations.map((e) =>
+        e.seatId === seatId && !e.removed ? { ...e, removed: true, departed } : e,
+      )
     : [
-        ...game.eliminations,
+        ...g.eliminations,
         {
           seatId,
           name: seat.name,
@@ -285,36 +360,39 @@ export function removeSeat(game: Game, seatId: SeatId, now: number): Game {
           round: game.turn.round,
           at: now,
           removed: true,
+          departed,
         },
       ];
-  const turnsTaken = omitKey(game.turn.turnsTaken, seatId);
-  const g: Game = {
-    ...game,
+  g = {
+    ...g,
     seats,
     values,
     tokens,
     eliminations,
-    perSeatStart: omitKey(game.perSeatStart, seatId),
-    perSeatThreshold: omitKey(game.perSeatThreshold, seatId),
-    pendingPrompts: game.pendingPrompts.filter((p) => p.seatId !== seatId),
-    suppressedTriggers: game.suppressedTriggers.filter((t) => !t.includes(`|${seatId}|`)),
+    perSeatStart: omitKey(g.perSeatStart, seatId),
+    perSeatThreshold: omitKey(g.perSeatThreshold, seatId),
+    pendingPrompts: g.pendingPrompts.filter(
+      (p) =>
+        p.seatId !== seatId && !(p.cause.kind === "threshold" && p.cause.sourceSeatId === seatId),
+    ),
+    suppressedTriggers: g.suppressedTriggers.filter((t) => !t.includes(`|${seatId}|`)),
     turn: {
-      ...game.turn,
+      ...g.turn,
       order,
-      turnsTaken,
-      activeSeat: game.turn.activeSeat === seatId ? fallback : game.turn.activeSeat,
-      firstSeat: game.turn.firstSeat === seatId ? fallback : game.turn.firstSeat,
+      turnsTaken: omitKey(g.turn.turnsTaken, seatId),
+      activeSeat: g.turn.activeSeat === seatId ? fallback : g.turn.activeSeat,
+      firstSeat: g.turn.firstSeat === seatId ? nextFirst : g.turn.firstSeat,
     },
     timer: {
-      ...game.timer,
-      // TMR-060: a later seat may reuse this id; it must not inherit the extra time.
+      ...g.timer,
+      // TMR-060: the extra time was this seat's.
       config: pruneSeatExtra(
-        game.timer.config,
+        g.timer.config,
         seats.map((s) => s.id),
       ),
-      clocks: omitKey(game.timer.clocks, seatId),
-      responseStack: game.timer.responseStack.filter((s) => s !== seatId),
-      holder: game.timer.holder === seatId ? null : game.timer.holder,
+      clocks: omitKey(g.timer.clocks, seatId),
+      responseStack: g.timer.responseStack.filter((s) => s !== seatId),
+      holder: g.timer.holder === seatId ? null : g.timer.holder,
     },
   };
   return appendEvent(g, { kind: "seatRemove", seatId, meta: { name: seat.name } }, now)[0];

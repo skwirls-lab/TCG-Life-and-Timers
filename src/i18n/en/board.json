@@ -41,6 +41,7 @@
   "board.menu.close": "Close menu",
   "board.menu.resume": "Resume",
   "board.menu.back": "Back to game",
+  "board.menu.status.running": "The round clock keeps running",
   "board.menu.status.pausedByMenu": "Clocks paused while the menu is open",
   "board.menu.status.paused": "Clocks paused",
   "board.menu.status.start": "Clocks ready: tap Start",

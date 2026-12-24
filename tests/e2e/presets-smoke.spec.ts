@@ -58,6 +58,17 @@ test("Digimon memory gauge is one global counter clamped to ±10", async ({ page
   await expect(page.getByTestId("harness-value-g-digimon.memory")).toHaveText("-10");
 });
 
+test("One Piece: at 0 Life you are still in; the next hit loses", async ({ page }) => {
+  await open(page, "onepiece.standard");
+  await page.getByTestId("harness-amount").fill("0");
+  await page.getByTestId("harness-set-0-op.life").click();
+  await expect(page.getByTestId("harness-value-0-op.life")).toHaveText("0");
+  await expect(page.getByTestId("harness-status")).not.toHaveText("ended");
+  await page.getByTestId("harness-dec-0-op.life").click();
+  await expect(page.getByTestId("harness-status")).toHaveText("ended");
+  await expect(page.getByTestId("harness-winner")).toHaveText("1");
+});
+
 test("Sorcery: 0 life is Death's Door; the next damage loses", async ({ page }) => {
   await open(page, "sorcery.standard");
   await page.getByTestId("harness-amount").fill("0");

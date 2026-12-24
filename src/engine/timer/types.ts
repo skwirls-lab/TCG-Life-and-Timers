@@ -259,6 +259,14 @@ export function defaultTimerConfig(overrides: Partial<TimerConfig> = {}): TimerC
   };
 }
 
+/**
+ * Clocks need to know whose turn it is, and so do the extra turns after a round timer (TMR-032):
+ * without a PASS they could never count down.
+ */
+export function needsTurnTracking(config: Pick<TimerConfig, "mode" | "match">): boolean {
+  return config.mode !== "off" || (config.match?.extraTurns ?? 0) > 0;
+}
+
 const perTurnMode = (mode: TimerMode) => mode === "perTurn" || mode === "perTurnReserve";
 
 /** TMR-060: the base allotment a seat's extra time is added to (bank, or per-turn time). */

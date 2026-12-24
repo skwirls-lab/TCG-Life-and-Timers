@@ -10,8 +10,10 @@ import {
   startValue,
   timeUsed,
   turnStats,
+  type DepartedSeat,
   type EliminationCause,
   type Game,
+  type Seat,
 } from "@/engine";
 import { activeTime } from "./activity";
 import { encodeLog, type EncodeOptions } from "./compress";
@@ -32,6 +34,8 @@ import {
 const SEAT_NAME_MAX = 40;
 const DECK_NAME_MAX = 60;
 const GAME_NAME_MAX = 60;
+/** The table (and a synced record) has at most 8 players. */
+const MAX_PLAYERS = 8;
 
 export interface BuildOptions {
   /** End time for unfinished games (reset / new game) and running clocks. */
@@ -192,14 +196,21 @@ export function resolveOutcome(
   }
 }
 
-/** Places: winners 1; eliminated seats from the bottom (first out = last); draws share 1. */
+/**
+ * Places: winners 1; eliminated seats from the bottom (first out = last); draws share 1 — with
+ * nobody left standing, the last two out drew.
+ */
 export function assignPlaces(players: RecordPlayer[], outcome: RecordOutcome): RecordPlayer[] {
   const n = players.length;
   const winners = players.filter((p) => p.winner).length;
+  const nobodyLeft = n > 0 && players.every((p) => p.eliminatedOrder !== undefined);
+  const lastOut = Math.max(0, ...players.map((p) => p.eliminatedOrder ?? 0));
+  const drew = (p: RecordPlayer) =>
+    outcome === "draw" && nobodyLeft && (p.eliminatedOrder ?? 0) >= lastOut - 1;
   return players.map((p) => {
     const { place: _old, ...rest } = p;
     let place: number | undefined;
-    if (p.winner) place = 1;
+    if (p.winner || drew(p)) place = 1;
     else if (p.eliminatedOrder !== undefined) place = Math.max(1, n - p.eliminatedOrder + 1);
     else if (winners > 0) place = winners + 1;
     else if (outcome === "draw") place = 1;
@@ -223,6 +234,32 @@ export function syncSeats(players: readonly RecordPlayer[]): RecordSeat[] {
 // buildRecord
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * Everybody who played: the seats at the table, then players who left during the game (LAY-009; a
+ * concession, so a loss when somebody won), up to 8. Somebody who left and joined again counts once.
+ */
+function roster(game: Game): { seat: Seat; left?: DepartedSeat }[] {
+  const out: { seat: Seat; left?: DepartedSeat }[] = game.seats.map((seat) => ({ seat }));
+  const known = new Set(game.seats.map(identityOf));
+  for (const { removed, departed } of game.eliminations) {
+    if (!removed || !departed || known.has(identityOf(departed.seat))) continue;
+    known.add(identityOf(departed.seat));
+    out.push({ seat: departed.seat, left: departed });
+  }
+  return out.slice(0, MAX_PLAYERS);
+}
+
+/** Final counter values of a player who left, as they were at that moment. */
+function departedFinals(game: Game, d: DepartedSeat): Record<string, number> {
+  const finals: Record<string, number> = {};
+  for (const [key, value] of Object.entries(d.values)) {
+    const k = parseCounterKey(key);
+    if (counterDef(game, k.counterId)?.scope !== "player") continue;
+    finals[k.sourceIndex !== undefined ? `${k.counterId}#${k.sourceIndex}` : k.counterId] = value;
+  }
+  return finals;
+}
+
 /** Build the record (without the compressed log; see `createRecord`). */
 export function buildRecord(game: Game, opts: BuildOptions): GameRecord {
   const startedAt = game.startedAt ?? game.createdAt;
@@ -231,13 +268,18 @@ export function buildRecord(game: Game, opts: BuildOptions): GameRecord {
   const { winners, outcome } = resolveOutcome(game, opts.decision);
   const winnerSet = new Set(winners);
   const elims = eliminations(game);
-  const elimOrder = new Map(elims.map((e, i) => [e.seatId, i + 1]));
   const positions = turnPositions(game);
   const walls = turnDurations(game);
   const cmd = commanderDamage(game);
 
-  let players: RecordPlayer[] = game.seats.map((seat, seatIndex) => {
-    const finals: Record<string, number> = {};
+  const table = roster(game);
+  // Places count the players in the record only (not, say, the first stay of one who came back).
+  const listed = new Set(table.map(({ seat }) => seat.id));
+  const elimOrder = new Map(
+    elims.filter((e) => listed.has(e.seatId)).map((e, i) => [e.seatId, i + 1]),
+  );
+  let players: RecordPlayer[] = table.map(({ seat, left }, seatIndex) => {
+    const finals: Record<string, number> = left ? departedFinals(game, left) : {};
     for (const v of seatCounters(game, seat.id)) {
       finals[v.sourceIndex !== undefined ? `${v.def.id}#${v.sourceIndex}` : v.def.id] = v.value;
     }
@@ -266,7 +308,7 @@ export function buildRecord(game: Game, opts: BuildOptions): GameRecord {
     if (pos !== undefined) p.turnPosition = pos;
     const order = elimOrder.get(seat.id);
     if (order !== undefined && !p.winner) p.eliminatedOrder = order;
-    const clock = clockStats(game, seat.id, endedAt, walls);
+    const clock = left ? undefined : clockStats(game, seat.id, endedAt, walls);
     if (clock) p.clock = clock;
     return p;
   });
@@ -286,7 +328,7 @@ export function buildRecord(game: Game, opts: BuildOptions): GameRecord {
     updatedAt: opts.now,
     presetName: game.preset.name,
     wallMs: endedAt - startedAt,
-    playerCount: game.seats.length,
+    playerCount: table.length,
     primaryCounterId: primary.id,
     primaryCounterName: primary.name,
     startValue: startValue(game, primary, game.seats[0]?.id),

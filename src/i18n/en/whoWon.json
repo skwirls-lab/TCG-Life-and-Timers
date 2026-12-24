@@ -1,0 +1,8 @@
+{
+  "historyPast.who.title": "Who won?",
+  "historyPast.who.body": "Save this game to your stats with its result.",
+  "historyPast.who.seat": "{name} won",
+  "historyPast.who.draw": "Draw",
+  "historyPast.who.none": "No winner",
+  "historyPast.who.discard": "Don't save this game"
+}

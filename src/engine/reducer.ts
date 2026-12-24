@@ -2,7 +2,7 @@
  * Main game reducer (ARCH-002, ARCH-004): `reduce(game, action, ctx) → game`, pure and immutable.
  *
  * Pipeline per action: core reduction → `reduceTimer` (timer actions + hook actions) →
- * threshold evaluation / game-end detection (CTR-003). History actions (UNDO/REDO/UNDO_TO) are
+ * threshold evaluation / game-end detection (CTR-003). History actions (UNDO/REDO/UNDO_*) are
  * handled by `reduceSession` in undo.ts; `reduce` returns the game unchanged for them.
  * Invalid actions (unknown seat/counter, disabled counter, out-of-range index) are no-ops that
  * return the same object.
@@ -21,13 +21,15 @@ import { appendEvent } from "./log";
 import type { Rng } from "./rng";
 import { eliminateSeat, endGame, evaluate, reviveSeat, seatLoseTriggerIds } from "./thresholds";
 import { isTimerAction, reduceTimer, syncTimer, TIMER_HOOK_ACTIONS } from "./timer/reducer";
-import { advanceTurn, turnOrderFor } from "./turn";
+import { advanceTurn, nextSeat, turnOrderFor } from "./turn";
 import type {
   CounterDefinition,
   CounterId,
+  EventId,
   EventMetaValue,
   Game,
   GameAction,
+  HistoryAction,
   Seat,
   SeatId,
 } from "./types";
@@ -40,8 +42,10 @@ export interface ReduceContext {
 
 export interface ReduceResult {
   game: Game;
-  /** The change merged into the previous log event (no new undo step). */
+  /** The change merged into an earlier log event (no new undo step). */
   merged: boolean;
+  /** That event's id. */
+  mergedInto?: EventId;
 }
 
 const unchanged = (game: Game): ReduceResult => ({ game, merged: false });
@@ -288,15 +292,19 @@ function core(game: Game, action: GameAction, ctx: ReduceContext): ReduceResult 
         g = { ...g, suppressedTriggers: [...g.suppressedTriggers, prompt.trigger] };
       } else if (prompt.kind === "eliminate") {
         g = eliminateSeat(g, prompt.seatId, prompt.cause, now);
-      } else {
+      } else if (g.status !== "ended") {
         g = endGame(g, [prompt.seatId], "winThreshold", now);
       }
       return unchanged(g);
     }
     case "END_GAME": {
       const winners = action.winners.filter((id) => seatOf(game, id));
+      // An ended game can be corrected to another winner; "nobody won" is DRAW.
+      if (game.status === "ended" && winners.length === 0) return unchanged(game);
       return unchanged(endGame(game, winners, "manual", now));
     }
+    case "DRAW":
+      return unchanged(endGame(game, [], "manual", now, true));
     case "RESET_GAME":
       return unchanged(resetGame(game, ctx.rng, now));
     case "SET_FIRST_PLAYER": {
@@ -306,6 +314,10 @@ function core(game: Game, action: GameAction, ctx: ReduceContext): ReduceResult 
         ...game,
         turn: {
           ...game.turn,
+          // Changed during turn 1: the turn counts for the new first player.
+          ...(notStarted && game.startedAt !== undefined
+            ? { turnsTaken: { [action.seatId]: 1 } }
+            : {}),
           firstSeat: action.seatId,
           activeSeat: notStarted ? action.seatId : game.turn.activeSeat,
           awaitingFirstPlayer: false,
@@ -432,13 +444,16 @@ function core(game: Game, action: GameAction, ctx: ReduceContext): ReduceResult 
 }
 
 function startGame(game: Game, now: number): Game {
-  const active = game.turn.activeSeat;
+  // The first player may already be out (conceded before START): the next living player begins.
+  const first = game.turn.activeSeat;
+  const active = seatOf(game, first)?.eliminated ? (nextSeat(game, first) ?? first) : first;
   const g: Game = {
     ...game,
     status: "running",
     startedAt: now,
     turn: {
       ...game.turn,
+      activeSeat: active,
       turnStartedAt: now,
       awaitingFirstPlayer: false,
       turnsTaken: { ...game.turn.turnsTaken, [active]: (game.turn.turnsTaken[active] ?? 0) + 1 },
@@ -448,18 +463,24 @@ function startGame(game: Game, now: number): Game {
 }
 
 const HOOKS: ReadonlySet<string> = new Set(TIMER_HOOK_ACTIONS);
+/** Handled by reduceSession (undo.ts). */
+const HISTORY: ReadonlySet<string> = new Set<HistoryAction["type"]>([
+  "UNDO",
+  "REDO",
+  "UNDO_TO",
+  "UNDO_ELIMINATION",
+]);
 
 /** Reduce with batching metadata (used by reduceSession to decide undo steps). */
 export function reduceWithMeta(game: Game, action: GameAction, ctx: ReduceContext): ReduceResult {
-  if (action.type === "UNDO" || action.type === "REDO" || action.type === "UNDO_TO")
-    return unchanged(game);
+  if (HISTORY.has(action.type)) return unchanged(game);
   const now = actionNow(game, action);
   const r = core(game, action, ctx);
   let g = r.game;
   if (isTimerAction(action) || HOOKS.has(action.type)) g = reduceTimer(g, action, now, game);
   if (g === game) return unchanged(game);
   // TMR-023: keep the clocks consistent with eliminations / game end from any action.
-  return { game: syncTimer(evaluate(g, now), now), merged: r.merged };
+  return { ...r, game: syncTimer(evaluate(g, now), now) };
 }
 
 /** Pure reducer: `(game, action, { rng }) → game`. */

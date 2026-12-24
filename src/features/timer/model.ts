@@ -8,6 +8,7 @@ import {
   RESPONSE_MODES,
   PASS_MODES,
   isLimited,
+  tracksTurns,
   type Game,
   type SeatId,
   type TimerConfig,
@@ -94,7 +95,7 @@ export function seatTimerView(game: Game, seatId: SeatId): SeatTimerView {
   const seat = game.seats.find((s) => s.id === seatId);
   const t = game.timer;
   const clocks = t.mode !== "off";
-  const tracking = game.options.turnTracking || clocks;
+  const tracking = tracksTurns(game);
   if (!seat || seat.eliminated || game.status === "ended" || !tracking) return HIDDEN;
   const started = clocks && (t.status === "running" || t.status === "paused");
   const waiting = clocks && t.status === "idle";
@@ -142,7 +143,7 @@ export function seatTimerView(game: Game, seatId: SeatId): SeatTimerView {
 
 /** Clocks on, or turn tracking on: the tile needs its timer bar (reserve the bottom row). */
 export function timerBarActive(game: Game): boolean {
-  return game.timer.mode !== "off" || game.options.turnTracking;
+  return tracksTurns(game);
 }
 
 // ---------------------------------------------------------------------------------------------

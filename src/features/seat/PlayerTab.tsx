@@ -127,16 +127,8 @@ export function PlayerTab({ game, seat, rotation }: Props) {
     snack({ message: t("seat.player.saved", { name: profile.name }), rotation });
   };
 
-  const concede = () => {
-    dispatch({ type: "CONCEDE", seatId: seat.id });
-    snack({
-      message: t("seat.player.conceded", { name: seat.name }),
-      actionLabel: t("common.undo"),
-      onAction: () => dispatch({ type: "UNDO" }),
-      durationMs: 5000,
-      rotation,
-    });
-  };
+  // The board shows "{name} conceded · Undo" on the seat's tile (GameFlowOverlays).
+  const concede = () => dispatch({ type: "CONCEDE", seatId: seat.id });
 
   if (pickerOpen) {
     return (
