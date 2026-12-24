@@ -10,6 +10,7 @@ import { Check, ExternalLink, Pin, Search, TriangleAlert } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import type { Preset } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/presets";
 import { cn } from "@/lib/ui/cn";
 import { hasUnverifiedValues, listBuiltInPresets } from "@/presets";
 import { groupByGame, resolveIds, searchPresets, slug } from "./model";

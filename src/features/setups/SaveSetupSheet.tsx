@@ -12,6 +12,7 @@ import { openPaywall } from "@/lib/entitlements/paywall";
 import { limit } from "@/lib/entitlements/policy";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setups";
 import {
   MAX_SETUP_NAME,
   cleanSetupName,

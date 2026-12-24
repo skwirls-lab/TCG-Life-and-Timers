@@ -25,6 +25,7 @@ import { cacheRemoteArt } from "@/lib/art/repo";
 // PAY (T7.1): free plan limits on profiles and decks (§17.2); over-limit creation opens the paywall.
 import { canCreateDeck, canCreateProfile } from "@/lib/entitlements/quota";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setups";
 import "@/lib/i18n/scoped/profiles";
 import { useBackLevels } from "@/lib/nav/backLevels";
 import { useLeaveGuard } from "@/lib/nav/leaveGuard";

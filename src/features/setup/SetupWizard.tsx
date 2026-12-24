@@ -28,6 +28,7 @@ import { getAnyPreset } from "@/lib/customPresets";
 import { openPaywall } from "@/lib/entitlements/paywall";
 import { useCan } from "@/lib/entitlements/store";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setups";
 import "@/lib/i18n/scoped/setup";
 import { useBackLevels } from "@/lib/nav/backLevels";
 import { leavePage } from "@/lib/nav/useUpNavigation";

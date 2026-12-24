@@ -7,6 +7,7 @@
 import { BookmarkCheck, BookmarkPlus, ChevronRight } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setups";
 import { listSetups, type SavedSetup } from "@/lib/setups";
 import { cn } from "@/lib/ui/cn";
 import { useGameStore } from "@/state/gameStore";
