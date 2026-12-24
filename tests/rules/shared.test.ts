@@ -18,6 +18,7 @@ import {
   updateDoc,
   where,
 } from "firebase/firestore";
+import { LIMITS } from "@/lib/firebase/docs";
 import { ALICE, BOB, makeEnv, valid } from "./helpers";
 
 let env: RulesTestEnvironment;
@@ -158,9 +159,16 @@ describe("sharedPresets/{code} (SEC-005, CUS-007)", () => {
 });
 
 describe("feedback/{id} (SET-041, SET-042)", () => {
+  /** A guest: the app signs them in anonymously before it sends (src/lib/feedback/submit.ts). */
+  const GUEST = "guest-uid";
+  const guest = () =>
+    env.authenticatedContext(GUEST, { firebase: { sign_in_provider: "anonymous" } }).firestore();
+  const fromGuest = (over: Record<string, unknown> = {}) =>
+    addDoc(collection(guest(), "feedback"), { ...valid.feedback(), uid: GUEST, ...over });
+
   // @req SET-041
   it("guests and signed-in users can send feedback", async () => {
-    await assertSucceeds(addDoc(collection(anon(), "feedback"), valid.feedback()));
+    await assertSucceeds(fromGuest());
     await assertSucceeds(
       addDoc(collection(alice(), "feedback"), {
         ...valid.feedback(),
@@ -171,32 +179,28 @@ describe("feedback/{id} (SET-041, SET-042)", () => {
     );
   });
 
+  // @req SET-041
+  it("needs an account and its uid, so one sender can be limited", async () => {
+    await assertFails(addDoc(collection(anon(), "feedback"), valid.feedback()));
+    await assertFails(addDoc(collection(guest(), "feedback"), valid.feedback()));
+  });
+
   // @req SET-042
-  it("accepts diagnostics up to 200 KB and rejects larger", async () => {
-    const diag = JSON.stringify({ events: [] });
-    await assertSucceeds(
-      addDoc(collection(anon(), "feedback"), { ...valid.feedback(), diagnostics: diag }),
-    );
-    await assertFails(
-      addDoc(collection(anon(), "feedback"), {
-        ...valid.feedback(),
-        diagnostics: "x".repeat(200 * 1024 + 1),
-      }),
-    );
+  it("accepts diagnostics up to 100 KB and rejects larger", async () => {
+    await assertSucceeds(fromGuest({ diagnostics: JSON.stringify({ events: [] }) }));
+    await assertSucceeds(fromGuest({ diagnostics: "x".repeat(LIMITS.diagnosticsMax) }));
+    await assertFails(fromGuest({ diagnostics: "x".repeat(LIMITS.diagnosticsMax + 1) }));
   });
 
   // @req SET-041
   it("validates category, text length, extra keys and uid spoofing", async () => {
-    await assertFails(
-      addDoc(collection(anon(), "feedback"), { ...valid.feedback(), category: "spam" }),
-    );
-    await assertFails(
-      addDoc(collection(anon(), "feedback"), { ...valid.feedback(), text: "x".repeat(4001) }),
-    );
-    await assertFails(addDoc(collection(anon(), "feedback"), { ...valid.feedback(), text: "" }));
-    await assertFails(
-      addDoc(collection(anon(), "feedback"), { ...valid.feedback(), priority: "high" }),
-    );
+    await assertFails(fromGuest({ category: "spam" }));
+    await assertFails(fromGuest({ text: "x".repeat(4001) }));
+    await assertFails(fromGuest({ text: "" }));
+    await assertFails(fromGuest({ email: "x".repeat(201) }));
+    await assertFails(fromGuest({ appVersion: "x".repeat(33) }));
+    await assertFails(fromGuest({ priority: "high" }));
+    await assertFails(fromGuest({ expireAt: Timestamp.now() })); // the server's field
     await assertFails(addDoc(collection(anon(), "feedback"), { ...valid.feedback(), uid: ALICE }));
     await assertFails(addDoc(collection(bob(), "feedback"), { ...valid.feedback(), uid: ALICE }));
   });

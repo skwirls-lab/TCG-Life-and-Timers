@@ -3,11 +3,20 @@
  *
  *   createCheckoutSession  signed-in (non-anonymous) caller buys an allowlisted price
  *   createPortalSession    Stripe Billing Portal ("Manage subscription")
- *   refreshEntitlements    "Restore purchases": re-fetch from Stripe and recompute (rate-limited)
- *   handleStripeWebhook    signed Stripe events → re-fetch from Stripe and recompute
+ *   refreshEntitlements    "Restore purchases": re-fetch from Stripe and recompute
+ *   handleStripeWebhook    signed Stripe events → re-fetch from Stripe and recompute; a full
+ *                          refund or a dispute of a subscription payment cancels it (./refunds.ts)
+ * The three callables are rate-limited per user (./rateLimit.ts).
+ *
+ * The Stripe account is shared with the company's other products: only subscriptions to the
+ * TCGTempo product, Checkout sessions this file created and the portal configuration tagged
+ * `metadata.app = tcgtempo` are ever changed.
  *
  * Data (all server-only except the entitlements doc, see firestore.rules):
- *   users/{uid}/private/stripe        { customerId, refreshedAt? }        uid → Stripe customer
+ *   users/{uid}/private/stripe        { customerId,                       uid → Stripe customer
+ *                                       readSeq, appliedSeq,              ./syncEntitlements.ts
+ *                                       doubleSubscriptions? }            last double reported
+ *   users/{uid}/private/limits        { checkout, portal, refresh }       recent call times
  *   users/{uid}/private/entitlements  { pro, source, updatedAt,           client-readable (owner)
  *                                       plan?, currentPeriodEnd?, cancelAtPeriodEnd?, status? }
  *   stripeEvents/{eventId}            { type, processedAt, expireAt }     webhook idempotency (TTL)
@@ -17,16 +26,26 @@
  * event payload, so out-of-order and duplicate deliveries always converge on the right answer.
  * Dependencies are structural (D-016); the Stripe client is a `StripePort` (./stripe.ts).
  */
+import { ALERT, silentLog, type LogLike } from "./alerts";
 import { isLifetimePayment, type EntitlementPlan, type PaymentLike } from "./entitlements";
 import { isSafeUid } from "./deleteUserData";
+import { forgetPortalConfiguration, portalConfiguration } from "./portalConfig";
+import { allowCall, type RateLimitKind } from "./rateLimit";
+import { matchCharge } from "./refunds";
 import {
+  APP_TAG,
   constructWebhookEvent,
+  isPermanentStripeError,
   isStripeId,
+  stripeErrorText,
+  type PaidInvoice,
+  type StripeCharge,
   type StripePayment,
   type StripePort,
   type StripeSubscription,
 } from "./stripe";
 import {
+  stripeDocPath,
   syncEntitlements,
   type ClaimsAuthLike,
   type PurchaseState,
@@ -50,7 +69,6 @@ export const DEFAULT_PLAN_BY_PRICE: ReadonlyMap<string, EntitlementPlan> = new M
 ]);
 export const DEFAULT_APP_BASE_URL = "https://tcgtempo.skwirls.com";
 export const DEFAULT_RETURN_ORIGINS = ["https://tcgtempo.skwirls.com", "https://tcgtempo.web.app"];
-export const REFRESH_INTERVAL_MS = 30_000;
 export const STRIPE_EVENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface BillingConfig {
@@ -66,6 +84,11 @@ export interface BillingConfig {
   allowLocalOrigins?: boolean;
   /** STRIPE_AUTOMATIC_TAX: Stripe Tax on Checkout. */
   automaticTax: boolean;
+  /**
+   * STRIPE_ALLOW_PROMOTION_CODES: show the promotion code field on Checkout. Off by default: codes
+   * belong to the whole shared Stripe account, so one made for another product could apply here.
+   */
+  allowPromotionCodes?: boolean;
   /** Plan fallback per price id (default DEFAULT_PLAN_BY_PRICE). */
   planByPrice?: ReadonlyMap<string, EntitlementPlan>;
 }
@@ -82,7 +105,7 @@ export interface BillingDocRef {
 }
 export interface BillingTransaction {
   get(ref: BillingDocRef): Promise<Snap>;
-  set(ref: BillingDocRef, data: Record<string, unknown>, options: { merge: true }): unknown;
+  set(ref: BillingDocRef, data: Record<string, unknown>, options?: { merge: true }): unknown;
 }
 export interface BillingFirestore {
   doc(path: string): BillingDocRef;
@@ -96,6 +119,7 @@ export interface BillingDeps {
   serverTimestamp: () => unknown;
   now: () => number;
   config: BillingConfig;
+  log?: LogLike;
   /** Called after the entitlements doc changed (art quota recompute, B-4). */
   onEntitlementsChanged?: (uid: string) => Promise<unknown>;
 }
@@ -128,7 +152,19 @@ export class BillingError extends Error {
 
 // ---------- helpers ----------
 
-export const stripeDocPath = (uid: string) => `users/${uid}/private/stripe`;
+const logOf = (deps: BillingDeps): LogLike => deps.log ?? silentLog;
+
+/** Refuses the call when this user made too many (counted per kind, ./rateLimit.ts). */
+async function requireRate(deps: BillingDeps, uid: string, kind: RateLimitKind): Promise<void> {
+  if (await allowCall(deps.firestore, uid, kind, deps.now())) return;
+  throw new BillingError(
+    "resource-exhausted",
+    "rate-limited",
+    kind === "refresh"
+      ? "Checked a moment ago. Try again in a few seconds."
+      : "Too many tries. Wait a few minutes and try again.",
+  );
+}
 
 function requireCaller(caller: Caller | null): Caller {
   if (!caller || !isSafeUid(caller.uid))
@@ -245,6 +281,10 @@ export function isOurSubscription(s: StripeSubscription, products: ReadonlySet<s
   return s.productIds.some((id) => products.has(id));
 }
 
+/** A live subscription the Billing Portal manages: buying again would double-charge. */
+const LIVE_SUB = new Set(["active", "trialing", "past_due", "unpaid", "paused"]);
+const isLive = (s: StripeSubscription) => LIVE_SUB.has(s.status);
+
 export async function loadPurchases(
   deps: BillingDeps,
   customerId: string,
@@ -264,6 +304,7 @@ export async function loadPurchases(
       status: s.status,
       interval: s.interval,
       priceIds: s.priceIds,
+      currentPeriodStart: s.currentPeriodStart,
       currentPeriodEnd: s.currentPeriodEnd,
       cancelAtPeriodEnd: s.cancelAtPeriodEnd,
       cancelAt: s.cancelAt,
@@ -272,35 +313,99 @@ export async function loadPurchases(
   };
 }
 
+export interface SyncFromStripeResult extends SyncEntitlementsResult {
+  /** The user's TCGTempo subscriptions as just read from Stripe, any status. */
+  subscriptions: StripeSubscription[];
+}
+
 /** Re-fetch the user's state from Stripe and rewrite their entitlement (+ claim, art quota). */
 export async function syncFromStripe(
   deps: BillingDeps,
   uid: string,
-): Promise<SyncEntitlementsResult> {
+): Promise<SyncFromStripeResult> {
+  let subscriptions: StripeSubscription[] = [];
   const r = await syncEntitlements(
     {
       firestore: deps.firestore,
       auth: deps.auth,
       serverTimestamp: deps.serverTimestamp,
+      now: deps.now,
       lifetimePriceIds: deps.config.lifetimePriceIds,
       planByPrice: deps.config.planByPrice ?? DEFAULT_PLAN_BY_PRICE,
     },
     uid,
     async () => {
       const customerId = await mappedCustomer(deps, uid);
-      return customerId ? loadPurchases(deps, customerId) : { subscriptions: [], payments: [] };
+      if (!customerId) return { subscriptions: [], payments: [] };
+      const state = await loadPurchases(deps, customerId);
+      subscriptions = state.raw;
+      return state;
     },
   );
   if (r.written && !r.userDeleted) await deps.onEntitlementsChanged?.(uid);
-  return r;
+  await reportDouble(deps, uid, subscriptions.filter(isLive));
+  return { ...r, subscriptions };
 }
 
-/** A live subscription the Billing Portal manages: buying again would double-charge. */
-const LIVE_SUB = new Set(["active", "trialing", "past_due", "unpaid", "paused"]);
+/**
+ * Two live subscriptions on one account (bought on two devices at the same moment): Pro stays on
+ * and nothing is refunded automatically; the owner gets one error log per pair.
+ */
+async function reportDouble(
+  deps: BillingDeps,
+  uid: string,
+  live: readonly StripeSubscription[],
+): Promise<void> {
+  if (live.length < 2) return;
+  const key = live
+    .map((s) => s.id)
+    .sort()
+    .join(",");
+  const ref = deps.firestore.doc(stripeDocPath(uid));
+  const isNew = await deps.firestore.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (snap.data()?.doubleSubscriptions === key) return false;
+    tx.set(ref, { doubleSubscriptions: key }, { merge: true });
+    return true;
+  });
+  if (isNew)
+    logOf(deps).error("Two live TCGTempo subscriptions on one account: refund and cancel one", {
+      alert: ALERT.doubleSubscription,
+      uid,
+      customerId: live[0]!.customer,
+      subscriptions: live.map((s) => `${s.id} ${s.interval ?? "?"} ${s.status}`),
+    });
+}
 
 // ---------- callables ----------
 
 export type CheckoutResult = { url: string } | { status: "alreadyPro" };
+
+/**
+ * Close the customer's other open TCGTempo Checkout pages, so a page left open on another device
+ * can't be paid as well. Best effort: selling must not depend on it.
+ */
+async function expireOpenCheckouts(
+  deps: BillingDeps,
+  uid: string,
+  customer: string,
+): Promise<void> {
+  try {
+    for (const s of await deps.stripe.listOpenCheckoutSessions(customer)) {
+      // Sessions made before the app tag existed carry only the uid (they live for a day).
+      const ours = s.metadata.app
+        ? s.metadata.app === APP_TAG
+        : s.clientReferenceId === uid && s.metadata.firebaseUID === uid;
+      if (ours) await deps.stripe.expireCheckoutSession(s.id);
+    }
+  } catch (err) {
+    logOf(deps).warn("Couldn't close the customer's other Checkout sessions", {
+      uid,
+      customerId: customer,
+      error: stripeErrorText(err),
+    });
+  }
+}
 
 export async function createCheckoutSession(
   deps: BillingDeps,
@@ -313,6 +418,7 @@ export async function createCheckoutSession(
   if (typeof priceId !== "string" || !(priceIds.has(priceId) || lifetimePriceIds.has(priceId)))
     throw new BillingError("invalid-argument", "price-not-allowed", "Unknown price.");
   const lifetime = lifetimePriceIds.has(priceId);
+  await requireRate(deps, caller.uid, "checkout");
 
   const price = await deps.stripe.retrievePrice(priceId);
   if (!price || !price.active)
@@ -328,9 +434,11 @@ export async function createCheckoutSession(
   const origin = resolveOrigin(deps.config, field(input, "returnOrigin"));
   const customer = await getOrCreateCustomer(deps, caller);
 
+  // In this order: a page paid just before it could be closed shows up as a subscription here.
+  await expireOpenCheckouts(deps, caller.uid, customer);
   const current = await loadPurchases(deps, customer);
   const lifetimeOwned = current.payments.some((p) => isLifetimePayment(p, lifetimePriceIds));
-  if (lifetimeOwned || current.raw.some((s) => LIVE_SUB.has(s.status))) {
+  if (lifetimeOwned || current.raw.some(isLive)) {
     // Make sure the app sees it too (e.g. a missed webhook), then send them to the portal.
     await syncFromStripe(deps, caller.uid);
     return { status: "alreadyPro" };
@@ -344,6 +452,7 @@ export async function createCheckoutSession(
     successUrl: `${origin}/pro?checkout=success&session_id={CHECKOUT_SESSION_ID}`,
     cancelUrl: `${origin}/pro?checkout=cancel`,
     automaticTax: deps.config.automaticTax,
+    allowPromotionCodes: deps.config.allowPromotionCodes === true,
   });
   return { url: session.url };
 }
@@ -357,31 +466,37 @@ export async function createPortalSession(
   const customer = await mappedCustomer(deps, caller.uid);
   if (!customer)
     throw new BillingError("not-found", "no-customer", "No purchase is linked to this account.");
+  await requireRate(deps, caller.uid, "portal");
   const origin = resolveOrigin(deps.config, field(input, "returnOrigin"));
-  return deps.stripe.createPortalSession({ customer, returnUrl: `${origin}/pro` });
+  const session = { customer, returnUrl: `${origin}/pro` };
+  const configuration = await portalConfiguration({
+    stripe: deps.stripe,
+    now: deps.now,
+    log: logOf(deps),
+    config: deps.config,
+  });
+  if (!configuration) return deps.stripe.createPortalSession(session);
+  try {
+    return await deps.stripe.createPortalSession({ ...session, configuration });
+  } catch (err) {
+    if (!isPermanentStripeError(err)) throw err;
+    // e.g. the configuration was switched off in Stripe: open the default one this time.
+    forgetPortalConfiguration();
+    logOf(deps).warn("Portal refused the TCGTempo configuration; using the account's default", {
+      configuration,
+      error: stripeErrorText(err),
+    });
+    return deps.stripe.createPortalSession(session);
+  }
 }
 
-/** "Restore purchases": once per REFRESH_INTERVAL_MS per uid. */
+/** "Restore purchases", and the app's own check when a renewal date has passed. */
 export async function refreshEntitlements(
   deps: BillingDeps,
   callerIn: Caller | null,
 ): Promise<{ pro: boolean; source: string }> {
   const caller = requireCaller(callerIn);
-  const ref = deps.firestore.doc(stripeDocPath(caller.uid));
-  const now = deps.now();
-  const allowed = await deps.firestore.runTransaction(async (tx) => {
-    const snap = await tx.get(ref);
-    const last = snap.exists ? snap.data()?.refreshedAt : undefined;
-    if (typeof last === "number" && now - last < REFRESH_INTERVAL_MS && now >= last) return false;
-    tx.set(ref, { refreshedAt: now }, { merge: true });
-    return true;
-  });
-  if (!allowed)
-    throw new BillingError(
-      "resource-exhausted",
-      "rate-limited",
-      "Checked a moment ago. Try again in a few seconds.",
-    );
+  await requireRate(deps, caller.uid, "refresh");
   const r = await syncFromStripe(deps, caller.uid);
   return { pro: r.pro, source: r.source };
 }
@@ -415,8 +530,20 @@ const idOf = (v: unknown): string | null =>
       ? (field(v, "id") as string)
       : null;
 
+/** The charge of a refund or dispute event as it is in Stripe now; null for other events. */
+async function eventCharge(deps: BillingDeps, event: EventLike): Promise<StripeCharge | null> {
+  if (event.type !== "charge.refunded" && event.type !== "charge.dispute.created") return null;
+  const obj = event.data.object;
+  const id = idOf(event.type === "charge.refunded" ? obj : field(obj, "charge"));
+  return isStripeId(id, "ch") || isStripeId(id, "py") ? deps.stripe.retrieveCharge(id) : null;
+}
+
 /** The Firebase uid an event is about: server-set metadata first, else the customer's metadata. */
-export async function resolveEventUid(deps: BillingDeps, event: EventLike): Promise<string | null> {
+async function resolveEventUid(
+  deps: BillingDeps,
+  event: EventLike,
+  charge: StripeCharge | null,
+): Promise<string | null> {
   const obj = event.data.object;
   const candidates = [
     field(field(obj, "metadata"), "firebaseUID"),
@@ -426,16 +553,99 @@ export async function resolveEventUid(deps: BillingDeps, event: EventLike): Prom
   ];
   for (const c of candidates) if (typeof c === "string" && isSafeUid(c)) return c;
 
-  let customer = idOf(field(obj, "customer"));
-  if (!customer && event.type.startsWith("charge.dispute.")) {
-    const charge = idOf(field(obj, "charge"));
-    if (isStripeId(charge, "ch") || isStripeId(charge, "py"))
-      customer = await deps.stripe.chargeCustomer(charge);
-  }
+  const customer = idOf(field(obj, "customer")) ?? charge?.customer ?? null;
   if (!isStripeId(customer, "cus")) return null;
   const c = await deps.stripe.retrieveCustomer(customer);
   const uid = c?.metadata.firebaseUID;
   return typeof uid === "string" && isSafeUid(uid) ? uid : null;
+}
+
+/** The invoice a charge paid, when the key may read it; else null (matched by time and amount). */
+async function paidInvoiceOf(deps: BillingDeps, charge: StripeCharge): Promise<PaidInvoice | null> {
+  if (!isStripeId(charge.paymentIntent, "pi")) return null;
+  try {
+    return await deps.stripe.paidInvoice(charge.paymentIntent);
+  } catch (err) {
+    if (!isPermanentStripeError(err)) throw err;
+    logOf(deps).info("Matching the charge by time and amount (the key can't read invoices)", {
+      charge: charge.id,
+      error: stripeErrorText(err),
+    });
+    return null;
+  }
+}
+
+/**
+ * A fully refunded or disputed subscription payment ends the subscription at once: a refunded user
+ * doesn't keep Pro, and a disputed card isn't charged again. Only subscriptions to the TCGTempo
+ * product, never for a partial refund or the refund of an older period. Safe to repeat: a
+ * canceled subscription is no longer live. Returns the canceled subscription's id.
+ */
+async function endSubscriptionOf(
+  deps: BillingDeps,
+  event: EventLike,
+  charge: StripeCharge,
+): Promise<string | null> {
+  const reason = event.type === "charge.refunded" ? "refund" : "dispute";
+  if (reason === "refund" && !charge.refunded) return null;
+  if (!isStripeId(charge.customer, "cus")) return null;
+  let live: StripeSubscription[];
+  try {
+    live = (await deps.stripe.listSubscriptions(charge.customer)).filter(isLive);
+  } catch (err) {
+    if (!isPermanentStripeError(err)) throw err;
+    return null; // the customer was deleted, and its subscriptions with it
+  }
+  if (live.length === 0) return null;
+  const products = await tcgtempoProductIds(deps);
+  const ours = live.filter((s) => isOurSubscription(s, products));
+  if (ours.length === 0) return null;
+  const others = live.filter((s) => !isOurSubscription(s, products));
+  const paid = await paidInvoiceOf(deps, charge);
+  const match = matchCharge(charge, reason, ours, others, paid);
+  if (match.kind === "none") return null;
+
+  const byHand = (why: string, extra: Record<string, unknown>) =>
+    logOf(deps).error(`Cancel this subscription by hand in Stripe (${reason}): ${why}`, {
+      alert: ALERT.cancelByHand,
+      charge: charge.id,
+      customerId: charge.customer,
+      subscriptions: ours.map((s) => s.id),
+      ...extra,
+    });
+  if (match.kind === "unclear") {
+    byHand("couldn't tell which payment the charge was", {});
+    return null;
+  }
+  try {
+    await deps.stripe.cancelSubscription(match.id);
+  } catch (err) {
+    if (!isPermanentStripeError(err)) throw err; // Stripe sends the event again
+    byHand("Stripe refused to cancel it", {
+      subscriptions: [match.id],
+      error: stripeErrorText(err),
+    });
+    return null;
+  }
+  logOf(deps).info(`Canceled a subscription after a ${reason}`, {
+    charge: charge.id,
+    customerId: charge.customer,
+    subscription: match.id,
+  });
+  return match.id;
+}
+
+/** Did this event say that money for TCGTempo Pro arrived? */
+function isPaidEvent(event: EventLike, uid: string): boolean {
+  const obj = event.data.object;
+  if (event.type === "invoice.paid") {
+    const details = field(field(obj, "parent"), "subscription_details");
+    return field(field(details, "metadata"), "app") === APP_TAG;
+  }
+  if (!event.type.startsWith("checkout.session.")) return false;
+  const metadata = field(obj, "metadata");
+  const ours = field(metadata, "app") === APP_TAG || field(metadata, "firebaseUID") === uid;
+  return ours && field(obj, "payment_status") !== "unpaid";
 }
 
 export interface WebhookRequest {
@@ -470,9 +680,27 @@ export async function handleStripeWebhook(
   const marker = deps.firestore.doc(`stripeEvents/${event.id}`);
   if ((await marker.get()).exists) return { status: 200, body: { duplicate: true } };
 
-  const uid = await resolveEventUid(deps, event);
+  const charge = await eventCharge(deps, event);
+  // Before the recompute below, which then reads the canceled state.
+  if (charge) await endSubscriptionOf(deps, event, charge);
+
+  const uid = await resolveEventUid(deps, event, charge);
   let pro: boolean | null = null;
-  if (uid) pro = (await syncFromStripe(deps, uid)).pro;
+  if (uid) {
+    const r = await syncFromStripe(deps, uid);
+    pro = r.pro;
+    // A late event of a subscription that has ended since is no surprise; anything else is.
+    const ended = r.subscriptions.length > 0 && !r.subscriptions.some(isLive);
+    if (!pro && !r.userDeleted && !r.superseded && !ended && isPaidEvent(event, uid))
+      logOf(deps).error("A payment for Pro arrived, but the account isn't Pro", {
+        alert: ALERT.paidNotPro,
+        uid,
+        event: event.id,
+        type: event.type,
+        customerId: idOf(field(event.data.object, "customer")),
+        subscriptions: r.subscriptions.map((s) => `${s.id} ${s.status}`),
+      });
+  }
 
   // Recorded only after a successful recompute: a failed attempt is retried by Stripe.
   await marker.set({

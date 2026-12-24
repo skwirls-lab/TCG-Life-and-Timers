@@ -24,11 +24,20 @@ This guide walks you, the owner, through putting the app on the internet with **
    - **Anonymous**: Enable. Guests use it for share links and feedback.
 2. **Firestore Database → Create database** → **Production mode** → pick a location close to your players (e.g. `nam5` for the US). This location can't be changed later.
 3. **Storage → Get started** → Production mode → same region.
-4. **App Check** (do this after Part 4, once you have the live URL):
-   - Register the web app with **reCAPTCHA Enterprise**. The console creates the key for you.
-   - Add `tcgtempo.web.app`, `tcgtempo.firebaseapp.com` and any custom domain to the key's allowed domains.
-   - Copy the **site key** into `NEXT_PUBLIC_APPCHECK_SITE_KEY` (Part 3) and redeploy.
-   - After the app has run for a day with App Check reporting "verified" requests, click **Enforce** for Firestore, Storage, and Authentication.
+4. **App Check** (optional, **off today**; it lets Firebase refuse requests that don't come from the app). The code works with and without it. Do this once the site is live (Part 4), in this order:
+   1. Turn on the APIs (Cloud Shell):
+      ```bash
+      gcloud services enable recaptchaenterprise.googleapis.com firebaseappcheck.googleapis.com --project=tcgtempo
+      ```
+   2. Create a reCAPTCHA Enterprise key for every address the app runs on. The command prints `Created [<key>]`: that is the **site key** (public, not a secret).
+      ```bash
+      gcloud recaptcha keys create --project=tcgtempo --display-name="TCGTempo web" --web --integration-type=score --domains=play.tcgtempo.app,tcgtempo.skwirls.com,tcgtempo.web.app,tcgtempo.firebaseapp.com
+      ```
+   3. Firebase console → **App Check → Apps** → the web app → **reCAPTCHA Enterprise** → paste the site key, set **Token time to live** to 1 day (fewer reCAPTCHA checks; the free amount per month is limited) → **Save**.
+   4. In `.env.production`, set `NEXT_PUBLIC_APPCHECK_SITE_KEY=<site key>` (the commented line at the bottom) and push to `main`. From now on the app sends App Check tokens; nothing is refused yet.
+   5. Watch **App Check → APIs** (Cloud Firestore, Storage) for **at least two weeks**. Installed apps get the new version only when they are opened again, and older versions send no token. Go on when almost all requests are "Verified".
+   6. **Enforce**: App Check → APIs → **Cloud Firestore → Enforce**, then **Storage → Enforce**. For the functions, set `ENFORCE_APP_CHECK=true` in `functions/.env` and push. (Stripe's webhook isn't affected: it has its own signature.)
+   7. If something breaks: **Unenforce** in the same place, and set `ENFORCE_APP_CHECK=false`.
 
 ## Part 3: Configure environment variables
 ✅ **Done for project `tcgtempo`**: the Firebase web config (including the measurement id) is in the committed file **`.env.production`**. These are **public** client keys that ship in every page, so they are safe to commit. The production build (`npm run build`, run by GitHub Actions) bakes them into the static files. Edit that file to add the optional values below, then push to `main`:
@@ -41,7 +50,7 @@ This guide walks you, the owner, through putting the app on the internet with **
 | `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` | firebaseConfig.storageBucket | ✅ |
 | `NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID` | firebaseConfig.messagingSenderId | ✅ |
 | `NEXT_PUBLIC_FIREBASE_APP_ID` | firebaseConfig.appId | ✅ |
-| `NEXT_PUBLIC_APPCHECK_SITE_KEY` | App Check (Part 2.4) | Recommended |
+| `NEXT_PUBLIC_APPCHECK_SITE_KEY` | App Check (Part 2, step 4; not set today) | Optional |
 | `NEXT_PUBLIC_PAYWALL_ENABLED` | `1` to turn Pro gating on (Part 7) | No (default off) |
 | `NEXT_PUBLIC_STRIPE_PRICE_MONTHLY` / `_YEARLY` / `_LIFETIME` | Stripe price ids `price_…` (Part 7; the server's allowlist `STRIPE_PRICE_IDS` in `functions/.env` must list the same ids) | Only with payments |
 | `NEXT_PUBLIC_PRICE_DISPLAY_MONTHLY` / `_YEARLY` / `_LIFETIME` | Display prices, e.g. `$1.99` | Optional |
@@ -168,7 +177,10 @@ Functions that get deployed:
 - `createCheckoutSession`, `createPortalSession`, `refreshEntitlements` (callables: buy Pro, "Manage subscription", "Restore purchases") and `stripeWebhook` (HTTPS endpoint for Stripe), Part 7
 - (removed in 1.3.0: `syncEntitlementsOnSubscription` and `syncEntitlementsOnPayment`, which served the Stripe extension; the next deploy deletes them)
 - `artQuotaOnFinalize` and `artQuotaOnDelete` (server-side image quota; only enforced when the paywall is on)
-- `hello` (health check)
+- `onFeedbackCreated` (Firestore trigger: limits feedback per account, sets its expiry date, logs a line your alert can match, Part 7 step 10)
+- (`hello`, an old test function, is gone from the code; the next deploy deletes it)
+
+Every function has a `maxInstances` cap (`functions/src/index.ts`), so a flood of requests can't run up an unlimited bill.
 
 ## Part 6: Merge to `main` and verify
 1. The finished work is on branch `claude/tcg-life-timer-pwa-d7i37k`, and is merged to `main` at the end of the build. If you're reading this before that merge: on GitHub, **Pull requests → New** → base `main` ← compare that branch → merge.
@@ -223,12 +235,13 @@ Payments run on the app's **own** Cloud Functions (`functions/src/logic/billing.
    | Resource | Permission | Used for |
    |---|---|---|
    | Customers | **Write** | create the buyer's customer, read it, delete it when the account is deleted |
-   | Checkout Sessions | **Write** | start Checkout |
-   | Subscriptions | **Write** | read the current subscriptions; cancel them when the account is deleted |
-   | Customer portal (Billing portal) | **Write** | "Manage subscription" |
+   | Checkout Sessions | **Write** | start Checkout; close the buyer's other open Checkout pages |
+   | Subscriptions | **Write** | read the current subscriptions; cancel one after a full refund or a dispute, or when the account is deleted |
+   | Customer portal (Billing portal) | **Write** | "Manage subscription", with the app's own portal settings |
    | Prices | **Read** | check a price is active and recurring / one-time before Checkout |
    | PaymentIntents | **Read** | lifetime purchases only (read when `LIFETIME_PRICE_IDS` is set) |
-   | Charges | **Read** | refunds and disputes (the charge of a dispute; refund amounts) |
+   | Charges | **Read** | refunds and disputes (which charge, fully refunded or not) |
+   | Invoices | **Read**, optional | names the exact invoice a refunded or disputed charge paid. Without it the function finds the subscription by customer, date and amount, and asks you when that isn't clear |
 
    Webhook signature checks happen locally and need no permission. If you turn on Stripe Tax (step 8) and Checkout reports a missing permission, add the one it names.
    Then create the **webhook secret** with a placeholder for now (step 5 replaces it with the real one), so the next deploy has both secrets:
@@ -245,6 +258,10 @@ Payments run on the app's **own** Cloud Functions (`functions/src/logic/billing.
    Optional but recommended, once (Cloud Shell): let Firestore expire the webhook bookkeeping after 30 days:
    ```bash
    gcloud firestore fields ttls update expireAt --collection-group=stripeEvents --enable-ttl --project=tcgtempo
+   ```
+   And, if you like, delete feedback one year after it was sent (the function writes the date; without this command nothing is deleted):
+   ```bash
+   gcloud firestore fields ttls update expireAt --collection-group=feedback --enable-ttl --project=tcgtempo
    ```
 
 4. **Webhook endpoint**: Stripe → **Developers → Webhooks → Add endpoint** (in Test mode first).
@@ -271,9 +288,9 @@ Payments run on the app's **own** Cloud Functions (`functions/src/logic/billing.
    Paste the `whsec_…` value, then push to `main` or run the **Deploy** workflow. Check: Stripe → the webhook → **Send test event** → `invoice.paid` answers **200** (unknown customers are acknowledged and ignored). A 400 means the secret doesn't match.
 
 6. **Stripe settings** (dashboard):
-   - **Settings → Billing → Customer portal**: activate the portal. Allow customers to **cancel** subscriptions, to **switch plans** (add the product with both prices, monthly ↔ yearly), and to update payment methods; show invoice history. Fill in the **business information** (name, support email/URL, privacy policy `https://tcgtempo.skwirls.com/privacy`, terms `https://tcgtempo.skwirls.com/terms`).
+   - **Settings → Billing → Customer portal**: activate the portal and fill in the **business information** (name, support email/URL). That page is shared by every product on the account, so TCGTempo doesn't depend on it: the first time someone opens **Manage subscription**, the function creates its own portal settings (cancel at the period end, update the card, invoice history, switch between monthly and yearly; nothing about other products), tagged `app = tcgtempo`. It never changes settings without that tag. The page's default settings are used only if Stripe refuses that (the function log says so).
    - **Settings → Customer emails**: turn on **successful payments** (receipts) and **refunds**.
-   - **Settings → Billing → Subscriptions and emails**: turn on **Smart Retries** for failed payments, and the emails for failed payments and expiring cards. A failed renewal makes the subscription `past_due`: the app treats that as **not Pro** until the payment succeeds (then Pro comes back by itself), and "Choose a plan" opens the portal instead of a second subscription.
+   - **Settings → Billing → Subscriptions and emails**: turn on **Smart Retries** for failed payments, and the emails for failed payments and expiring cards. A failed renewal makes the subscription `past_due`: Pro stays on for **3 more days** and the app says "Your last payment failed" with a **Manage subscription** button. After that the account isn't Pro until the payment succeeds (then Pro comes back by itself), and "Choose a plan" opens the portal instead of a second subscription.
 
 7. **Test, then go live.**
    1. **Test mode** (the steps above use test keys and test prices): on the live site open `https://tcgtempo.skwirls.com/pro` (the plans can be bought even while the paywall is off), sign in with Google, choose Monthly and pay with card `4242 4242 4242 4242`, any future date, any CVC. You land on `/pro?checkout=success…`, which says "Payment received, activating Pro…" and then "Pro is active". **Manage subscription** opens the Stripe portal; cancel there and Pro turns off when the subscription ends. **Restore purchases** (Account and /pro) re-reads Stripe. Test prices must be in `STRIPE_PRICE_IDS` and `.env.production` while you test in test mode.
@@ -291,15 +308,87 @@ Payments run on the app's **own** Cloud Functions (`functions/src/logic/billing.
 
 8. **Stripe Tax (optional, owner decision)**: set up Stripe Tax in the dashboard (**Settings → Tax**: origin address, registrations, product tax code), then set `STRIPE_AUTOMATIC_TAX=true` in `functions/.env` and push. Checkout then calculates tax (`automatic_tax`) and saves the address the buyer enters on their customer. Leave it `false` until you have decided where you must collect tax.
 
-9. Legal: before charging money, have someone review `/terms`, `/privacy`, the trademark disclaimer, and WotC's Fan Content Policy (PRD §17.1, Q7). Pro features are deliberately game-agnostic, and Scryfall art is never paywalled.
+9. **Promotion codes (off)**: Checkout shows no promotion code field, because codes belong to the whole Stripe account and one made for another product could work here too. To offer codes: in Stripe, limit **every** active coupon of the account to its own product (Coupon → **Apply to specific products**), then set `STRIPE_ALLOW_PROMOTION_CODES=true` in `functions/.env` and push.
+
+10. **Email alerts** (recommended; Cloud Shell, one command at a time). The functions mark the log lines that need you with a fixed `alert` value.
+    1. Turn on the API:
+       ```bash
+       gcloud services enable monitoring.googleapis.com --project=tcgtempo
+       ```
+    2. Say where to send the emails (**put your own address in**):
+       ```bash
+       gcloud beta monitoring channels create --project=tcgtempo --type=email --display-name="TCGTempo alerts" --channel-labels=email_address=YOU@example.com
+       ```
+    3. Remember that channel for the next commands (it prints `projects/tcgtempo/notificationChannels/…`):
+       ```bash
+       CHANNEL=$(gcloud beta monitoring channels list --project=tcgtempo --filter='displayName="TCGTempo alerts"' --format='value(name)' --limit=1); echo "$CHANNEL"
+       ```
+    4. Payments that need you:
+       ```bash
+       gcloud monitoring policies create --project=tcgtempo --notification-channels="$CHANNEL" --policy='{
+         "displayName": "TCGTempo payments need attention",
+         "combiner": "OR",
+         "conditions": [{"displayName": "Payment marker in the logs", "conditionMatchedLog": {
+           "filter": "jsonPayload.alert=(\"webhook_failed\" OR \"paid_not_pro\" OR \"double_subscription\" OR \"cancel_by_hand\")",
+           "labelExtractors": {"alert": "EXTRACT(jsonPayload.alert)"}}}],
+         "alertStrategy": {"notificationRateLimit": {"period": "300s"}, "autoClose": "86400s"},
+         "documentation": {"mimeType": "text/markdown", "content": "What each marker means and what to do: DEPLOY.md, Part 7, step 10."}
+       }'
+       ```
+    5. Any other function error (at most one email an hour):
+       ```bash
+       gcloud monitoring policies create --project=tcgtempo --notification-channels="$CHANNEL" --policy='{
+         "displayName": "TCGTempo function errors",
+         "combiner": "OR",
+         "conditions": [{"displayName": "Error in a function", "conditionMatchedLog": {
+           "filter": "severity>=ERROR AND (resource.type=\"cloud_run_revision\" OR resource.type=\"cloud_function\") AND NOT jsonPayload.alert:*"}}],
+         "alertStrategy": {"notificationRateLimit": {"period": "3600s"}, "autoClose": "86400s"}
+       }'
+       ```
+    6. New feedback (read it in the Firestore console → `feedback`):
+       ```bash
+       gcloud monitoring policies create --project=tcgtempo --notification-channels="$CHANNEL" --policy='{
+         "displayName": "TCGTempo new feedback",
+         "combiner": "OR",
+         "conditions": [{"displayName": "Feedback received", "conditionMatchedLog": {
+           "filter": "jsonPayload.alert=\"feedback_received\""}}],
+         "alertStrategy": {"notificationRateLimit": {"period": "3600s"}, "autoClose": "86400s"}
+       }'
+       ```
+    7. Test: this writes one fake line, and an email should arrive within a few minutes.
+       ```bash
+       gcloud logging write tcgtempo-alert-test '{"alert":"paid_not_pro","message":"Test of the email alert"}' --payload-type=json --severity=ERROR --project=tcgtempo
+       ```
+
+    | `alert` | What happened | What to do |
+    |---|---|---|
+    | `webhook_failed` | A message from Stripe couldn't be processed; Stripe sends it again for 3 days | One or two: nothing. Many: read the log line's `error` (wrong key, missing permission, Stripe outage) |
+    | `paid_not_pro` | Stripe took a payment, but the account isn't Pro | Look up `uid` and `customerId` from the log line; the user can tap **Restore purchases**. If that doesn't help, refund in Stripe or grant Pro by hand (see "How Pro is decided") |
+    | `double_subscription` | One account has two live subscriptions | Stripe → the customer → refund and cancel one of the two listed |
+    | `cancel_by_hand` | A refunded, disputed or deleted customer's subscription should end, but the code wasn't sure which one it was, or Stripe refused | Stripe → the customer → cancel the listed subscription |
+    | `feedback_received` | Someone sent feedback | Read it in Firestore → `feedback/<id>` |
+
+11. Legal: before charging money, have someone review `/terms`, `/privacy`, the trademark disclaimer, and WotC's Fan Content Policy (PRD §17.1, Q7). Pro features are deliberately game-agnostic, and Scryfall art is never paywalled.
    - **Placeholder banners to remove after review** (they are shown to users on purpose until then):
      - `/privacy` and `/terms`: "Draft — requires owner/legal review" (`legal.draft` in `src/i18n/en/legal.json`, rendered by `src/features/legal/LegalDocument.tsx`; texts in `src/features/legal/content/en.json`).
      - `/about`: "Draft legal text, pending review" (`art.about.draft` in `src/i18n/en/art.json`, rendered by `src/features/art/AboutScreen.tsx`).
    - Rule values marked `verify` (docs/RULES-TO-VERIFY.md) show a "needs checking" hint only in dev/test builds; set `NEXT_PUBLIC_SHOW_VERIFY=1` to see them in a production build while you check.
 
-**How Pro is decided** (`functions/src/logic/entitlements.ts`): an `active` or `trialing` subscription is Pro; `past_due`, `unpaid`, `paused`, `incomplete` and `canceled` are not. A one-time payment grants lifetime Pro only for a price in `LIFETIME_PRICE_IDS`, and a full refund or any dispute revokes it. An owner-granted comp (`users/{uid}/private/entitlements` with `source: "manual"`, set in the console) is never revoked by Stripe. **Refunds and disputes need nothing by hand**: the webhook re-reads the payment and recomputes. **Deleting an account** cancels its subscriptions immediately and deletes the Stripe customer first; if Stripe refuses, nothing is deleted and the user is asked to try again.
+**How Pro is decided** (`functions/src/logic/entitlements.ts`): an `active` or `trialing` subscription to the TCGTempo product is Pro. `past_due` (a renewal payment failed) stays Pro until 3 days after the paid period; `unpaid`, `paused`, `incomplete` and `canceled` are not Pro. A one-time payment grants lifetime Pro only for a price in `LIFETIME_PRICE_IDS`, and a full refund or any dispute revokes it. An owner-granted comp (`users/{uid}/private/entitlements` with `source: "manual"`, set in the console) is never revoked by Stripe and never expires.
 
-**Where things live**: `users/{uid}/private/stripe` `{customerId}` (server-only), `users/{uid}/private/entitlements` `{pro, source, updatedAt}` (the owner can read it), `stripeEvents/{eventId}` (server-only webhook log, expires after 30 days with the TTL policy).
+**If a message from Stripe gets lost**: the stored Pro status of a subscription counts only until 3 days after `currentPeriodEnd` (in the app, the security rules and the functions). When that date has passed, the app asks the server to read Stripe again, so a real renewal carries on by itself and a cancellation takes effect.
+
+**Refunds and disputes** (you refund in the Stripe dashboard):
+- A **full refund of the current period's payment** cancels that subscription at once, and the account is no longer Pro.
+- A **dispute** (chargeback) of any payment of a subscription cancels it at once, so the card isn't charged again. You still have to answer the dispute itself in Stripe.
+- A **partial refund**, or the refund of an **older** period, changes nothing: the subscription goes on. Cancel it yourself if that is what you want.
+- Only subscriptions to the TCGTempo product are ever canceled. If the function can't tell which payment a charge was, it cancels nothing and logs `cancel_by_hand` (step 10).
+
+**Deleting an account** cancels its subscriptions immediately and deletes the Stripe customer first; if Stripe refuses, nothing is deleted and the user is asked to try again.
+
+**Limits** (`functions/src/logic/rateLimit.ts`): per user, 10 checkouts and 10 portal visits in 10 minutes; "Restore purchases" once per 30 seconds and 20 times an hour.
+
+**Where things live**: `users/{uid}/private/stripe` `{customerId}` and `users/{uid}/private/limits` (server-only), `users/{uid}/private/entitlements` `{pro, source, status, currentPeriodEnd, …}` (the owner can read it), `stripeEvents/{eventId}` (server-only webhook log, expires after 30 days with the TTL policy).
 
 ## Part 8 (optional): Error reporting and analytics
 - **Sentry**: create a project (platform: JavaScript/Browser) → copy the DSN → `NEXT_PUBLIC_SENTRY_DSN` in `.env.production`. Sentry loads only when this is set.

@@ -21,7 +21,15 @@ export function getFirebaseApp(): Promise<FirebaseApp | null> {
       // Same-origin sign-in handler where Hosting serves an authorized one (./authDomain).
       if (!emulatorsEnabled()) cfg.authDomain = authDomainFor(authEnv(), window.location);
       const { initializeApp, getApps } = await import("firebase/app");
-      return getApps()[0] ?? initializeApp(cfg);
+      const app = getApps()[0] ?? initializeApp(cfg);
+      if (process.env.NEXT_PUBLIC_APPCHECK_SITE_KEY) {
+        // Before any service is created. A failure must never stop the app: requests then go
+        // without a token, which only matters once the owner enforces App Check.
+        await import("./appCheck")
+          .then((m) => m.activateAppCheck(app))
+          .catch((err: unknown) => console.warn("[app check] not active", err));
+      }
+      return app;
     })();
   }
   return appPromise;

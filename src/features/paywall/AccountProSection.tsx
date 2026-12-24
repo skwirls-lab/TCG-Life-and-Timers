@@ -12,7 +12,7 @@ import { tPro } from "@/lib/i18n/pro";
 import { planName, renewalLine, useManageSubscription, useProStatus } from "./useProStatus";
 
 export function AccountProSection() {
-  const { pro, policy, details } = useProStatus();
+  const { pro, policy, details, paymentFailed } = useProStatus();
   const manage = useManageSubscription();
   const subscription = pro && details?.plan !== "lifetime" && details?.plan !== "manual";
   const renewal = renewalLine(details);
@@ -37,7 +37,9 @@ export function AccountProSection() {
               </span>
               <span
                 className={
-                  details?.cancelAtPeriodEnd ? "text-sm text-warning" : "text-sm text-fg-muted"
+                  details?.cancelAtPeriodEnd || paymentFailed
+                    ? "text-sm text-warning"
+                    : "text-sm text-fg-muted"
                 }
                 data-testid="account-pro-renewal"
               >
@@ -78,7 +80,11 @@ export function AccountProSection() {
               {support ? tPro("pro.account.support") : tPro("pro.account.upgrade")}
             </span>
             <span className="text-sm text-fg-muted" data-testid="account-pro-plan">
-              {support ? tPro("pro.account.allFree") : tPro("pro.account.free")}
+              {paymentFailed
+                ? tPro("pro.payment.short")
+                : support
+                  ? tPro("pro.account.allFree")
+                  : tPro("pro.account.free")}
             </span>
           </span>
           <ChevronRight aria-hidden className="text-fg-muted" />

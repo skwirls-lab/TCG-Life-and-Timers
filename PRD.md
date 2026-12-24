@@ -802,7 +802,7 @@ LifeTap's support section has Review / Donate / Send feedback / Send diagnostics
 |---|---|---|
 | **Upgrade to Pro / Support the app** | Takes the place of LifeTap's Donate card | PAY-004 |
 | **Share the app** | Web Share API, falling back to copying a link | new: **SET-040** |
-| **Send feedback** | An in-app form (category + text + optional email) written to a write-only Firestore `feedback` collection; works for guests via App Check | new: **SET-041** |
+| **Send feedback** | An in-app form (category + text + optional email) written to a write-only Firestore `feedback` collection; works for guests (with the anonymous account the app creates) | new: **SET-041** |
 | **Send diagnostics** | Bundles the app version, browser/OS, settings, active preset, and the last 200 events of the current game. **The user sees exactly what will be sent before sending.** No images, emails, or names unless the user ticks "include player names". | new: **SET-042** |
 | **What's new** | Changelog for the current version | new: **SET-043** |
 | **About** | Version, credits (Scryfall, card artists), open-source licenses, privacy policy, terms, trademark disclaimer | LEG-001..003 |
@@ -857,7 +857,7 @@ sharedPresets/{code}                          // public read, create by signed-i
 - **SEC-004 (P0, M4):** Storage: `users/{uid}/**` read/write only by the owner, `image/*` only, under 2 MB.
 - **SEC-005 (P1, M4):** `sharedPresets/{code}`: anyone can read; a signed-in user can create only with `ownerUid == request.auth.uid`; no updates; the owner can delete. Payload validated against a size cap.
 - **SEC-006 (P0, M4):** **Rules unit tests** with the Firebase Emulator cover cross-user read/write denial, entitlement write denial, and oversize/invalid writes. This is a CI gate.
-- **SEC-007 (P0, M4):** **App Check** (reCAPTCHA Enterprise / v3 web provider) is enforced on Firestore, Storage and Functions before launch.
+- **SEC-007 (P0, M4):** **App Check** (reCAPTCHA Enterprise / v3 web provider) is enforced on Firestore, Storage and Functions before launch. *Status: the app is ready for it, but it is not turned on yet; that is an owner step (DEPLOY.md Part 2, step 4).*
 
 ### 15.3 Sync behaviour
 - **SYNC-001 (P0, M4):** Firestore offline persistence (`persistentLocalCache`, multi-tab manager) is used for user collections.

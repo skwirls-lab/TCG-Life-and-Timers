@@ -239,6 +239,56 @@ describe("syncEntitlements (T7.2)", () => {
     expect((await auth.getUser(U)).customClaims ?? {}).toEqual({});
   });
 
+  // @req PAY-003
+  it("overlapping runs: an older Stripe read never overwrites a newer one", async () => {
+    // Run 1 reads "active", then stalls; the subscription is canceled; run 2 reads and writes.
+    let release!: () => void;
+    const stalled = new Promise<void>((r) => (release = r));
+    let read!: () => void;
+    const hasRead = new Promise<void>((r) => (read = r));
+    const slow = syncWith(deps, U, async () => {
+      read();
+      await stalled;
+      return { subscriptions: [{ status: "active" }], payments: [] };
+    });
+    await hasRead;
+    const canceled = { subscriptions: [{ status: "canceled" }], payments: [] };
+    expect(await syncWith(deps, U, async () => canceled)).toMatchObject({ pro: false });
+    release();
+    expect(await slow).toMatchObject({ pro: false, source: "none", superseded: true });
+    expect(await entitlement()).toMatchObject({ pro: false, source: "none" });
+    expect((await auth.getUser(U)).customClaims).toEqual({ pro: false });
+
+    // Also when the newer read changed nothing: it still counts as the newest.
+    let release2!: () => void;
+    const stalled2 = new Promise<void>((r) => (release2 = r));
+    let read2!: () => void;
+    const hasRead2 = new Promise<void>((r) => (read2 = r));
+    const slow2 = syncWith(deps, U, async () => {
+      read2();
+      await stalled2;
+      return { subscriptions: [{ status: "active" }], payments: [] };
+    });
+    await hasRead2;
+    expect(await syncWith(deps, U, async () => canceled)).toMatchObject({ written: false });
+    release2();
+    await slow2;
+    expect(await entitlement()).toMatchObject({ pro: false });
+    // The next read is newer again, and applies.
+    sub("active");
+    expect(await syncEntitlements(deps, U)).toMatchObject({ pro: true, written: true });
+  });
+
+  it("many runs at once all finish, and the last state wins", async () => {
+    sub("active");
+    const runs = await Promise.all(Array.from({ length: 6 }, () => syncEntitlements(deps, U)));
+    expect(runs.every((r) => r.pro)).toBe(true);
+    expect(await entitlement()).toMatchObject({ pro: true, source: "subscription" });
+    expect((await auth.getUser(U)).customClaims).toEqual({ pro: true });
+    const seqs = (await db.doc(`users/${U}/private/stripe`).get()).data()!;
+    expect(seqs).toEqual({ readSeq: 6, appliedSeq: 6 });
+  });
+
   it("rejects unsafe uids", async () => {
     await expect(syncEntitlements(deps, "a/b")).rejects.toThrow("invalid uid");
     await expect(syncEntitlements(deps, "..")).rejects.toThrow("invalid uid");

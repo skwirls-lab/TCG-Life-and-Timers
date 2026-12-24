@@ -121,13 +121,14 @@ describe("entitlements are read-only (SEC-002)", () => {
 
   // @req SEC-002
   // @req SEC-006
-  it("the Stripe customer mapping (private/stripe) is server-only, even for the owner", async () => {
-    const path = "users/alice/private/stripe";
+  it.each(["stripe", "limits"])("private/%s is server-only, even for the owner", async (name) => {
+    // the Stripe customer mapping; the rate limits of the payment functions
+    const path = `users/alice/private/${name}`;
     await seed(path, { customerId: "cus_123" });
     await assertFails(getDoc(doc(alice(), path)));
     await assertFails(getDoc(doc(bob(), path)));
     await assertFails(setDoc(doc(alice(), path), { customerId: "cus_evil" }));
-    await assertFails(updateDoc(doc(alice(), path), { refreshedAt: 0 }));
+    await assertFails(updateDoc(doc(alice(), path), { appliedSeq: 0 }));
     await assertFails(deleteDoc(doc(alice(), path)));
   });
 

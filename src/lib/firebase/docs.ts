@@ -45,7 +45,7 @@ export const LIMITS = {
   feedbackTextMax: 4000,
   emailMax: 200,
   appVersionMax: 32,
-  diagnosticsMax: 200 * KB,
+  diagnosticsMax: 100 * KB,
 } as const;
 
 /** Duck-typed Firestore Timestamp (avoids importing the SDK). Instances are preserved by parse. */
@@ -240,9 +240,10 @@ export const entitlementsDocSchema = z.strictObject({
   source: z.enum(ENTITLEMENT_SOURCES),
   updatedAt: timestampSchema,
   plan: z.enum(ENTITLEMENT_PLANS).optional(),
-  /** epoch ms: renewal, or the end date when cancelAtPeriodEnd */
+  /** epoch ms: renewal, the end date when cancelAtPeriodEnd, or the end of the paid time (past_due) */
   currentPeriodEnd: z.number().optional(),
   cancelAtPeriodEnd: z.boolean().optional(),
+  /** Stripe status; without Pro: "past_due" | "unpaid" when a failed payment is the reason */
   status: z.string().optional(),
 });
 export type EntitlementsDoc = z.infer<typeof entitlementsDocSchema>;
@@ -278,7 +279,11 @@ export const feedbackDataSchema = z.strictObject({
   /** JSON string shown to the user before sending (SET-042). */
   diagnostics: jsonString(LIMITS.diagnosticsMax).optional(),
 });
-export const feedbackDocSchema = feedbackDataSchema.extend({ createdAt: timestampSchema });
+/** `expireAt` is added by the onFeedbackCreated function. */
+export const feedbackDocSchema = feedbackDataSchema.extend({
+  createdAt: timestampSchema,
+  expireAt: timestampSchema.optional(),
+});
 export type FeedbackData = z.infer<typeof feedbackDataSchema>;
 export type FeedbackDoc = z.infer<typeof feedbackDocSchema>;
 

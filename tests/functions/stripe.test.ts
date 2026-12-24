@@ -14,6 +14,7 @@ import {
   isStripeId,
   isSubscriptionId,
   mapSubscription,
+  isPermanentStripeError,
   parseIdList,
   signWebhookPayload,
   stripeErrorText,
@@ -87,6 +88,13 @@ describe("stripe port helpers", () => {
       cancelAtPeriodEnd: false,
       cancelAt: null,
     });
+  });
+
+  it("tells refused requests from outages (which are worth a retry)", () => {
+    for (const statusCode of [400, 401, 403, 404])
+      expect(isPermanentStripeError({ statusCode })).toBe(true);
+    for (const e of [{ statusCode: 409 }, { statusCode: 429 }, { statusCode: 500 }, new Error("x")])
+      expect(isPermanentStripeError(e)).toBe(false);
   });
 
   it("error text never carries the message (keys, request details)", () => {
@@ -184,13 +192,19 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
             metadata: { firebaseUID: "u1" },
             cancel_at_period_end: true,
             cancel_at: null,
+            start_date: 1_790_000_000,
+            latest_invoice: "in_9",
+            currency: "usd",
             items: {
               object: "list",
               data: [
                 {
                   id: "si_1",
+                  current_period_start: 1_797_000_000,
                   current_period_end: 1_800_000_000,
+                  quantity: 2,
                   price: {
+                    unit_amount: 199,
                     id: "price_m",
                     product: "prod_tcg",
                     recurring: { interval: "month", interval_count: 1 },
@@ -234,6 +248,59 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
       },
     ],
   };
+
+  const charge = {
+    id: "ch_1",
+    object: "charge",
+    customer: "cus_1",
+    payment_intent: "pi_1",
+    amount: 199,
+    amount_refunded: 199,
+    currency: "usd",
+    refunded: true,
+    disputed: false,
+    created: 1_797_000_010,
+    description: "Subscription update",
+    metadata: {},
+  };
+  const invoice = {
+    id: "in_9",
+    object: "invoice",
+    parent: { type: "subscription_details", subscription_details: { subscription: "sub_1" } },
+  };
+  const list = (url: string, data: unknown[]) => ({ object: "list", has_more: false, url, data });
+  Object.assign(routes, {
+    "GET /v1/charges/ch_1": () => [200, charge],
+    "GET /v1/charges/ch_none": () => [404, { error: { code: "resource_missing" } }],
+    "GET /v1/invoice_payments": () => [
+      200,
+      list("/v1/invoice_payments", [
+        { id: "inpay_1", object: "invoice_payment", status: "paid", invoice },
+      ]),
+    ],
+    "GET /v1/checkout/sessions": () => [
+      200,
+      list("/v1/checkout/sessions", [
+        { id: "cs_9", object: "checkout.session", client_reference_id: "u1", metadata: null },
+      ]),
+    ],
+    "POST /v1/checkout/sessions/cs_9/expire": () => [200, { id: "cs_9" }],
+    "POST /v1/checkout/sessions/cs_paid/expire": () => [
+      400,
+      { error: { type: "invalid_request_error", message: "Only open sessions can be expired" } },
+    ],
+    "POST /v1/checkout/sessions/cs_denied/expire": () => [403, { error: { message: "no" } }],
+    "GET /v1/billing_portal/configurations": () => [
+      200,
+      list("/v1/billing_portal/configurations", [
+        { id: "bpc_default", metadata: {} },
+        { id: "bpc_ours", metadata: { app: "tcgtempo", signature: "s1" } },
+      ]),
+    ],
+    "POST /v1/billing_portal/configurations": () => [200, { id: "bpc_new" }],
+    "POST /v1/billing_portal/configurations/bpc_ours": () => [200, { id: "bpc_ours" }],
+    "POST /v1/billing_portal/sessions": () => [200, { url: "https://billing.stripe.com/p/1" }],
+  } satisfies typeof routes);
 
   beforeAll(async () => {
     server = createServer((req, res) => {
@@ -298,6 +365,11 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
         currentPeriodEnd: 1_800_000_000_000,
         cancelAtPeriodEnd: true,
         cancelAt: null,
+        currentPeriodStart: 1_797_000_000_000,
+        startDate: 1_790_000_000_000,
+        latestInvoice: "in_9",
+        amount: 398,
+        currency: "usd",
       },
     ]);
     expect(last().path).toContain("status=all");
@@ -327,6 +399,7 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
         "https://tcgtempo.skwirls.com/pro?checkout=success&session_id={CHECKOUT_SESSION_ID}",
       cancelUrl: "https://tcgtempo.skwirls.com/pro?checkout=cancel",
       automaticTax: true,
+      allowPromotionCodes: false,
     });
     expect(r).toEqual({ id: "cs_1", url: "https://checkout.stripe.com/c/cs_1" });
     const b = new URLSearchParams(last().body);
@@ -336,10 +409,12 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
       client_reference_id: "u1",
       "line_items[0][price]": "price_m",
       "line_items[0][quantity]": "1",
-      allow_promotion_codes: "true",
+      allow_promotion_codes: "false",
       success_url:
         "https://tcgtempo.skwirls.com/pro?checkout=success&session_id={CHECKOUT_SESSION_ID}",
+      "metadata[app]": "tcgtempo",
       "metadata[firebaseUID]": "u1",
+      "subscription_data[metadata][app]": "tcgtempo",
       "subscription_data[metadata][firebaseUID]": "u1",
       "automatic_tax[enabled]": "true",
       "customer_update[address]": "auto",
@@ -352,15 +427,91 @@ describe("stripeSdkPort (SDK against a local stand-in)", () => {
       successUrl: "https://x/s",
       cancelUrl: "https://x/c",
       automaticTax: false,
+      allowPromotionCodes: true,
     });
     const p = Object.fromEntries(new URLSearchParams(last().body));
     expect(p).toMatchObject({
       mode: "payment",
+      allow_promotion_codes: "true",
       "payment_intent_data[metadata][priceId]": "price_l",
       "payment_intent_data[metadata][firebaseUID]": "u1",
     });
     expect(p).not.toHaveProperty("automatic_tax[enabled]");
     expect(p).not.toHaveProperty("subscription_data[metadata][firebaseUID]");
+  });
+
+  it("reads a charge, and the invoice and subscription it paid", async () => {
+    expect(await port.retrieveCharge("ch_1")).toEqual({
+      id: "ch_1",
+      customer: "cus_1",
+      paymentIntent: "pi_1",
+      amount: 199,
+      currency: "usd",
+      refunded: true,
+      disputed: false,
+      created: 1_797_000_010_000,
+      description: "Subscription update",
+      metadata: {},
+    });
+    expect(await port.retrieveCharge("ch_none")).toBeNull();
+    expect(await port.paidInvoice("pi_1")).toEqual({ invoice: "in_9", subscription: "sub_1" });
+    const query = decodeURIComponent(last().path);
+    expect(query).toContain("payment[type]=payment_intent");
+    expect(query).toContain("payment[payment_intent]=pi_1");
+    expect(query).toContain("expand[0]=data.invoice");
+  });
+
+  it("lists and closes open Checkout sessions; one that was just paid is fine", async () => {
+    expect(await port.listOpenCheckoutSessions("cus_1")).toEqual([
+      { id: "cs_9", clientReferenceId: "u1", metadata: {} },
+    ]);
+    expect(last().path).toMatch(/customer=cus_1.*status=open/);
+    await expect(port.expireCheckoutSession("cs_9")).resolves.toBeUndefined();
+    await expect(port.expireCheckoutSession("cs_paid")).resolves.toBeUndefined();
+    await expect(port.expireCheckoutSession("cs_denied")).rejects.toMatchObject({
+      statusCode: 403,
+    });
+  });
+
+  it("the portal configuration offers our plans only, and cancels at the period end", async () => {
+    expect(await port.listPortalConfigurations()).toEqual([
+      { id: "bpc_default", metadata: {} },
+      { id: "bpc_ours", metadata: { app: "tcgtempo", signature: "s1" } },
+    ]);
+    const spec = {
+      products: [{ product: "prod_tcg", prices: ["price_m", "price_y"] }],
+      privacyUrl: "https://play.tcgtempo.app/privacy",
+      termsUrl: "https://play.tcgtempo.app/terms",
+      metadata: { app: "tcgtempo", signature: "s2" },
+    };
+    expect(await port.createPortalConfiguration(spec, "key-1")).toEqual({ id: "bpc_new" });
+    expect(last().headers["idempotency-key"]).toBe("key-1");
+    const expected = {
+      "features[subscription_cancel][enabled]": "true",
+      "features[subscription_cancel][mode]": "at_period_end",
+      "features[payment_method_update][enabled]": "true",
+      "features[invoice_history][enabled]": "true",
+      "features[customer_update][enabled]": "false",
+      "features[subscription_update][default_allowed_updates][0]": "price",
+      "features[subscription_update][products][0][product]": "prod_tcg",
+      "features[subscription_update][products][0][prices][0]": "price_m",
+      "features[subscription_update][products][0][prices][1]": "price_y",
+      "metadata[app]": "tcgtempo",
+      "metadata[signature]": "s2",
+    };
+    expect(Object.fromEntries(new URLSearchParams(last().body))).toMatchObject(expected);
+    await port.updatePortalConfiguration("bpc_ours", spec);
+    expect(last().path).toBe("/v1/billing_portal/configurations/bpc_ours");
+    expect(Object.fromEntries(new URLSearchParams(last().body))).toMatchObject(expected);
+
+    await port.createPortalSession({ customer: "cus_1", returnUrl: "https://x/pro" });
+    expect(new URLSearchParams(last().body).has("configuration")).toBe(false);
+    await port.createPortalSession({
+      customer: "cus_1",
+      returnUrl: "https://x/pro",
+      configuration: "bpc_ours",
+    });
+    expect(new URLSearchParams(last().body).get("configuration")).toBe("bpc_ours");
   });
 
   it("cancel tolerates already-canceled, refuses malformed ids, surfaces other errors", async () => {

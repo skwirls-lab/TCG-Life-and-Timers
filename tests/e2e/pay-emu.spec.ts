@@ -9,6 +9,8 @@ import { expectNoSeriousA11yViolations } from "./support/axe";
 const FIRESTORE = "http://127.0.0.1:8080/v1/projects/demo-tcg-life/databases/(default)/documents";
 const OWNER = { Authorization: "Bearer owner", "Content-Type": "application/json" };
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 type FsValue = {
   stringValue?: string;
   booleanValue?: boolean;
@@ -48,11 +50,12 @@ async function signIn(page: Page, label: string, project: string): Promise<strin
 const isPro = (page: Page) => page.evaluate(() => window.__tcgPay?.state().pro ?? null);
 
 /** What the payment functions write for an active subscription (owner access). */
-async function grantPro(uid: string) {
+async function grantPro(uid: string, extra: Record<string, FsValue> = {}) {
   await patchDoc(`users/${uid}/private/entitlements`, {
     pro: { booleanValue: true },
     source: { stringValue: "subscription" },
     updatedAt: { timestampValue: new Date().toISOString() },
+    ...extra,
   });
 }
 
@@ -78,6 +81,8 @@ async function seedStripeSubscription(uid: string): Promise<string> {
                 // the emulator's TCGTempo product (only that product's subscriptions grant Pro)
                 productIds: { arrayValue: { values: [str("prod_emulator_tcgtempo")] } },
                 metadata: { mapValue: { fields: { firebaseUID: str(uid) } } },
+                interval: str("month"),
+                currentPeriodEnd: { integerValue: String(Date.now() + 25 * DAY_MS) },
               },
             },
           },
@@ -248,6 +253,52 @@ test.describe("pay @emu", () => {
       { timeout: 15_000 },
     );
     await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
+  });
+
+  // @req PAY-003 @req A11Y-002
+  test("a renewal whose message got lost recovers by itself; a failed payment says what to do @emu", async ({
+    page,
+  }, info) => {
+    await page.goto("/pro?pw=1");
+    const uid = await signIn(page, "renew", info.project.name);
+    // The subscription renewed in Stripe, but the stored doc still has the old, long gone date.
+    await seedStripeSubscription(uid);
+    await grantPro(uid, {
+      plan: { stringValue: "monthly" },
+      status: { stringValue: "active" },
+      currentPeriodEnd: { integerValue: String(Date.now() - 5 * DAY_MS) },
+    });
+    await expect(page.getByTestId("pro-pro-renewal")).toContainText("Renews on", {
+      timeout: 20_000,
+    });
+    const renewed = await getDoc(`users/${uid}/private/entitlements`);
+    expect(Number(renewed?.currentPeriodEnd?.integerValue)).toBeGreaterThan(Date.now());
+
+    // The next renewal fails: Pro stays for the grace, with one clear thing to do.
+    await patchDoc(`users/${uid}/private/entitlements`, {
+      status: { stringValue: "past_due" },
+      currentPeriodEnd: { integerValue: String(Date.now() - DAY_MS) },
+    });
+    const note = page.getByTestId("pro-payment-failed");
+    await expect(note).toContainText("Your last payment failed", { timeout: 15_000 });
+    await expect(note).toContainText("Update your card to keep Pro after");
+    await expect(page.getByTestId("pro-status")).toHaveAttribute("data-pro", "1");
+    await expectNoSeriousA11yViolations(page);
+    await page.getByTestId("pro-payment-manage").click();
+    await expect(page).toHaveURL(/\/pro\?portal=emulator$/, { timeout: 20_000 });
+
+    // The grace is over: free again, and the way back is still there.
+    await patchDoc(`users/${uid}/private/entitlements`, {
+      pro: { booleanValue: false },
+      source: { stringValue: "none" },
+      status: { stringValue: "unpaid" },
+    });
+    await expect(page.getByTestId("pro-status")).toHaveAttribute("data-pro", "0", {
+      timeout: 15_000,
+    });
+    await expect(note).toContainText("get Pro back");
+    await expect(page.getByTestId("pro-buy-monthly")).toBeVisible();
+    await expectNoSeriousA11yViolations(page);
   });
 
   // @req PAY-001

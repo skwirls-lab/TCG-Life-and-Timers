@@ -47,9 +47,19 @@ service cloud.firestore {
     function paywallOn() {
       return exists(billingDoc()) && get(billingDoc()).data.get('paywallEnabled', false) == true;
     }
+    // A subscription counts until 3 days after its paid period, so a missed cancellation can't
+    // give Pro for ever (same rule: functions entitlements.ts entitledNow, client expiry.ts).
+    // Lifetime, manual and older docs (no currentPeriodEnd) don't expire. Costs the same one read:
+    // repeated get()/exists() of a document in one evaluation are cached.
+    function entitled(d) {
+      return d.get('pro', false) == true
+        && (d.get('source', '') != 'subscription'
+          || !(d.get('currentPeriodEnd', null) is number)
+          || request.time.toMillis() < d.currentPeriodEnd + 259200000);
+    }
     function isPro(uid) {
       let ent = /databases/$(database)/documents/users/$(uid)/private/entitlements;
-      return exists(ent) && get(ent).data.get('pro', false) == true;
+      return exists(ent) && entitled(get(ent).data);
     }
     function proOrFree(uid) { return !paywallOn() || isPro(uid); }
     // A tombstone is final (SYNC-003, B-9): once deleted == true it can never flip back.
@@ -197,9 +207,13 @@ service cloud.firestore {
         allow write: if false;
       }
 
-      // uid → Stripe customer mapping (+ refresh rate limit), written by the payment functions.
-      // Server-only: never readable or writable by any client, the owner included (SEC-002).
+      // uid → Stripe customer mapping (+ sync bookkeeping), and the rate limits of the payment
+      // functions, which write both. Server-only: never readable or writable by any client, the
+      // owner included (SEC-002).
       match /private/stripe {
+        allow read, write: if false;
+      }
+      match /private/limits {
         allow read, write: if false;
       }
 
@@ -250,20 +264,22 @@ service cloud.firestore {
     }
 
     // ---------- feedback/{id} : create-only (SET-041, SET-042) ----------
-    // Guests may write; App Check is enforced in production (SEC-007), not in rules.
+    // Guests write with the anonymous account the app creates for them, so every document has the
+    // sender's uid. The onFeedbackCreated function keeps at most 20 per uid and sets expireAt.
+    // App Check (once the owner enforces it, DEPLOY.md Part 2) is checked before these rules.
     match /feedback/{id} {
       function validFeedback() {
         let d = data();
-        return shape(d, ['category', 'text', 'appVersion', 'createdAt'], ['email', 'uid', 'diagnostics'])
+        return shape(d, ['category', 'text', 'appVersion', 'uid', 'createdAt'], ['email', 'diagnostics'])
+          && d.uid == request.auth.uid
           && d.category in ['bug', 'idea', 'other']
           && isStr(d.text, 1, 4000)
           && isStr(d.appVersion, 1, 32)
           && optStr(d, 'email', 200)
-          && (!('uid' in d) || (signedIn() && d.uid == request.auth.uid))
-          && optStr(d, 'diagnostics', 204800)
+          && optStr(d, 'diagnostics', 102400)
           && d.createdAt == request.time;
       }
-      allow create: if validFeedback();
+      allow create: if signedIn() && validFeedback();
       allow read, update, delete: if false;
     }
   }

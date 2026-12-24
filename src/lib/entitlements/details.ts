@@ -15,11 +15,13 @@ export type ProPlan = "monthly" | "yearly" | "lifetime" | "manual";
 export interface ProDetails {
   /** null when the doc predates the plan field (or the plan is unknown) */
   plan: ProPlan | null;
-  /** epoch ms: renews on, or (with cancelAtPeriodEnd) ends on */
+  /** epoch ms: renews on, (with cancelAtPeriodEnd) ends on, or (past_due) was paid until */
   currentPeriodEnd: number | null;
   cancelAtPeriodEnd: boolean;
   /** "subscription" | "lifetime" | "manual" | "none" (unknown values read as "none") */
   source: string;
+  /** Stripe's subscription status, when the doc has it; "past_due": the last payment failed */
+  status?: string;
 }
 
 const PLANS: readonly string[] = ["monthly", "yearly", "lifetime", "manual"];
@@ -53,6 +55,7 @@ export function detailsFromDoc(
       plan === "lifetime" || plan === "manual" ? null : millis(data.currentPeriodEnd),
     cancelAtPeriodEnd: data.cancelAtPeriodEnd === true,
     source,
+    ...(typeof data.status === "string" ? { status: data.status } : {}),
   };
 }
 
@@ -70,13 +73,19 @@ interface DetailsStore {
    * Pro user isn't shown "Go Pro" during start-up. Builds without cloud config never sync.
    */
   known: boolean;
-  setDetails: (details: ProDetails | null) => void;
+  /**
+   * The subscription's last payment failed: Pro is about to end (details set), or has ended
+   * (details null). The user can fix it in the billing portal.
+   */
+  paymentFailed: boolean;
+  setDetails: (details: ProDetails | null, paymentFailed?: boolean) => void;
 }
 
 export const useProDetails = create<DetailsStore>((set) => ({
   details: null,
   known: false,
-  setDetails: (details) => set({ details, known: true }),
+  paymentFailed: false,
+  setDetails: (details, paymentFailed = false) => set({ details, paymentFailed, known: true }),
 }));
 
 declare global {

@@ -1,10 +1,13 @@
 /**
  * App Check (T4.6, SEC-007).
- * - `NEXT_PUBLIC_APPCHECK_SITE_KEY` set (production): reCAPTCHA Enterprise provider.
+ * - `NEXT_PUBLIC_APPCHECK_SITE_KEY` set: reCAPTCHA Enterprise provider. `getFirebaseApp`
+ *   (./client.ts) activates it before any Firebase service exists, so every request carries a
+ *   token, whichever page made the first one.
  * - Emulators: the debug token is enabled (the emulators don't enforce App Check); the provider
  *   is only initialised when a site key is also set, so e2e never loads reCAPTCHA.
- * - Otherwise: no-op (cloud not configured, or App Check not set up yet).
- * Enforcement itself is switched on in the Firebase console (see DEPLOY.md).
+ * - Otherwise: no-op. This is the case today: `.env.production` has no site key yet.
+ * The app works either way. Enforcement is separate and off: the owner turns it on in the Firebase
+ * console, and for the functions with ENFORCE_APP_CHECK in functions/.env (DEPLOY.md Part 2).
  */
 import type { FirebaseApp } from "firebase/app";
 import { emulatorsEnabled } from "./config";
@@ -46,20 +49,19 @@ const defaultFactories = (): AppCheckFactories => ({
   global: globalThis as AppCheckFactories["global"],
 });
 
-let initPromise: Promise<AppCheckMode> | null = null;
+let activation: Promise<AppCheckMode> | null = null;
 
-/** Initialise App Check once. Resolves with the mode that was applied. */
-export function initAppCheck(
+/** Activate App Check on `app`, once. Resolves with the mode that was applied. */
+export function activateAppCheck(
+  app: FirebaseApp,
   env: AppCheckEnv = readAppCheckEnv(),
-  factories: AppCheckFactories = defaultFactories(),
+  factories: Pick<AppCheckFactories, "load" | "global"> = defaultFactories(),
 ): Promise<AppCheckMode> {
-  initPromise ??= (async () => {
+  activation ??= (async () => {
     const mode = appCheckMode(env);
     if (mode === "none") return mode;
     if (mode === "debug") factories.global.FIREBASE_APPCHECK_DEBUG_TOKEN = env.debugToken ?? true;
     if (!env.siteKey) return mode;
-    const app = await factories.getApp();
-    if (!app) return "none";
     const { initializeAppCheck, ReCaptchaEnterpriseProvider } = await factories.load();
     initializeAppCheck(app, {
       provider: new ReCaptchaEnterpriseProvider(env.siteKey),
@@ -67,13 +69,23 @@ export function initAppCheck(
     });
     return mode;
   })().catch((err: unknown) => {
-    initPromise = null;
+    activation = null;
     throw err;
   });
-  return initPromise;
+  return activation;
+}
+
+/** Cloud start-up (src/lib/account/cloud.ts): make sure App Check is on, or retry it. */
+export async function initAppCheck(
+  env: AppCheckEnv = readAppCheckEnv(),
+  factories: AppCheckFactories = defaultFactories(),
+): Promise<AppCheckMode> {
+  if (appCheckMode(env) === "none") return "none";
+  const app = await factories.getApp();
+  return app ? activateAppCheck(app, env, factories) : "none";
 }
 
 /** Test hook. */
 export function resetAppCheckForTests(): void {
-  initPromise = null;
+  activation = null;
 }

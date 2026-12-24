@@ -7,6 +7,7 @@
 import { useState } from "react";
 import { useAuth } from "@/lib/auth/store";
 import { useProDetails, type ProDetails } from "@/lib/entitlements/details";
+import { RENEWAL_GRACE_MS } from "@/lib/entitlements/expiry";
 import type { Policy } from "@/lib/entitlements/policy";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { isCloudConfigured } from "@/lib/firebase/config";
@@ -18,6 +19,8 @@ export interface ProStatus {
   details: ProDetails | null;
   /** false while start-up sync hasn't decided yet (don't offer "Go Pro" to a Pro user) */
   known: boolean;
+  /** the last payment failed: Pro ends soon (`pro`), or has ended; a new card fixes it */
+  paymentFailed: boolean;
 }
 
 export function useProStatus(): ProStatus {
@@ -25,7 +28,8 @@ export function useProStatus(): ProStatus {
   const policy = useEntitlements((s) => s.policy);
   const details = useProDetails((s) => s.details);
   const synced = useProDetails((s) => s.known);
-  return { pro, policy, details, known: pro || synced || !isCloudConfigured() };
+  const paymentFailed = useProDetails((s) => s.paymentFailed);
+  return { pro, policy, details, known: pro || synced || !isCloudConfigured(), paymentFailed };
 }
 
 /** "Monthly" / "Yearly" / "Lifetime" / "Gift", or "Pro" for an older doc without a plan. */
@@ -33,12 +37,23 @@ export function planName(details: ProDetails | null): string {
   return details?.plan ? tPro(`pro.plan.${details.plan}`) : tPro("pro.plan.unknown");
 }
 
-/** "Renews on …" / "Cancels on …" / "Never expires" / null (no date known). */
+/** The day Pro ends when a failed payment isn't fixed (null: not that situation, or no date). */
+export function paymentDeadline(details: ProDetails | null): string | null {
+  if (details?.status !== "past_due" || details.currentPeriodEnd === null) return null;
+  return proDate(details.currentPeriodEnd + RENEWAL_GRACE_MS);
+}
+
+/**
+ * "Renews on …" / "Cancels on …" / "Payment failed. Pro ends on …" / "Never expires" / null (no
+ * date known).
+ */
 export function renewalLine(details: ProDetails | null): string | null {
   if (!details) return null;
   if (details.plan === "lifetime") return tPro("pro.state.lifetime");
   if (details.plan === "manual") return tPro("pro.state.manual");
   if (details.currentPeriodEnd === null) return null;
+  const deadline = paymentDeadline(details);
+  if (deadline) return tPro("pro.payment.line", { date: deadline });
   const date = proDate(details.currentPeriodEnd);
   return details.cancelAtPeriodEnd
     ? tPro("pro.state.cancels", { date })

@@ -109,6 +109,12 @@ describe("artQuota (B-4)", () => {
     await put(12);
     let r = await recomputeArtQuota(deps, U, { newObject: `users/${U}/art/a11.webp` });
     expect(r).toMatchObject({ artCount: 12, artLimit: PRO_ART_LIMIT, quotaFull: false });
+    // Lapsed: the subscription ended and no cancellation message arrived (3 days of grace).
+    const lapsed = Date.now() - 4 * 24 * 60 * 60 * 1000;
+    await db
+      .doc(`users/${U}/private/entitlements`)
+      .set({ pro: true, source: "subscription", currentPeriodEnd: lapsed });
+    expect(await recomputeArtQuota(deps, U)).toMatchObject({ artLimit: FREE_ART_LIMIT });
     await db.doc(`users/${U}/private/entitlements`).set({ pro: false, source: "none" });
     r = await recomputeArtQuota(deps, U);
     expect(r).toMatchObject({

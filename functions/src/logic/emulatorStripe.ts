@@ -78,6 +78,7 @@ export function emulatorStripe(fs: EmulatorFirestore): StripePort {
           productIds: [EMULATOR_PRODUCT],
           metadata: { firebaseUID: p.uid },
           interval: yearly ? "year" : "month",
+          currentPeriodStart: Date.now(),
           currentPeriodEnd: Date.now() + (yearly ? 365 : 30) * day,
           cancelAtPeriodEnd: false,
           cancelAt: null,
@@ -98,9 +99,21 @@ export function emulatorStripe(fs: EmulatorFirestore): StripePort {
       await write(p.customer, s);
       return { id, url: p.successUrl.replace("{CHECKOUT_SESSION_ID}", id) };
     },
+    // Checkout "pays" at once, so no session ever stays open.
+    async listOpenCheckoutSessions() {
+      return [];
+    },
+    async expireCheckoutSession() {},
     async createPortalSession({ returnUrl }) {
       return { url: `${returnUrl}?portal=emulator` };
     },
+    async listPortalConfigurations() {
+      return [];
+    },
+    async createPortalConfiguration() {
+      return { id: "bpc_emulator" };
+    },
+    async updatePortalConfiguration() {},
     async listSubscriptions(customer) {
       return (await read(customer))?.subscriptions ?? [];
     },
@@ -110,7 +123,10 @@ export function emulatorStripe(fs: EmulatorFirestore): StripePort {
     async listPayments(customer) {
       return (await read(customer))?.payments ?? [];
     },
-    async chargeCustomer() {
+    async retrieveCharge() {
+      return null;
+    },
+    async paidInvoice() {
       return null;
     },
   };
