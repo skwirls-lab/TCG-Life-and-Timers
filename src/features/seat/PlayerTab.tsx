@@ -8,6 +8,7 @@ import { CommanderInput } from "@/features/profiles/CommanderInput";
 import { ProfilePicker } from "@/features/profiles/ProfilePicker";
 import { t } from "@/lib/i18n";
 import { selectionToSeatActions, seatToDeckInput, seatToProfileInput } from "@/lib/profiles/apply";
+import { renameSeatActions } from "@/lib/profiles/link";
 import {
   dismissProfileSuggestion,
   getDeck,
@@ -18,6 +19,7 @@ import {
   saveProfile,
   shouldSuggestProfile,
 } from "@/lib/profiles/repo";
+import { useSeatProfileLink } from "@/lib/profiles/useSeatProfileLink";
 import { nextRotation } from "@/lib/ui/rotation";
 import { canCreateProfile } from "@/lib/entitlements/quota";
 import { useDispatch } from "@/state/gameStore";
@@ -65,6 +67,7 @@ export function PlayerTab({ game, seat, rotation }: Props) {
   }
 
   const hasProfile = seat.profileId !== undefined;
+  const link = useSeatProfileLink(seat);
   const suggest = !hasProfile && suggestFor === seat.name;
   useEffect(() => {
     if (hasProfile) return;
@@ -173,7 +176,7 @@ export function PlayerTab({ game, seat, rotation }: Props) {
         onChange={(e) => {
           const v = e.target.value.slice(0, MAX_PROFILE_NAME);
           setName(v);
-          if (v.trim()) dispatch({ type: "SEAT_RENAME", seatId: seat.id, name: v });
+          for (const a of renameSeatActions(seat, v, link)) dispatch(a);
         }}
         onBlur={() => void commitName()}
         onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
