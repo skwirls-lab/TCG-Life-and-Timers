@@ -7,6 +7,7 @@
  *   sync never pushes updates).
  */
 import { getDb, normalizeName, type StoredRecord, type TcgDb } from "@/lib/db/db";
+import { deleteByUser } from "@/lib/db/deletions";
 import { assignPlaces, buildRecord, syncSeats } from "./build";
 import { decodeLog } from "./compress";
 import { hydrateRecord } from "./hydrate";
@@ -59,7 +60,7 @@ export async function countRecords(opts?: RepoOptions): Promise<number> {
 }
 
 export async function deleteRecord(id: string, opts?: RepoOptions): Promise<void> {
-  await dbOf(opts).records.delete(id);
+  await deleteByUser(dbOf(opts), "records", [id], nowOf(opts));
 }
 
 /** HIST-007: compact the oldest records beyond the soft cap (log dropped, summary kept). */

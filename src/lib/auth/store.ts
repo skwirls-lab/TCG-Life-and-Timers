@@ -34,8 +34,13 @@ export const useAuth = create<AuthState>(() => ({
 }));
 
 export interface SignOutOptions {
-  /** AUTH-004: also clear the account's synced data from this device (the active game stays). */
+  /** AUTH-004: also remove the user's data from this device (a game in progress stays). */
   removeLocalData?: boolean;
+  /**
+   * What `removeLocalData` leaves on the device: what the account doesn't have ("unsaved", the
+   * default, so an only copy is never removed by accident), the game history, or nothing.
+   */
+  keep?: "unsaved" | "history" | "nothing";
 }
 
 export interface AuthEnv {
@@ -43,12 +48,9 @@ export interface AuthEnv {
   loadDriver: () => Promise<AuthDriver | null>;
   /** Mobile browsers and installed PWAs use redirect; desktop uses a popup (AUTH-001). */
   preferRedirect: () => boolean;
-  /**
-   * Runs before Firebase sign-out: stop sync (so clearing isn't pushed as deletes) and clear the
-   * device. Doing it first means a tab closed mid-way is still signed in, never half-cleared.
-   */
+  /** Runs before Firebase sign-out: stop sync in every tab and note what has to be removed. */
   beforeSignOut: (opts: SignOutOptions) => Promise<void>;
-  /** Runs after sign-out. */
+  /** Runs after sign-out: remove the data. An interrupted removal is finished on the next start. */
   afterSignOut: (opts: SignOutOptions) => Promise<void>;
 }
 
@@ -202,7 +204,7 @@ export async function ensureAnonymous(): Promise<AuthUser | null> {
   return user;
 }
 
-/** AUTH-004: sign out; optionally remove this account's synced data from the device. */
+/** AUTH-004: sign out; optionally remove the user's data from the device. */
 export async function signOut(opts: SignOutOptions = {}): Promise<void> {
   const d = await readyDriver();
   await env.beforeSignOut(opts);

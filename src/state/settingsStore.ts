@@ -5,7 +5,14 @@
  */
 import { z } from "zod";
 import { create } from "zustand";
-import { APP_SETTINGS_KEY, getDb, setSetting, type TcgDb } from "@/lib/db";
+import {
+  APP_SETTINGS_KEY,
+  getDb,
+  PENDING_SETTINGS_KEY,
+  setSetting,
+  THEME_KEY,
+  type TcgDb,
+} from "@/lib/db";
 
 export const AppSettingsSchema = z.object({
   // D. Appearance
@@ -119,9 +126,6 @@ export function configureSettingsStore(db?: () => TcgDb): void {
  * app). The newest settings are therefore also kept in localStorage, synchronously, until the write
  * has landed; load() picks them up.
  */
-const PENDING_KEY = "tcg.settings.pending";
-/** The theme alone stays in localStorage, so the first paint uses it (src/app/layout.tsx). */
-export const THEME_KEY = "tcg.theme";
 
 function local(): Storage | null {
   try {
@@ -133,7 +137,7 @@ function local(): Storage | null {
 
 function takePending(): unknown {
   try {
-    const raw = local()?.getItem(PENDING_KEY);
+    const raw = local()?.getItem(PENDING_SETTINGS_KEY);
     return raw ? (JSON.parse(raw) as unknown) : null;
   } catch {
     return null;
@@ -152,13 +156,13 @@ async function persist(next: AppSettings): Promise<void> {
   const raw = JSON.stringify(next);
   rememberTheme(next.theme);
   try {
-    local()?.setItem(PENDING_KEY, raw);
+    local()?.setItem(PENDING_SETTINGS_KEY, raw);
   } catch {
     // Storage full or blocked: the IndexedDB write below still counts.
   }
   await setSetting(APP_SETTINGS_KEY, next, dbFn());
   try {
-    if (local()?.getItem(PENDING_KEY) === raw) local()?.removeItem(PENDING_KEY);
+    if (local()?.getItem(PENDING_SETTINGS_KEY) === raw) local()?.removeItem(PENDING_SETTINGS_KEY);
   } catch {
     // ignored: a stale copy equals what was just stored
   }

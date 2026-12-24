@@ -308,7 +308,7 @@ function linkRow(id: string, section: SectionId, href: string): SettingDef {
     control: { kind: "link", href },
     titleKey: `shell.settings.${id}.title` as MessageKey,
     subtitleKey: `shell.settings.${id}.subtitle` as MessageKey,
-    disabledIf: () => (AVAILABLE_ROUTES.includes(href) ? null : SOON),
+    disabledIf: () => (AVAILABLE_ROUTES.includes(href.split("#")[0]!) ? null : SOON),
   };
 }
 
@@ -820,8 +820,9 @@ const BASE_ROWS: SettingDef[] = [
   linkRow("exportData", "G", "/account"),
   // A-11e: clears the scryfall-* SW caches + offline Scryfall copies (with a size readout).
   actionRow("clearImageCache", "G", "clearImageCache", { disabledIf: () => null }),
-  linkRow("removeData", "G", "/account"),
-  linkRow("deleteAccount", "G", "/account"),
+  // Opens the matching panel there (guests: an explanation that there is no account to delete).
+  linkRow("removeData", "G", "/account#remove-data"),
+  linkRow("deleteAccount", "G", "/account#delete-account"),
 
   // ---- H. Support and about ---------------------------------------------------------------
   linkRow("support", "H", "/pro"), // PAY (T7.4): "Upgrade to Pro / Support the app" (PAY-004)

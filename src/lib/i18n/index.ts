@@ -7,7 +7,8 @@
  * module has imported `@/lib/i18n/scoped/<name>`: every file that uses such a key must import it,
  * which `npm run lint` (scripts/check-i18n.ts) enforces.
  *   src/i18n/en/pro.json → `tPro` from ./pro.ts; installGuide.json → `tInstall` from
- *   ./installGuide.ts (the older pattern, same purpose).
+ *   ./installGuide.ts; accountData.json → `tData` from ./accountData.ts (the older pattern, same
+ *   purpose).
  */
 import common from "@/i18n/en/common.json";
 import engine from "@/i18n/en/engine.json";

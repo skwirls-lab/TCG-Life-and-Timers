@@ -1,13 +1,9 @@
 // @req AUTH-003 @req AUTH-004
+import { Blob as NodeBlob } from "node:buffer";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TcgDb } from "@/lib/db";
 import type { SyncItem } from "@/lib/sync/types";
-import {
-  clearLocalAccountData,
-  emptySnapshot,
-  snapshotLocal,
-  type DataSnapshot,
-} from "./localData";
+import { emptySnapshot, snapshotLocal, wipeLocalData, type DataSnapshot } from "./localData";
 import { executeMerge, planMerge, renameInRecord, renameProfilesInGame } from "./merge";
 import { createSession } from "@/engine";
 import { newGame } from "../../../tests/unit/helpers/engine";
@@ -142,7 +138,7 @@ describe("executeMerge / clearLocalAccountData", () => {
       await snapshotLocal(db),
       snap({ profiles: [prof("r2", "jean-paul", 40)] }),
     );
-    await executeMerge(plan, "merge", { includeRecords: true, db });
+    await executeMerge(plan, "merge", { db });
     expect(await db.profiles.get("l2")).toBeUndefined();
     expect(await db.profiles.get("r2")).toMatchObject({ name: "Jean-Paul", updatedAt: 50 });
     expect(await db.decks.get("d1")).toMatchObject({ profileId: "r2" });
@@ -151,12 +147,8 @@ describe("executeMerge / clearLocalAccountData", () => {
       { name: "Jean-Paul", color: "#fff", commanders: [], profileId: "r2" },
     ]);
     // Nothing to rename: no-op.
-    await executeMerge(planMerge(emptySnapshot(), emptySnapshot()), "merge", {
-      includeRecords: true,
-      db,
-    });
+    await executeMerge(planMerge(emptySnapshot(), emptySnapshot()), "merge", { db });
     await executeMerge({ ...plan, profileRenames: [{ from: "missing", to: "x" }] }, "merge", {
-      includeRecords: true,
       db,
     });
     expect(await db.profiles.count()).toBe(1);
@@ -164,12 +156,12 @@ describe("executeMerge / clearLocalAccountData", () => {
 
   it("cloudOnly clears the synced tables but keeps the active game and device settings", async () => {
     const plan = planMerge(await snapshotLocal(db), snap({ profiles: [prof("r2", "x", 1)] }));
-    await executeMerge(plan, "cloudOnly", { includeRecords: false, db });
+    await executeMerge(plan, "cloudOnly", { db });
     expect(await db.profiles.count()).toBe(0);
     expect(await db.decks.count()).toBe(0);
     expect(await db.presets.count()).toBe(0);
     expect(await db.setups.count()).toBe(0);
-    expect(await db.records.count()).toBe(1); // history sync off → records are not account data
+    expect(await db.records.count()).toBe(1); // game history always stays
     expect((await db.settings.get("app"))?.value).toEqual({ haptics: false });
     expect(await db.settings.get("presetDefaults:x")).toBeUndefined();
     expect((await db.art.toArray()).map((a) => a.id)).toEqual(["a2"]);
@@ -178,12 +170,103 @@ describe("executeMerge / clearLocalAccountData", () => {
   });
 
   // @req AUTH-004
-  it("remove-from-device also clears records when history sync is on", async () => {
-    await db.settings.delete("app");
-    await clearLocalAccountData({ includeRecords: true, now: 5 }, db);
-    expect(await db.records.count()).toBe(0);
-    expect(await db.settings.get("app")).toBeUndefined();
-    expect(await db.games.count()).toBe(1);
+  it("wipeLocalData removes everything but the game being played", async () => {
+    const playing = { ...newGame(), id: "game" };
+    await db.games.put({ id: "game", schemaVersion: 1, updatedAt: 1, game: playing });
+    await db.games.put({ id: "old", schemaVersion: 1, updatedAt: 1, game: playing });
+    await db.kv.bulkPut([
+      { key: "nameUse:bob", value: ["g"] },
+      { key: "corruptBackup:1", value: {} },
+      { key: "marker", value: 1 },
+    ]);
+    const deleted: string[] = [];
+    const caches = {
+      keys: async () => ["scryfall-images", "pages"],
+      open: async () => ({ keys: async () => [], match: async () => undefined }),
+      delete: async (name: string) => deleted.push(name) > 0,
+    };
+    expect(await wipeLocalData({ keepKv: ["marker"], caches }, db)).toEqual({ gameKept: true });
+    const tables = [db.profiles, db.decks, db.presets, db.setups, db.records, db.art, db.settings];
+    for (const table of tables) expect(await table.count()).toBe(0);
+    expect((await db.games.toArray()).map((g) => g.id)).toEqual(["game"]);
+    expect((await db.kv.toArray()).map((r) => r.key)).toEqual(["activeGameId", "marker"]);
+    expect(deleted).toEqual(["scryfall-images"]);
+
+    // A finished game is history: it goes too, or it would be saved to the history again.
+    await db.games.put({
+      id: "game",
+      schemaVersion: 1,
+      updatedAt: 1,
+      game: { ...playing, status: "ended" },
+    });
+    expect(await wipeLocalData({ caches: null }, db)).toEqual({ gameKept: false });
+    expect(await db.games.count()).toBe(0);
+    expect(await db.kv.count()).toBe(0);
+  });
+
+  it("wipeLocalData removes only the rows it is told to", async () => {
+    await db.records.put({ id: "g2", schemaVersion: 1, endedAt: 1, presetId: "x" });
+    await wipeLocalData({ rows: { records: ["g1"], decks: ["d1"] }, caches: null }, db);
+    expect((await db.records.toArray()).map((r) => r.id)).toEqual(["g2"]);
+    expect(await db.profiles.count()).toBe(1);
+    expect(await db.decks.count()).toBe(0);
+    expect(await db.settings.count()).toBe(0);
+  });
+
+  // @req AUTH-003
+  it("data of another account is always asked about, with what would be lost", async () => {
+    const local = await snapshotLocal(db);
+    const localOnly = { records: ["g1"], art: ["a2"] };
+    const plan = planMerge(local, emptySnapshot(), { otherAccount: true, localOnly });
+    expect(plan).toMatchObject({
+      needsChoice: true,
+      otherAccount: true,
+      unsaved: localOnly,
+      here: { profiles: ["l2"], decks: ["d1"], presets: ["c1"], records: ["g1"], art: ["a2"] },
+      counts: { remote: 0 },
+    });
+    await executeMerge(plan, "cloudOnly", { db });
+    for (const table of [db.profiles, db.records, db.art, db.settings])
+      expect(await table.count()).toBe(0);
+    // Only settings left behind: nothing to ask about, and no reason to clear the device.
+    await db.settings.put({ key: "app", value: { theme: "light", haptics: false }, updatedAt: 1 });
+    const settings = planMerge(await snapshotLocal(db), emptySnapshot(), { otherAccount: true });
+    expect(settings).toMatchObject({ needsChoice: false, hasLocal: false });
+    await executeMerge(settings, "cloudOnly", { db });
+    expect((await db.settings.get("app"))?.value).toEqual({ haptics: false });
+  });
+
+  it("adding another account's images: stored ones are uploaded again, listed ones go", async () => {
+    await db.art.put({
+      id: "a3",
+      blob: new NodeBlob(["x"]) as never, // jsdom's Blob doesn't survive fake-indexeddb
+      meta: { storagePath: "users/other/art/a3.webp", name: "Mine" },
+    });
+    const plan = planMerge(await snapshotLocal(db), emptySnapshot(), {
+      otherAccount: true,
+      localOnly: {},
+    });
+    await executeMerge(plan, "merge", { db });
+    expect((await db.art.toArray()).map((a) => a.id)).toEqual(["a2", "a3"]);
+    expect((await db.art.get("a3"))?.meta).toEqual({ name: "Mine" });
+    expect(await db.profiles.count()).toBe(1);
+  });
+
+  it("a guest hears what 'Keep cloud only' deletes; history isn't part of it", async () => {
+    const plan = planMerge(
+      await snapshotLocal(db),
+      snap({
+        profiles: [prof("r2", "x", 1)],
+        decks: [
+          { ...(await snapshotLocal(db)).decks[0]!, updatedAt: 99 }, // the cloud has the same deck
+        ],
+      }),
+    );
+    expect(plan.unsaved).toEqual({
+      profiles: ["l2"],
+      presets: ["c1"],
+      setups: ["s1"],
+    });
   });
 
   // @req AUTH-003 @req HIST-033
@@ -212,7 +295,7 @@ describe("executeMerge / clearLocalAccountData", () => {
       await snapshotLocal(db),
       snap({ profiles: [prof("r2", "jean-paul", 40)] }),
     );
-    await executeMerge(plan, "merge", { includeRecords: true, db });
+    await executeMerge(plan, "merge", { db });
     const r = (await db.records.get("g2")) as unknown as {
       seats: { profileId?: string }[];
       players: { profileId?: string; identity: string }[];

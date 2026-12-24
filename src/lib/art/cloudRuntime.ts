@@ -3,6 +3,7 @@
  * and the entitlement quota, and loads Firebase Storage lazily (PERF-003). Only Google
  * (non-anonymous) accounts sync, matching the metadata sync engine (SYNC-001).
  */
+import { LINKED_UID_KEY } from "@/lib/account/keys";
 import { useAuth } from "@/lib/auth/store";
 import { getDb, type TcgDb } from "@/lib/db";
 import { limit } from "@/lib/entitlements/policy";
@@ -26,6 +27,8 @@ export interface ArtCloudEnv {
   limit(): number;
   loadApi(): Promise<ArtStorageApi | null>;
   db(): TcgDb;
+  /** The account the data on this device belongs to (null = not settled yet, or a guest's). */
+  linkedUid(): Promise<string | null>;
   /** Subscribe to user changes (sign-in starts an upload pass). */
   onUserChange(cb: () => void): () => void;
 }
@@ -44,6 +47,10 @@ function defaultEnv(): ArtCloudEnv {
     limit: () => limit(useEntitlements.getState(), "cloudArtImages"),
     loadApi: loadFirebaseApi,
     db: getDb,
+    linkedUid: async () => {
+      const v = (await env.db().kv.get(LINKED_UID_KEY))?.value;
+      return typeof v === "string" ? v : null;
+    },
     onUserChange: (cb) => useAuth.subscribe(cb),
   };
 }
@@ -84,7 +91,8 @@ export function artCloudActive(): boolean {
 /**
  * Upload pending images now (serialized; a call during a run schedules one more pass and
  * shares the result, which accumulates `uploaded` over the passes).
- * Resolves to null when not signed in or Storage is unavailable.
+ * Resolves to null when not signed in, when Storage is unavailable, or while the images on this
+ * device aren't this account's (yet): cloud.ts asks first, then calls this again.
  */
 export function syncArtNow(): Promise<UploadResult | null> {
   if (running) {
@@ -96,7 +104,7 @@ export function syncArtNow(): Promise<UploadResult | null> {
     do {
       rerun = false;
       const user = syncUser();
-      if (!user) return null;
+      if (!user || (await env.linkedUid()) !== user.uid) return null;
       const storage = await api();
       if (!storage) return null;
       const pass = await uploadPendingArt({

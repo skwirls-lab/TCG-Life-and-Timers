@@ -10,8 +10,9 @@ import type { SetupDraft } from "@/lib/setups/types";
 import { setSetting } from "@/lib/db";
 import { snapshotLocal } from "@/lib/account/localData";
 import { executeMerge, planMerge } from "@/lib/account/merge";
-import { fetchRemoteItems } from "@/lib/sync/firestoreRemote";
-import { device, uniqueEmail, until, type Device } from "./clients";
+import { fetchRemoteItems, remoteAdapters } from "@/lib/sync/firestoreRemote";
+import { RemoteChangedError } from "@/lib/sync/types";
+import { device, PROJECT_ID, uniqueEmail, until, type Device } from "./clients";
 
 const open: Device[] = [];
 async function dev(email: string) {
@@ -198,6 +199,167 @@ describe("sync across two devices of the same user (emulator)", () => {
   });
 });
 
+/** Write a document like a newer app version would (owner access skips the rules). */
+async function patchAsOwner(path: string, field: string, value: string) {
+  const res = await fetch(
+    `http://127.0.0.1:8080/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}` +
+      `?updateMask.fieldPaths=${field}&updateMask.fieldPaths=updatedAt`,
+    {
+      method: "PATCH",
+      headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
+      body: JSON.stringify({
+        fields: {
+          [field]: { stringValue: value },
+          updatedAt: { timestampValue: new Date().toISOString() },
+        },
+      }),
+    },
+  );
+  expect(res.ok).toBe(true);
+}
+
+describe("the cloud copy survives (emulator)", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 500));
+
+  // @req SYNC-002 @req AUTH-004
+  it("tables cleared on a device are downloaded again, not deleted from the account", async () => {
+    const a = await dev(uniqueEmail("cleared"));
+    await a.startSync();
+    const names = ["Ann", "Ben", "Cid"];
+    for (const name of names) await saveProfile({ name, color: "#fff", contrast: false }, a.db);
+    const path = collection(a.firestore, `users/${a.uid}/profiles`);
+    await until(
+      async () => (await getDocs(path)).size,
+      (n) => n === 3,
+    );
+    await a.engine!.whenIdle();
+    await a.db.profiles.clear();
+    await until(
+      () => a.db.profiles.count(),
+      (n) => n === 3,
+    );
+    expect((await getDocs(path)).docs.filter((d) => d.data().deleted)).toEqual([]);
+  });
+
+  // @req SYNC-002
+  it("an edit made before another device's newer edit is not sent over it", async () => {
+    const email = uniqueEmail("stale");
+    const a = await dev(email);
+    const b = await dev(email);
+    await a.startSync();
+    const p = await saveProfile({ name: "v1", color: "#fff", contrast: false }, a.db);
+    const ref = doc(a.firestore, `users/${a.uid}/profiles/${p.id}`);
+    await until(
+      async () => (await getDoc(ref)).exists(),
+      (x) => x,
+    );
+    await a.engine!.whenIdle();
+    a.engine!.stop();
+    // A edits while closed off from the cloud; B edits later and syncs first.
+    await saveProfile({ ...p, name: "older edit" }, a.db);
+    await settle();
+    await b.startSync();
+    await until(
+      () => b.db.profiles.get(p.id),
+      (r) => r !== undefined,
+    );
+    await saveProfile({ ...p, name: "newer edit" }, b.db);
+    await until(
+      async () => (await getDoc(ref)).data()?.name,
+      (n) => n === "newer edit",
+    );
+    await a.startSync();
+    await until(
+      () => a.db.profiles.get(p.id),
+      (r) => r?.name === "newer edit",
+    );
+    await settle();
+    expect((await getDoc(ref)).data()?.name).toBe("newer edit");
+  });
+
+  // @req SYNC-002
+  it("a document with a field of a newer version stays, here and in the cloud", async () => {
+    const a = await dev(uniqueEmail("newer"));
+    await a.startSync();
+    const p = await saveProfile({ name: "Ann", color: "#fff", contrast: false }, a.db);
+    const path = `users/${a.uid}/profiles/${p.id}`;
+    await until(
+      async () => (await getDoc(doc(a.firestore, path))).exists(),
+      (x) => x,
+    );
+    await a.engine!.whenIdle();
+    await patchAsOwner(path, "pronouns", "she/her");
+    await settle();
+    expect(await a.db.profiles.get(p.id)).toMatchObject({ name: "Ann" });
+    await saveProfile({ ...p, name: "Anna" }, a.db);
+    await settle();
+    expect((await getDoc(doc(a.firestore, path))).data()).toMatchObject({
+      name: "Ann",
+      pronouns: "she/her",
+    });
+  });
+
+  // @req SYNC-002
+  it("a write based on an outdated version is refused with the version in the cloud", async () => {
+    const a = await dev(uniqueEmail("outdated"));
+    const profiles = remoteAdapters.profiles({ fs, db: a.firestore, uid: a.uid });
+    const write = (name: string, seen: number) =>
+      profiles.write(
+        {
+          id: "p1",
+          updatedAt: 1,
+          deleted: false,
+          data: { name, normalizedName: name.toLowerCase(), color: "#fff", contrast: false },
+        },
+        seen,
+      );
+    await write("First", 0);
+    const err = (await write("Second", 0).catch((e: unknown) => e)) as RemoteChangedError;
+    expect(err).toBeInstanceOf(RemoteChangedError);
+    expect(err.current).toMatchObject({ id: "p1", data: { name: "First" } });
+    await write("Second", err.current!.updatedAt);
+    const now = await getDoc(doc(a.firestore, `users/${a.uid}/profiles/p1`));
+    expect(now.data()).toMatchObject({ name: "Second" });
+  });
+
+  // @req SET-014
+  it("different settings changed on two devices are both kept", async () => {
+    const email = uniqueEmail("settings-merge");
+    const a = await dev(email);
+    const b = await dev(email);
+    const app = { theme: "dark", swipe: false, badges: "always" };
+    await setSetting("app", app, a.db);
+    await a.startSync();
+    await b.startSync();
+    await until(
+      () => b.db.settings.get("app"),
+      (r) => r !== undefined,
+    );
+    await Promise.all([a.engine!.whenIdle(), b.engine!.whenIdle()]);
+    b.engine!.stop();
+    await setSetting("app", { ...app, theme: "light" }, b.db);
+    await settle();
+    await setSetting("app", { ...app, swipe: true }, a.db);
+    await until(
+      async () => JSON.stringify((await getDoc(doc(a.firestore, `users/${a.uid}`))).data()),
+      (s) => s.includes('"swipe":true'),
+    );
+    await b.startSync();
+    const both = { theme: "light", swipe: true, badges: "always" };
+    for (const d of [a, b])
+      expect(
+        (
+          await until(
+            () => d.db.settings.get("app"),
+            (r) => JSON.stringify(Object.entries(r?.value ?? {}).sort()) === sorted(both),
+          )
+        )?.value,
+      ).toEqual(both);
+  });
+});
+
+const sorted = (o: object) => JSON.stringify(Object.entries(o).sort());
+
 /** A 4-seat Commander pod, the saved-setup ("Preset") shape of src/lib/setups/types.ts. */
 function podDraft(profileId?: string): SetupDraft {
   return {
@@ -282,7 +444,7 @@ describe("saved setups (Presets) sync (emulator)", () => {
       await fetchRemoteItems({ fs, db: guest.firestore, uid: guest.uid }),
     );
     expect(plan.needsChoice).toBe(true);
-    await executeMerge(plan, "merge", { includeRecords: true, db: guest.db });
+    await executeMerge(plan, "merge", { db: guest.db });
     await guest.startSync();
     await until(
       () => getSetup(cloudSetup.id, guest.db),
@@ -362,7 +524,7 @@ describe("guest → account merge (emulator)", () => {
     );
     expect(plan.needsChoice).toBe(true);
     expect(plan.profileRenames).toEqual([{ from: localAlice.id, to: alice.id }]);
-    await executeMerge(plan, "merge", { includeRecords: true, db: guest.db });
+    await executeMerge(plan, "merge", { db: guest.db });
     await guest.startSync();
 
     const profiles = await until(

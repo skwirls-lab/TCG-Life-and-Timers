@@ -9,7 +9,7 @@
  * Quota (ART-024): at most `limit` images are synced (free 10 / Pro 200). Beyond it, new uploads
  * stay local only and are marked `meta.cloud = "overQuota"` so the UI can show a notice.
  */
-import { getDb, type TcgDb } from "@/lib/db";
+import { deleteByUser, getDb, type TcgDb } from "@/lib/db";
 import { artStoragePath, LIMITS } from "@/lib/firebase/docs";
 import { getArt, isUploadRow, type ArtMeta, type ArtRow } from "./repo";
 
@@ -205,7 +205,7 @@ export async function deleteArtEverywhere(
 ): Promise<void> {
   const db = deps.db ?? getDb();
   const row = await getArt(id, db);
-  await db.art.delete(id);
+  await deleteByUser(db, "art", [id]);
   const path = row?.meta.storagePath;
   if (deps.api && deps.uid && ownsPath(path, deps.uid)) await deps.api.remove(path).catch(() => {});
 }

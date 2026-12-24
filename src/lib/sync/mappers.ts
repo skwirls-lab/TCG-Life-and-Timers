@@ -28,7 +28,7 @@ import {
 } from "@/lib/firebase/docs";
 import { DECK_SCHEMA_VERSION, PROFILE_SCHEMA_VERSION } from "@/lib/profiles/types";
 import { SAVED_SETUP_SCHEMA_VERSION, SavedSetupSchema } from "@/lib/setups/types";
-import { toJsonObject } from "./json";
+import { jsonEqual, toJsonObject } from "./json";
 import type { JsonObject, SyncItem } from "./types";
 
 export interface RowMapper<Row> {
@@ -405,6 +405,62 @@ export function isEmptySettingsItem(item: SyncItem): boolean {
     item.data.meProfileId === undefined &&
     (!settings || (typeof settings === "object" && Object.keys(settings).length === 0))
   );
+}
+
+type Fields = Record<string, unknown>;
+const asFields = (v: unknown): Fields => (v && typeof v === "object" ? (v as Fields) : {});
+
+/** Three-way pick: the side that differs from the base wins; both changed → the newer document. */
+function pickChanged(local: unknown, remote: unknown, base: unknown, localIsNewer: boolean) {
+  if (jsonEqual(local, base)) return remote;
+  if (jsonEqual(remote, base)) return local;
+  return localIsNewer ? local : remote;
+}
+
+function mergeFields(local: Fields, remote: Fields, base: Fields, localIsNewer: boolean): Fields {
+  const out: Fields = {};
+  for (const k of new Set([...Object.keys(local), ...Object.keys(remote)])) {
+    const v = pickChanged(local[k], remote[k], base[k], localIsNewer);
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Settings that changed on two devices are merged setting by setting: every app setting, every
+ * game type's saved defaults and the "me" profile on its own. `base` is the last synced copy; on
+ * a device that never synced it is the app's defaults, so only settings the user really changed
+ * there compete with the cloud. A setting missing on one side is unknown to that app version (or
+ * was never set), so the other side's value is kept.
+ */
+export function mergeSettings(defaults: () => object) {
+  return (
+    local: JsonObject,
+    remote: JsonObject,
+    base: JsonObject | undefined,
+    localIsNewer: boolean,
+  ): JsonObject => {
+    const l = asFields(local.settings);
+    const r = asFields(remote.settings);
+    const b: Fields = base ? asFields(base.settings) : { [APP_KEY]: syncedAppSettings(defaults()) };
+    const settings = mergeFields(l, r, b, localIsNewer);
+    const app = (s: Fields) => asFields(s[APP_KEY]);
+    if (APP_KEY in l || APP_KEY in r)
+      settings[APP_KEY] = {
+        ...app(r),
+        ...app(l),
+        ...mergeFields(app(l), app(r), app(b), localIsNewer),
+      };
+    return toJsonObject({
+      settings,
+      meProfileId: pickChanged(
+        local.meProfileId,
+        remote.meProfileId,
+        base?.meProfileId,
+        localIsNewer,
+      ),
+    });
+  };
 }
 
 export interface SettingsPlan {

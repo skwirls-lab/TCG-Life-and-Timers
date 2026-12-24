@@ -2,6 +2,7 @@
 // @req ART-022 @req ART-024
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bytesBlob, closeArtDbs, freshArtDb } from "../../../tests/unit/helpers/art";
+import { LINKED_UID_KEY } from "@/lib/account/keys";
 import type { ArtStorageApi } from "./cloud";
 import {
   artCloudActive,
@@ -39,6 +40,7 @@ function setup(user: CloudUser | null, limit = 10) {
     limit: () => limit,
     loadApi,
     db: () => db,
+    linkedUid: async () => state.user?.uid ?? null,
     onUserChange: (cb) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -73,6 +75,24 @@ describe("cloud art runtime", () => {
     expect(res?.uploaded).toEqual([a.id]);
     expect(files.has(`users/u/art/${a.id}.webp`)).toBe(true);
     expect(api.put).toHaveBeenCalledTimes(1);
+  });
+
+  // @req AUTH-003
+  it("uploads nothing until the device's data is this account's", async () => {
+    const { db, api } = setup({ uid: "bob", isAnonymous: false });
+    configureArtCloud({
+      user: () => ({ uid: "bob", isAnonymous: false }),
+      limit: () => 10,
+      loadApi: async () => api,
+      db: () => db,
+    });
+    await saveUpload({ blob: bytesBlob(), width: 1, height: 1, name: "a" }, db);
+    expect(await syncArtNow()).toBeNull(); // a guest's: the merge question is still open
+    await db.kv.put({ key: LINKED_UID_KEY, value: "alice" });
+    expect(await syncArtNow()).toBeNull();
+    expect(api.put).not.toHaveBeenCalled();
+    await db.kv.put({ key: LINKED_UID_KEY, value: "bob" });
+    expect((await syncArtNow())?.uploaded).toHaveLength(1);
   });
 
   it("returns null when Storage is not configured (or fails to load)", async () => {

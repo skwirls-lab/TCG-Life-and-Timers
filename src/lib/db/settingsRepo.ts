@@ -3,6 +3,21 @@ import type { z } from "zod";
 import { getDb, type TcgDb } from "./db";
 
 export const APP_SETTINGS_KEY = "app";
+
+/** localStorage: settings whose database write hasn't landed yet (src/state/settingsStore.ts). */
+export const PENDING_SETTINGS_KEY = "tcg.settings.pending";
+/** localStorage: the theme, so the first paint can use it (src/app/layout.tsx). */
+export const THEME_KEY = "tcg.theme";
+
+/** Forget the localStorage copies ("Remove my data from this device"). */
+export function clearSettingsCopies(): void {
+  try {
+    globalThis.localStorage?.removeItem(PENDING_SETTINGS_KEY);
+    globalThis.localStorage?.removeItem(THEME_KEY);
+  } catch {
+    // Storage blocked: there is nothing to forget.
+  }
+}
 export const presetDefaultsKey = (presetId: string) => `presetDefaults:${presetId}`;
 
 /** Read a setting; returns undefined when missing or when it fails `schema`. */

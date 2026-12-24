@@ -13,6 +13,7 @@ import {
   deckMapper,
   isDeviceOnlySetting,
   isEmptySettingsItem,
+  mergeSettings,
   NO_PRESET,
   planSettingsApply,
   presetMapper,
@@ -23,6 +24,7 @@ import {
   syncedAppSettings,
   type RowMapper,
 } from "./mappers";
+import type { JsonObject } from "./types";
 
 function roundTrip<Row>(mapper: RowMapper<Row>, row: Row) {
   const item = mapper.toItem(row);
@@ -417,5 +419,69 @@ describe("settings mapping", () => {
     expect(
       planSettingsApply({ id: "user", updatedAt: 1, deleted: false, data: {} }, []).put,
     ).toEqual([]);
+  });
+});
+
+// @req SYNC-002 @req SET-014
+describe("mergeSettings", () => {
+  const merge = mergeSettings(() => ({ theme: "dark", swipe: false, haptics: true }));
+  const of = (app: Record<string, unknown>, rest: Record<string, unknown> = {}, me?: string) =>
+    ({ settings: { app, ...rest }, ...(me ? { meProfileId: me } : {}) }) as JsonObject;
+
+  it("keeps changes of different settings made on two devices", () => {
+    const base = of({ theme: "dark", swipe: false }, { "presetDefaults:a": { players: 4 } }, "p1");
+    const local = of(
+      { theme: "light", swipe: false },
+      { "presetDefaults:a": { players: 2 } },
+      "p1",
+    );
+    const remote = of(
+      { theme: "dark", swipe: true },
+      { "presetDefaults:a": { players: 4 }, "presetDefaults:b": { players: 3 } },
+      "p2",
+    );
+    expect(merge(local, remote, base, false)).toEqual(
+      of(
+        { theme: "light", swipe: true },
+        { "presetDefaults:a": { players: 2 }, "presetDefaults:b": { players: 3 } },
+        "p2",
+      ),
+    );
+  });
+
+  it("the newer edit wins for a setting changed on both", () => {
+    const base = of({ theme: "dark" });
+    const [local, remote] = [of({ theme: "light" }), of({ theme: "highContrast" })];
+    expect(merge(local, remote, base, true)).toEqual(local);
+    expect(merge(local, remote, base, false)).toEqual(remote);
+  });
+
+  it("removed game type defaults stay removed; the me profile can be cleared", () => {
+    const base = of({}, { "presetDefaults:a": { players: 4 } }, "p1");
+    expect(merge(of({}), base, base, true)).toEqual(of({}));
+    expect(merge(base, of({}), base, true)).toEqual(of({}));
+  });
+
+  it("a setting this version doesn't know is kept", () => {
+    const base = of({ theme: "dark", pace: "slow" });
+    expect(merge(of({ theme: "light" }), base, base, true)).toEqual(
+      of({ theme: "light", pace: "slow" }),
+    );
+  });
+
+  it("without a synced copy, only settings changed from the defaults compete", () => {
+    const local = of({ theme: "dark", swipe: true }, { "presetDefaults:a": { players: 2 } });
+    const remote = of(
+      { theme: "light", swipe: false },
+      { "presetDefaults:b": { players: 3 } },
+      "p1",
+    );
+    expect(merge(local, remote, undefined, true)).toEqual(
+      of(
+        { theme: "light", swipe: true },
+        { "presetDefaults:a": { players: 2 }, "presetDefaults:b": { players: 3 } },
+        "p1",
+      ),
+    );
   });
 });

@@ -12,7 +12,7 @@
  */
 import { nanoid } from "nanoid";
 import { PresetSchema, type CounterDefinition, type Preset, type PresetCapability } from "@/engine";
-import { getDb, type StoredPreset, type TcgDb } from "@/lib/db";
+import { deleteByUser, getDb, type StoredPreset, type TcgDb } from "@/lib/db";
 import { getBuiltInPreset, listBuiltInPresets } from "@/presets";
 import { semanticErrors } from "@/presets/validate";
 
@@ -158,7 +158,7 @@ export async function saveCustomPreset(preset: Preset, opts: RepoOptions = {}): 
 
 export async function deleteCustomPreset(id: string, db: TcgDb = getDb()): Promise<void> {
   if (!isCustomPresetId(id)) return;
-  await db.presets.delete(id);
+  await deleteByUser(db, "presets", [id]);
 }
 
 function copyName(name: string): string {

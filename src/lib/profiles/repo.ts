@@ -14,7 +14,14 @@
  */
 import { nanoid } from "nanoid";
 import type { ArtRef } from "@/engine";
-import { getDb, normalizeName, type StoredDeck, type StoredProfile, type TcgDb } from "@/lib/db";
+import {
+  deleteByUser,
+  getDb,
+  normalizeName,
+  type StoredDeck,
+  type StoredProfile,
+  type TcgDb,
+} from "@/lib/db";
 import {
   DECK_SCHEMA_VERSION,
   PROFILE_SCHEMA_VERSION,
@@ -122,9 +129,10 @@ export async function findProfilesByName(
 
 /** Delete a profile and its decks. */
 export async function deleteProfile(id: string, db: TcgDb = getDb()): Promise<void> {
-  await db.transaction("rw", db.profiles, db.decks, async () => {
-    await db.decks.where("profileId").equals(id).delete();
-    await db.profiles.delete(id);
+  await db.transaction("rw", db.profiles, db.decks, db.kv, async () => {
+    const decks = await db.decks.where("profileId").equals(id).primaryKeys();
+    await deleteByUser(db, "decks", decks);
+    await deleteByUser(db, "profiles", [id]);
   });
 }
 
@@ -192,7 +200,7 @@ export async function listDecks(
 }
 
 export async function deleteDeck(id: string, db: TcgDb = getDb()): Promise<void> {
-  await db.decks.delete(id);
+  await deleteByUser(db, "decks", [id]);
 }
 
 // ---------------------------------------------------------------------------------------------

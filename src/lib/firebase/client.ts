@@ -9,6 +9,7 @@ import type { FirebaseStorage } from "firebase/storage";
 import type { Functions } from "firebase/functions";
 import { authDomainFor, authEnv } from "./authDomain";
 import { readFirebaseConfig, emulatorsEnabled } from "./config";
+import { cacheRemovalPending, deleteOfflineCache } from "./offlineCache";
 
 let appPromise: Promise<FirebaseApp | null> | null = null;
 
@@ -49,6 +50,8 @@ export function getDb(): Promise<Firestore | null> {
       const app = await getFirebaseApp();
       if (!app) return null;
       const fs = await import("firebase/firestore");
+      // "Remove my data" couldn't delete the offline copy last time: do it before it is opened.
+      if (cacheRemovalPending()) await deleteOfflineCache();
       const db = emulatorsEnabled()
         ? fs.getFirestore(app)
         : fs.initializeFirestore(app, {
@@ -59,6 +62,19 @@ export function getDb(): Promise<Firestore | null> {
     })();
   }
   return dbPromise;
+}
+
+/**
+ * Close Firestore in this tab (its listeners end), e.g. so that its offline copy can be deleted.
+ * The next `getDb()` opens a new client.
+ */
+export async function closeFirestore(): Promise<void> {
+  const open = dbPromise;
+  dbPromise = null;
+  const db = await open?.catch(() => null);
+  if (!db) return;
+  const { terminate } = await import("firebase/firestore");
+  await terminate(db);
 }
 
 let storagePromise: Promise<FirebaseStorage | null> | null = null;

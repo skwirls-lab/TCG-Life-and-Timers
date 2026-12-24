@@ -1,6 +1,7 @@
 // @req SYNC-002 @req PROF-003 @req SET-014
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { TcgDb } from "@/lib/db";
+import { deleteProfile } from "@/lib/profiles/repo";
 import { dexieKv, localAdapters, settingsAdapter } from "./dexieLocal";
 
 let db: TcgDb;
@@ -13,6 +14,16 @@ afterEach(async () => {
   db.close();
   await db.delete();
 });
+
+const row0 = {
+  id: "p0",
+  schemaVersion: 1,
+  name: "p0",
+  normalizedName: "p0",
+  color: "#fff",
+  contrast: false,
+  updatedAt: 1,
+};
 
 const until = async (cond: () => boolean) => {
   for (let i = 0; i < 100 && !cond(); i++) await new Promise((r) => setTimeout(r, 5));
@@ -85,6 +96,71 @@ describe("Dexie local adapters", () => {
     expect(await localAdapters.art(db).list()).toEqual([]);
   });
 
+  // @req SYNC-002
+  it("knows which rows the user deleted, and forgets rows that came back", async () => {
+    const row = (id: string) => ({ ...row0, id });
+    await db.profiles.bulkPut(["p1", "p2", "p3"].map(row));
+    const a = localAdapters.profiles(db);
+    await deleteProfile("p1", db);
+    await deleteProfile("p2", db);
+    await db.profiles.delete("p3"); // not by the user
+    expect([...(await a.deletions()).keys()].sort()).toEqual(["p1", "p2"]);
+    expect((await localAdapters.decks(db).deletions()).size).toBe(0);
+    await db.profiles.put(row("p2")); // Undo
+    await a.forgetDeletions(["p1", "p2"]);
+    expect([...(await a.deletions()).keys()]).toEqual(["p1"]);
+  });
+
+  it("applies many remote documents in one transaction, all or nothing", async () => {
+    const a = localAdapters.profiles(db);
+    const remote = (id: string, name: string, deleted = false) => ({
+      id,
+      updatedAt: 5,
+      deleted,
+      data: { name, normalizedName: name.toLowerCase(), color: "#000", contrast: true },
+    });
+    await a.applyAll!([remote("p1", "A"), remote("p2", "B")]);
+    await a.applyAll!([remote("p1", "A", true), remote("p3", "C")]);
+    expect((await a.get!(["p1", "p2", "p3"])).map((i) => i.id)).toEqual(["p2", "p3"]);
+    await expect(
+      a.applyAll!([remote("p4", "D"), { ...remote("p5", "E"), data: null as never }]),
+    ).rejects.toThrow();
+    expect(await db.profiles.get("p4")).toBeUndefined();
+  });
+
+  // @req PROF-003
+  it("the me profile named by the settings waits for the profile to arrive", async () => {
+    const settings = settingsAdapter(db);
+    const remote = {
+      id: "user",
+      updatedAt: 9,
+      deleted: false,
+      data: { settings: { app: { theme: "light" } }, meProfileId: "p1" },
+    };
+    await settings.apply(remote);
+    // The same content as the cloud, so nothing is pushed back.
+    expect((await settings.list())[0]?.data).toEqual(remote.data);
+    const profile = (id: string) => ({
+      id,
+      updatedAt: 5,
+      deleted: false,
+      data: { name: id, normalizedName: id, color: "#000", contrast: true },
+    });
+    await localAdapters.profiles(db).apply(profile("p0"));
+    expect((await db.profiles.get("p0"))?.isMe).toBeUndefined();
+    await localAdapters.profiles(db).apply(profile("p1"));
+    expect((await db.profiles.get("p1"))?.isMe).toBe(true);
+    expect((await settings.list())[0]?.data).toEqual(remote.data);
+
+    // A choice made here meanwhile wins over the one that was waiting.
+    await db.profiles.clear();
+    await settings.apply(remote);
+    await db.profiles.put({ ...row0, isMe: true });
+    await localAdapters.profiles(db).apply(profile("p1"));
+    expect((await db.profiles.get("p1"))?.isMe).toBeUndefined();
+    expect((await settings.list())[0]?.data.meProfileId).toBe("p0");
+  });
+
   it("settings adapter merges remote settings and the me profile", async () => {
     await db.settings.put({ key: "app", value: { theme: "dark", haptics: false }, updatedAt: 3 });
     await db.settings.put({ key: "presetDefaults:old", value: { players: 3 }, updatedAt: 4 });
@@ -150,5 +226,18 @@ describe("Dexie local adapters", () => {
     expect(await kv.get("x")).toEqual({ a: 1 });
     await kv.delete("x");
     expect(await kv.get("x")).toBeUndefined();
+    await kv.batch([
+      ["a:1", 1],
+      ["a:2", 2],
+      ["b:1", 3],
+    ]);
+    await kv.batch([
+      ["a:1", undefined],
+      ["a:3", { ok: true }],
+    ]);
+    expect(await kv.entries("a:")).toEqual([
+      ["a:2", 2],
+      ["a:3", { ok: true }],
+    ]);
   });
 });
