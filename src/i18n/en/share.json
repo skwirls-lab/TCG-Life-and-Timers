@@ -1,0 +1,19 @@
+{
+  "share.button": "Share result",
+  "share.title": "Share result",
+  "share.preview": "Result card",
+  "share.drawing": "Drawing the card…",
+  "share.send": "Share",
+  "share.save": "Save image",
+  "share.saved": "Saved {file}",
+  "share.failed": "The card couldn't be shared. You can save it instead.",
+  "share.drawFailed": "This browser can't draw the card.",
+  "share.message": "Result of our {game} game",
+  "share.label.winner": "Winner",
+  "share.label.winners": "Winners",
+  "share.label.result": "Result",
+  "share.draw": "Draw",
+  "share.noWinner": "No winner",
+  "share.turns": "{count} turns",
+  "share.site": "tcgtempo.app"
+}

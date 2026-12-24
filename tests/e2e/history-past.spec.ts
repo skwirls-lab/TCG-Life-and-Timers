@@ -217,3 +217,27 @@ test("edit game: another player gets the win, in the stats too; a draw is a draw
   // The fixtures have one draw of their own.
   await expect(page.getByTestId("game-card")).toHaveCount(2);
 });
+
+// Owner review, feature 9.
+test("share result: a portrait picture of the game, saved as a file", async ({ page }) => {
+  await page.addInitScript(() => {
+    // The same everywhere: a browser that can't share files.
+    Object.defineProperty(navigator, "canShare", { value: () => false, configurable: true });
+  });
+  await seedFixtures(page);
+  await page.locator('[data-game-id="d2"]').click();
+  await page.getByTestId("share-result").click();
+  const image = page.getByTestId("share-image");
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("alt", /Winner: Ben\. Commander/);
+  expect(
+    await image.evaluate((el: HTMLImageElement) => [el.naturalWidth, el.naturalHeight]),
+  ).toEqual([1080, 1350]);
+  await expectNoSeriousA11yViolations(page);
+  await expect(page.getByTestId("share-send")).toHaveCount(0);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("share-save").click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/^tcgtempo-result-\d{4}-\d\d-\d\d\.png$/);
+});

@@ -19,6 +19,7 @@ import {
   type Tone,
 } from "@/features/history-current/format";
 import { startNewGame } from "@/features/setup/startGame";
+import { ShareResultButton } from "@/features/share-card";
 import { getAnyPreset } from "@/lib/customPresets";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/historyPast";
@@ -246,17 +247,21 @@ export function GameDetail({ record: r, number, onBack }: Props) {
                 )}
                 data-testid="past-standing"
               >
-                <span aria-hidden className="h-16 w-1.5 shrink-0" style={{ background: p.color }} />
+                <span
+                  aria-hidden
+                  className="w-1.5 shrink-0 self-stretch"
+                  style={{ background: p.color }}
+                />
                 <span className="w-8 shrink-0 text-fg-muted tabular">
                   {p.place !== undefined ? t("historyPast.detail.place", { place: p.place }) : ""}
                 </span>
-                <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="flex items-center gap-2 truncate text-lg">
-                    {p.name}
+                <span className="flex min-w-0 flex-1 flex-col py-2">
+                  <span className="flex items-center gap-2 text-lg leading-tight">
+                    <span className="truncate">{p.name}</span>
                     {p.winner && (
                       <Trophy
                         size={16}
-                        className="text-warning"
+                        className="shrink-0 text-warning"
                         role="img"
                         aria-label={t("history.winner")}
                       />
@@ -295,8 +300,9 @@ export function GameDetail({ record: r, number, onBack }: Props) {
         </ul>
       </Section>
 
-      <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="mt-5 grid grid-cols-2 gap-2">
         <Button
+          className="col-span-2"
           variant="primary"
           icon={<RotateCcw size={18} aria-hidden />}
           onClick={() => void rematch()}
@@ -304,6 +310,7 @@ export function GameDetail({ record: r, number, onBack }: Props) {
         >
           {t("historyPast.detail.rematch")}
         </Button>
+        <ShareResultButton record={r} />
         <Button
           icon={<Pencil size={18} aria-hidden />}
           onClick={() => setEditing(true)}
@@ -312,7 +319,8 @@ export function GameDetail({ record: r, number, onBack }: Props) {
           {t("historyPast.detail.edit")}
         </Button>
         <Button
-          variant="danger"
+          className="col-span-2 text-danger-text!"
+          variant="ghost"
           icon={<Trash2 size={18} aria-hidden />}
           onClick={() => setConfirm(true)}
           data-testid="past-delete"
