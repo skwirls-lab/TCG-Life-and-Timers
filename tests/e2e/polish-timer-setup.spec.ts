@@ -91,6 +91,7 @@ test("without a game, timer rows edit the next game's timer defaults", async ({ 
   await expect(page.getByTestId("settings-scope")).toContainText("next");
   const mode = page.getByTestId("setting-timer.mode-control");
   await expect(mode).toBeEnabled();
+  await page.waitForFunction(() => window.__tcg !== undefined); // the page is live
   await mode.selectOption("bank");
   await expect(page.getByTestId("setting-timer.bank")).toBeVisible();
   await page.getByTestId("setting-timer.bank-control-30").click();

@@ -51,6 +51,8 @@ const storedTheme = (page: Page) =>
 test("theme setting is applied to the document", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  // The page is static HTML first: wait until its script runs, or the choice goes unheard.
+  await page.waitForFunction(() => window.__tcg !== undefined);
   await page.getByTestId("setting-theme-control").selectOption("light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   // Saved (on a first visit the database is still opening) before the page goes away.
