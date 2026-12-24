@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { FileDown, FileJson, FileUp } from "lucide-react";
 import { Button, Sheet, useSnackbar } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import {
   exportFileName,
   importRecords,

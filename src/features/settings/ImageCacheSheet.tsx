@@ -8,6 +8,7 @@ import { Button, Sheet } from "@/components/ui";
 import { useSnackbar } from "@/components/ui/Snackbar";
 import { clearImageCache, formatBytes, imageCacheSize } from "@/lib/art/imageCache";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/settings";
 
 export function ImageCacheSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   // Measured per opening (`round`), so a stale size never shows.

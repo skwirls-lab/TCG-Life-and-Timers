@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { Button, LockBadge, Sheet, Toggle } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import type { GameRecord } from "@/lib/records";
 import {
   activeFilterKeys,

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { PageShell, Segmented } from "@/components/ui";
 import { useGameBootstrap } from "@/features/tools/hooks";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/history";
 import { CurrentGamePanel } from "./CurrentGamePanel";
 import { PastGamesPanel } from "./PastGamesSlot";
 

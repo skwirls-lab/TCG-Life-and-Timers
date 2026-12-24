@@ -40,6 +40,7 @@ import { ThumbnailPicker, layoutThumbOptions } from "@/features/settings/Thumbna
 import { useCan } from "@/lib/entitlements/store";
 import { openPaywall } from "@/lib/entitlements/paywall";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/profiles";
 import { getSetup, updateSetup, type SavedSetup, type SetupDraft } from "@/lib/setups";
 import {
   DEFAULT_PRESET_ID,

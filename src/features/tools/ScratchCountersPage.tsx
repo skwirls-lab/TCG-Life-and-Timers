@@ -8,6 +8,7 @@ import { useUpNavigation } from "@/lib/nav/useUpNavigation";
 import { Plus, Trash2 } from "lucide-react";
 import { Button, IconButton, PageShell } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/tools";
 import { CounterRow } from "./CounterRow";
 import { useKvValue } from "./hooks";
 import {

@@ -30,6 +30,7 @@ import {
 } from "@/lib/customPresets";
 import { useLimit } from "@/lib/entitlements/store";
 import { t, tp } from "@/lib/i18n";
+import "@/lib/i18n/scoped/builder";
 import { listBuiltInPresets } from "@/presets";
 import { afterOverlayClose } from "@/features/settings/afterOverlayClose";
 import { groupPresets } from "@/features/setup/PresetList";

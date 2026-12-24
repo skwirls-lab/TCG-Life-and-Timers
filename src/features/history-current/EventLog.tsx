@@ -11,6 +11,7 @@ import { Button, Sheet } from "@/components/ui";
 import { GameIcon } from "@/components/icons/GameIcon";
 import type { GameEvent, GameSession } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/history";
 import { useHold } from "@/lib/hooks/useHold";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch } from "@/state/gameStore";

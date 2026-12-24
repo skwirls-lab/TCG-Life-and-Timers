@@ -6,6 +6,7 @@
  */
 import { create } from "zustand";
 import type { MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import type { ProFeature } from "./features";
 
 interface PaywallStore {

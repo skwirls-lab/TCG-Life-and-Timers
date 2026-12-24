@@ -14,6 +14,7 @@ import { usePageBoot } from "@/features/app-effects/usePageBoot";
 import { creditsFromArt } from "@/lib/art/picker";
 import { appVersion } from "@/lib/feedback/version";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/artPages";
 import { listDecks, listProfiles } from "@/lib/profiles/repo";
 import { scryfallAttribution } from "@/lib/scryfall";
 import { useGameValue } from "@/state/gameStore";

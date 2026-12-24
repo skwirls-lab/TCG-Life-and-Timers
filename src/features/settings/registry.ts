@@ -25,6 +25,8 @@ import type {
 import { FIRST_PLAYER_RULES, primaryCounter } from "@/engine";
 import type { ProFeature } from "@/lib/entitlements/features";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/settings";
+import "@/lib/i18n/scoped/profiles";
 import type { AppSettings, SettingsPatch } from "@/state/settingsStore";
 import { playerChoices } from "@/features/setup/setupModel";
 import { perSeatChips } from "@/presets";

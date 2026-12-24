@@ -4,6 +4,7 @@ import { Check, Minus } from "lucide-react";
 import type { ProFeature } from "@/lib/entitlements/features";
 import { rowForFeature, rowsByArea, type Cell } from "@/lib/entitlements/paywall";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { cn } from "@/lib/ui/cn";
 
 function CellView({ cell }: { cell: Cell }) {

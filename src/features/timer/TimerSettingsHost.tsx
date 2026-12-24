@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import type { TimerConfig } from "@/engine";
 import { Button, Keypad, Sheet } from "@/components/ui";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/timerSettings";
 import { useGameStore } from "@/state/gameStore";
 import { pauseForMenus, restartClocks } from "./actions";
 import { parseMinutesInput } from "./model";

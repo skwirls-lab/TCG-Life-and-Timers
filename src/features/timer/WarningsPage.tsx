@@ -10,6 +10,7 @@ import { formatClock, timerWarnings, type TimerConfig } from "@/engine";
 import { Select, type SelectOption } from "@/features/settings/Select";
 import type { SettingsContext } from "@/features/settings/registry";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/timerSettings";
 import { WARNING_PRESETS, shortDuration, warningPresetId } from "./model";
 import {
   WARNING_FLAGS,

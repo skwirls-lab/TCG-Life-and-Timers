@@ -6,6 +6,7 @@ import { Sheet } from "@/components/ui/Sheet";
 import type { Game } from "@/engine";
 import type { WinnerDecision } from "@/lib/records/types";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/historyPast";
 import { useWhoWon } from "./whoWon";
 
 interface Props {

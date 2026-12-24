@@ -10,6 +10,8 @@ import { InstallGuide } from "@/features/install/InstallGuide";
 import { SettingsProCard } from "@/features/paywall/SettingsProCard";
 import { PresetList } from "@/features/setup/PresetList";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/account";
+import "@/lib/i18n/scoped/settings";
 import { afterOverlayClose } from "./afterOverlayClose";
 import {
   SECTIONS,

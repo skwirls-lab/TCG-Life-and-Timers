@@ -8,6 +8,7 @@ import { LockBadge } from "@/components/ui";
 import { useProGate } from "@/lib/entitlements/gate";
 import type { ProFeature } from "@/lib/entitlements/features";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { cn } from "@/lib/ui/cn";
 
 export function ProLock({

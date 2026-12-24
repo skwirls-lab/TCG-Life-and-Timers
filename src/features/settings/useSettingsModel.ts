@@ -15,6 +15,7 @@ import { fullscreenSupported, isStandalone } from "@/lib/device/fullscreen";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { can } from "@/lib/entitlements/policy";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/settings";
 import { DEFAULT_PRESET_ID, getBuiltInPreset } from "@/presets";
 import { useGameStore, type ActionInput } from "@/state/gameStore";
 import {

@@ -11,6 +11,7 @@ import { useOnline } from "@/features/art/useOnline";
 import { SEARCH_DEBOUNCE_MS, shouldSuggest } from "@/lib/art/picker";
 import { getScryfall, isOfflineError } from "@/lib/art/scryfall";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/profiles";
 import { isAbortError, type ScryfallCard } from "@/lib/scryfall";
 import { cn } from "@/lib/ui/cn";
 

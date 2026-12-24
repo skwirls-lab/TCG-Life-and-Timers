@@ -8,6 +8,7 @@ import { Button } from "@/components/ui";
 import type { TimerConfig } from "@/engine";
 import type { SettingsContext } from "@/features/settings/registry";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/settings";
 import { compactExtra, seatTimesOn } from "./seatTimes";
 import { SeatTimesEditor } from "./SeatTimesEditor";
 

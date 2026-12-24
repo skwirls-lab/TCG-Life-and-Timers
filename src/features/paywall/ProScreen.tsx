@@ -15,6 +15,7 @@ import { useQueryParam } from "@/features/tools/hooks";
 import { useEntitlements } from "@/lib/entitlements/store";
 import { useEntitlementSync } from "@/lib/entitlements/sync";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { replaceRoute } from "@/lib/nav/useUpNavigation";
 import { CheckoutReturn, type CheckoutReturnKind } from "./CheckoutReturn";
 import { ComparisonTable } from "./ComparisonTable";

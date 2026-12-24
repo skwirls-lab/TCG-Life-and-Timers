@@ -8,6 +8,7 @@
     "start": "tsx scripts/serve-hosting.ts --dir out",
     "typecheck": "tsc --noEmit",
     "lint": "eslint --max-warnings=0 . && tsx scripts/check-i18n.ts",
+    "lint:i18n-fix": "tsx scripts/check-i18n.ts --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test:unit": "vitest run",

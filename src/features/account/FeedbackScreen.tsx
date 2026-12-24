@@ -13,6 +13,7 @@ import { shareApp, type ShareResult } from "@/lib/feedback/share";
 import { CloudUnavailableError, OfflineError, submitFeedback } from "@/lib/feedback/submit";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/account";
 
 type Category = FeedbackData["category"];
 type SendState =

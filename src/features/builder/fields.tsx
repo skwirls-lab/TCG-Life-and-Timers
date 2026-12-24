@@ -3,6 +3,7 @@
 import { ChevronDown } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/builder";
 import { cn } from "@/lib/ui/cn";
 import type { DraftIssue } from "./model";
 

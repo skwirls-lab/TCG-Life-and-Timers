@@ -10,6 +10,7 @@ import { GameIcon } from "@/components/icons/GameIcon";
 import { activeDuration, enabledCounters, primaryCounter, standings, type Game } from "@/engine";
 import { getDb } from "@/lib/db";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/history";
 import { cn } from "@/lib/ui/cn";
 import { useGameStore } from "@/state/gameStore";
 import { EventLog } from "./EventLog";

@@ -8,6 +8,7 @@
 import { useId } from "react";
 import type { Game } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/history";
 import { formatDuration, lifeChartData, niceTicks, stepPath } from "./format";
 
 const W = 340;

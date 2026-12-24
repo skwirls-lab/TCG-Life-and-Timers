@@ -12,6 +12,7 @@ import { ChevronRight, Lightbulb, Shuffle, Swords } from "lucide-react";
 import { Button, PageShell, SectionHeader, Stepper } from "@/components/ui";
 import { aliveSeats, seatById } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/tools";
 import {
   ALL_DICE,
   CUSTOM_DIE_MAX,

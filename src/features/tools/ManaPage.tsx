@@ -12,6 +12,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Button, PageShell } from "@/components/ui";
 import { globalValue } from "@/engine";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/tools";
 import { useDispatch, useGameStore } from "@/state/gameStore";
 import { CounterRow } from "./CounterRow";
 import { MANA_COLORS, ManaGlyph } from "./DieIcon";

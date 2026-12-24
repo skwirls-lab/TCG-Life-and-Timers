@@ -21,6 +21,7 @@ import {
 } from "@/lib/entitlements/pricing";
 import { isCloudConfigured } from "@/lib/firebase/config";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/pay";
 import { cn } from "@/lib/ui/cn";
 import { ProState } from "./ProState";
 import { RestorePurchases } from "./RestorePurchases";

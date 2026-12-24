@@ -27,6 +27,7 @@ import {
   type SettingChange,
 } from "@/features/settings/registry";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/timerSettings";
 import { useGameStore } from "@/state/gameStore";
 import {
   BANK_MINUTES,
