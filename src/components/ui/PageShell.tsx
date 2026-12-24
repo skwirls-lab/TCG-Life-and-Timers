@@ -1,10 +1,13 @@
 "use client";
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { AppMark } from "@/components/brand/AppMark";
 import { t } from "@/lib/i18n";
-import { useUpNavigation } from "@/lib/nav/useUpNavigation";
+import { stepBack } from "@/lib/nav/backLevels";
+import { LeaveGuardDialog, guardLeave, hasUnsavedChanges } from "@/lib/nav/leaveGuard";
+import { leavePage, useUpNavigation } from "@/lib/nav/useUpNavigation";
 import { IconButton } from "./Button";
 
 interface Props {
@@ -12,15 +15,25 @@ interface Props {
   children: ReactNode;
   /** where Back goes when there's no breadcrumb trail (defaults to the page's parent) */
   backHref?: string;
+  /** overrides the arrow; pages with steps use `useBackLevels` instead, which it follows */
   onBack?: () => void;
   actions?: ReactNode;
   testId?: string;
 }
 
-/** Full-screen page with a back arrow and a centered, brand-marked title. */
+/**
+ * Full-screen page with a back arrow and a centered, brand-marked title. The arrow goes one step
+ * back inside the page first (`useBackLevels`), then leaves it; the arrow and the brand mark ask
+ * before unsaved changes are lost (`useLeaveGuard`).
+ */
 export function PageShell({ title, children, backHref, onBack, actions, testId }: Props) {
+  const router = useRouter();
   const up = useUpNavigation(backHref);
-  const back = () => (onBack ? onBack() : up());
+  const back = () =>
+    guardLeave(() => {
+      if (onBack) onBack();
+      else if (!stepBack()) up();
+    });
   return (
     <div className="flex min-h-dvh flex-col bg-bg safe-area" data-testid={testId}>
       <header className="sticky top-0 z-10 grid grid-cols-[3rem_1fr_3rem] items-center border-b border-border bg-bg/95 px-2 py-2 backdrop-blur">
@@ -34,6 +47,12 @@ export function PageShell({ title, children, backHref, onBack, actions, testId }
             aria-label={t("common.home")}
             title={t("common.home")}
             data-testid="page-home"
+            onClick={(e) => {
+              const newTab = e.metaKey || e.ctrlKey || e.shiftKey;
+              if (newTab || !hasUnsavedChanges()) return;
+              e.preventDefault();
+              guardLeave(() => leavePage(() => router.push("/")));
+            }}
             className="-m-2 flex shrink-0 items-center rounded-full p-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
           >
             <AppMark size={24} />
@@ -43,6 +62,7 @@ export function PageShell({ title, children, backHref, onBack, actions, testId }
         <div className="flex justify-end">{actions}</div>
       </header>
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-10">{children}</main>
+      <LeaveGuardDialog />
     </div>
   );
 }

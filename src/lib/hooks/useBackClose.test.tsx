@@ -1,6 +1,6 @@
 // @req SEAT-005
 import { act, render } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useBackClose } from "./useBackClose";
 
 function Probe({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -12,6 +12,9 @@ const pop = (state: unknown = null) =>
   act(() => {
     window.dispatchEvent(new PopStateEvent("popstate", { state }));
   });
+
+// These tests announce a Back without moving jsdom's history, so each starts on a clean entry.
+beforeEach(() => window.history.replaceState(null, ""));
 
 describe("useBackClose", () => {
   it("pushes a history entry while open and closes on popstate", () => {

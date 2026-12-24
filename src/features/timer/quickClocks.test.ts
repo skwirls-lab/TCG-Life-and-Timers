@@ -70,8 +70,8 @@ describe("quick clocks", () => {
     expect(clockChoice({ ...base, seatExtraMs: { s1: MIN } })).toBe("custom");
     expect(clockChoice({ ...base, seatExtraMs: {} })).toBe("casual");
     expect(clockChoice({ ...base, mode: "off" })).toBe("off");
-    expect(
-      clockChoice({ ...base, mode: "off", match: { totalMs: 40 * MIN, extraTurns: 2 } }),
-    ).toBe("custom");
+    expect(clockChoice({ ...base, mode: "off", match: { totalMs: 40 * MIN, extraTurns: 2 } })).toBe(
+      "custom",
+    );
   });
 });

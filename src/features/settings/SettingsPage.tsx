@@ -24,6 +24,7 @@ import { SettingRow, type RowHandlers } from "./SettingRow";
 import { ImageCacheSheet } from "./ImageCacheSheet";
 import { useSnackbar } from "@/components/ui/Snackbar";
 import { shareApp, type ShareResult } from "@/lib/feedback/share";
+import { useBackLevels } from "@/lib/nav/backLevels";
 
 const SHARE_MESSAGES: Record<
   ShareResult,
@@ -46,6 +47,7 @@ export function SettingsPage() {
   const { ctx } = model;
   const [presetPicker, setPresetPicker] = useState(false);
   const [sub, setSub] = useState<SubPageId | null>(null);
+  useBackLevels("settings", sub ? 1 : 0, () => setSub(null));
 
   const [cacheSheet, setCacheSheet] = useState(false);
   const [installGuide, setInstallGuide] = useState(false);
