@@ -1,4 +1,5 @@
 /** TOOL-011 Mana & Storm: device-level pool state and the game's storm counter lookup (pure). */
+import "@/lib/i18n/scoped/tools";
 import { z } from "zod";
 import type { CounterDefinition, Game } from "@/engine";
 

@@ -1,6 +1,7 @@
 // @req SET-002
 import { describe, expect, it } from "vitest";
 import { hasKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import {
   artToCss,
   GRADIENTS,
