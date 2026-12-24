@@ -4,7 +4,7 @@
  * Pure TypeScript (ARCH-002): no React/Next/DOM/storage; time comes from `action.now`
  * (ARCH-005) and randomness from an injected `Rng`. Import everything from `@/engine`.
  *
- * Data model (types.ts, mirrored by Zod schemas in schemas.ts)
+ * Data model (types.ts, mirrored by Zod schemas in schemas.ts; actions: actionSchemas.ts, not exported here)
  *   Preset → CounterDefinition[] (+ ThresholdRule) · Game → Seat[] · values keyed by CounterKey
  *   (`counterKey(counterId, seatId?, sourceSeatId?, sourceIndex?)`) · tokens · turn · timer ·
  *   log: GameEvent[] · result. Booleans are stored as 0/1, enums as the index into enumValues.
@@ -65,7 +65,6 @@ export {
   GameEventSchema,
   GameSchema,
   NewGameConfigSchema,
-  GameActionSchema,
   parsePreset,
   parseGame,
 } from "./schemas";

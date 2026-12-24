@@ -1,11 +1,11 @@
 // @vitest-environment node
 /** W6 additive engine actions: SET_LAYOUT (sticky view preference) and TIMER_RESET_CLOCKS. */
 import { describe, expect, it } from "vitest";
+import { GameActionSchema } from "./actionSchemas";
 import { MIN, SEC, Table } from "../../tests/unit/helpers/timer";
 import { newGame, run, sessionOf, T0 } from "../../tests/unit/helpers/engine";
 import {
   counterValue,
-  GameActionSchema,
   holder,
   reduce,
   seededRng,
