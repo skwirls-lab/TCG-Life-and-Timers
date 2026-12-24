@@ -1,7 +1,9 @@
-name: CI
-# Full test suite on main, on pull requests, and by hand (Actions → CI → Run workflow).
-# Not on every branch push (that doubled the minutes when work branches were pushed alongside
-# main), and not for docs-only changes. A newer run on the same ref cancels the older one.
+name: Full tests
+# Every browser test on every screen size, including the iPhone's engine (WebKit), the payment and
+# account flows against the Firebase emulators, and Lighthouse. Runs next to deploy.yml on the same
+# push and never holds up a deploy (deploy.yml has its own essential checks); a failure here turns
+# the commit red. A newer push replaces a run that is still going. Not for docs-only changes.
+# By hand: Actions → Full tests → Run workflow.
 on:
   push:
     branches: [main]
@@ -11,59 +13,120 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: full-tests-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
-  checks:
+  build-test:
+    name: Test build
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: 22
-          cache: npm
-      - uses: actions/setup-java@v4
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - run: npm run build:test
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          distribution: temurin
-          java-version: 21
-      - run: npm ci
-      - run: npm --prefix functions ci
-      - name: Static (G-STATIC)
-        run: npm run typecheck && npm run lint && npm run format:check
-      - name: Unit + coverage (G-UNIT)
-        run: npm run test:unit -- --coverage
-      - name: Presets (G-PRESETS)
-        run: npm run check:presets
-      - name: Trace (G-TRACE)
-        run: npm run check:trace
-      - name: Rules (G-RULES)
-        run: npm run test:rules
-      - name: Functions (G-FUNCS)
-        run: npm run test:functions
-      - name: Hosting config in sync with headers.ts
-        run: npm run check:hosting
-      - name: Static export + bundle (G-BUILD)
-        # out/ with the production .env; the budget is measured on the exported HTML
-        run: npm run build && npm run check:bundle
-      - name: Install Playwright browsers (CI only)
-        run: npx playwright install --with-deps chromium webkit
-      # The e2e and Lighthouse runs serve the exports (out-test/, out-emu/, out/) with the Firebase
-      # Hosting emulator and firebase.json's headers and rewrites (scripts/serve-hosting.ts).
-      # Also runs the marketing-site checks (npm run test:site, Hosting target `site`).
-      - name: E2E (G-E2E, includes real WebKit)
-        run: npm run test:e2e
-      - name: E2E with emulators (G-E2E-EMU)
-        run: npm run test:e2e:emu
-      - name: Lighthouse (G-LH)
-        run: npm run lhci
-      - name: Lighthouse, marketing site (site/, 95+ on every category)
-        run: npm run lhci:site
-      - uses: actions/upload-artifact@v4
+          name: test-export
+          path: out-test
+          if-no-files-found: error
+          retention-days: 3
+
+  # The e2e jobs serve the exports with the Firebase Hosting emulator and firebase.json's headers and
+  # rewrites (scripts/serve-hosting.ts). A shard takes 3 to 6 minutes; when one gets near 10, add one.
+  e2e:
+    name: E2E ${{ matrix.project }} ${{ matrix.shard }}
+    needs: build-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { project: pixel7, browser: chromium, shard: 1/2 }
+          - { project: pixel7, browser: chromium, shard: 2/2 }
+          - { project: iphone14-emu, browser: chromium, shard: 1/2 }
+          - { project: iphone14-emu, browser: chromium, shard: 2/2 }
+          - { project: landscape, browser: chromium, shard: 1/2 }
+          - { project: landscape, browser: chromium, shard: 2/2 }
+          - { project: webkit-iphone, browser: webkit, shard: 1/3 }
+          - { project: webkit-iphone, browser: webkit, shard: 2/3 }
+          - { project: webkit-iphone, browser: webkit, shard: 3/3 }
+    env:
+      PROJECT: ${{ matrix.project }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          browsers: ${{ matrix.browser }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-export
+          path: out-test
+      - name: E2E (G-E2E)
+        run: npm run test:e2e:only -- --project="$PROJECT" --shard="$SHARD"
+      - name: Name the results after the shard
+        if: failure()
+        run: echo "RESULTS=e2e-$PROJECT-${SHARD%/*}" >> "$GITHUB_ENV"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
-          name: test-results
+          name: ${{ env.RESULTS }}
+          path: test-results
+          retention-days: 14
+
+  e2e-emulators:
+    name: E2E with emulators
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          functions: "true"
+          java: "true"
+          browsers: chromium webkit
+      - name: Accounts, payments, share links (G-E2E-EMU)
+        run: npm run test:e2e:emu
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: e2e-emulators
           path: |
             test-results
-            playwright-report
+            *-debug.log
+          retention-days: 14
+
+  lighthouse:
+    name: Lighthouse
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: The app (G-LH)
+        run: npm run lhci
+      - name: The marketing site (95+ in every category)
+        if: ${{ !cancelled() }}
+        run: npm run lhci:site
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: lighthouse
+          path: |
+            artifacts/lhci
+            artifacts/lhci-site
+          if-no-files-found: ignore
+          retention-days: 14

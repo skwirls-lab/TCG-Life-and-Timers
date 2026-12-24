@@ -1,6 +1,6 @@
 # DEPLOY.md: Taking TCGTempo live
 
-This guide walks you, the owner, through putting the app on the internet with **Firebase Hosting**: the app is a static export (plain HTML, JS and data files) served from Google's CDN, so there is no server to wake up and every screen change is a file download. GitHub Actions builds and deploys it on every push to `main`. Everything was built and tested against the Firebase **emulators** (project `demo-tcg-life`), so none of the steps below were needed during development. You need them now to go live.
+This guide walks you, the owner, through putting the app on the internet with **Firebase Hosting**: the app is a static export (plain HTML, JS and data files) served from Google's CDN, so there is no server to wake up and every screen change is a file download. GitHub Actions tests, builds and deploys it on every push to `main` (a push that fails the essential checks doesn't go live). Everything was built and tested against the Firebase **emulators** (project `demo-tcg-life`), so none of the steps below were needed during development. You need them now to go live.
 
 > Time needed: about 45–60 minutes for the core launch (Parts 1–5). Payments (Part 7) are optional and can wait; the app ships with the paywall **off**.
 
@@ -62,7 +62,20 @@ This guide walks you, the owner, through putting the app on the internet with **
 4. **Authentication → Settings → Authorized domains**: `tcgtempo.web.app` and `tcgtempo.firebaseapp.com` are listed by default. Add your custom domain there in Part 9. Without this, Google sign-in fails.
 5. **Moving from App Hosting** (the site used to run on Firebase App Hosting): this repo no longer has an `apphosting.yaml`, but an App Hosting backend keeps building every push to `main` until you delete it. Those builds now have no Firebase config and may fail outright (a static export has no server for App Hosting to run), so the old URL (and the custom domain while it still points there) can show a broken or outdated copy. That doesn't affect Hosting, but delete the backend once Hosting works: first move the custom domain (Part 9), then Console → **App Hosting** → your backend → **Settings → Delete backend**. Deleting it also stops its Cloud Run service and its billing.
 
-From now on, every push to `main` builds the site in GitHub Actions and deploys it to Hosting. Pull requests from this repository also get a **preview URL** (a Hosting preview channel `pr-<number>` that expires after 7 days), printed in the "Deploy" job's summary. Google sign-in doesn't work on preview URLs unless you add the preview domain to the authorized domains.
+### What happens on a push
+Two workflows start (GitHub → **Actions**). Docs-only pushes (`*.md`, `docs/`) start neither, except `CHANGELOG.md`, which is the app's What's new page.
+
+| Workflow | What it does | If it fails |
+|---|---|---|
+| **Deploy** (`.github/workflows/deploy.yml`) | Runs the **essential checks** side by side: types, lint and data; unit tests; the production build and its size budget; security rules, Cloud Functions and cloud sync on the emulators; and a quick browser run (start a game, life totals, pass turn, resume, offline, paywall, marketing site). When **all** pass, it deploys that same build. | Nothing goes live; the site stays on the last good version. |
+| **Full tests** (`.github/workflows/ci.yml`) | Every browser test on every screen size, including the iPhone's browser engine; sign-in, payments and share links on the emulators; Lighthouse. | The commit gets a red ✗, but the deploy is not held up. Look at it and push a fix. |
+
+- Expect a push to be live in about 6–8 minutes, and Full tests to finish in about 10–15.
+- Deploys run one at a time and in order, and are never stopped half-way. Push twice quickly and the second one waits for the first; push three times and the middle one is skipped (shown as "canceled"), because the third contains it.
+- **By hand:** Actions → **Deploy** → **Run workflow** on `main` runs the same checks, then deploys. On any other branch it only runs the checks.
+- **Go back to an earlier version:** revert the commit and push. For the website alone there is a faster way: Firebase console → **Hosting** → release history → ⋮ → **Roll back**.
+
+Pull requests run the same checks. They get a **preview URL** only if you set that up (Part 5, "Optional: pull-request previews").
 
 ## Part 5: Deploy the website, security rules, indexes and Cloud Functions
 One GitHub workflow deploys everything: Hosting, Firestore rules and indexes, Storage rules and Cloud Functions. **Choose one option.**
@@ -97,13 +110,13 @@ This uses **Workload Identity Federation**: GitHub proves who it is to Google, s
      --display-name="GitHub repo" \
      --issuer-uri="https://token.actions.githubusercontent.com" \
      --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" \
-     --attribute-condition="assertion.repository=='$REPO'"
+     --attribute-condition="assertion.repository=='$REPO' && assertion.ref=='refs/heads/main'"
 
    gcloud iam service-accounts add-iam-policy-binding $SA --project=$PROJECT_ID \
      --role=roles/iam.workloadIdentityUser \
      --member="principalSet://iam.googleapis.com/projects/$PROJECT_NUMBER/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
    ```
-   The attribute condition means only this repository can use the pool.
+   The attribute condition means only the `main` branch of this repository can use the deployer.
    **One-time project setup** (same Cloud Shell). It turns on the APIs a deploy needs and makes the permission grants a first functions deploy would otherwise try, and fail, to make itself:
    ```bash
    gcloud services enable firebasehosting.googleapis.com firebasestorage.googleapis.com storage.googleapis.com \
@@ -147,9 +160,69 @@ This uses **Workload Identity Federation**: GitHub proves who it is to Google, s
    - `GCP_WIF_PROVIDER` = `projects/726097197982/locations/global/workloadIdentityPools/github/providers/github-repo`
    - `GCP_SERVICE_ACCOUNT` = `github-deployer@tcgtempo.iam.gserviceaccount.com`
    - `FIREBASE_PROJECT_ID` = `tcgtempo`
-4. Actions → **Deploy** → **Run workflow**. After that it runs on every push to `main`: it builds the static export (`npm run build` → `out/`) and runs `firebase deploy --only hosting,firestore,storage,functions`. The service account needs no extra role for Hosting: Firebase Admin includes it.
+4. Actions → **Deploy** → **Run workflow**. After that it runs on every push to `main` (see Part 4, "What happens on a push"): it runs the essential checks, builds the static export (`npm run build` → `out/`) and runs `firebase deploy --only hosting:app,firestore,storage,functions`, then the marketing site. The service account needs no extra role for Hosting: Firebase Admin includes it.
 
-The workflow still accepts a JSON key in a `FIREBASE_SERVICE_ACCOUNT` secret, for organizations that allow keys, but you don't need one. Pull-request previews use Workload Identity Federation only, and never run for pull requests from forks.
+The workflow still accepts a JSON key in a `FIREBASE_SERVICE_ACCOUNT` secret, for organizations that allow keys, but you don't need one.
+
+#### Owner check: the deployer accepts only `main`
+Do this once for project `tcgtempo` (about 2 minutes). Open **Cloud Shell** (the `>_` icon in the Google Cloud console) and paste one block at a time.
+
+1. See the condition in use:
+   ```bash
+   gcloud iam workload-identity-pools providers describe github-repo --project=tcgtempo --location=global --workload-identity-pool=github --format="value(attributeCondition)"
+   ```
+   It should print exactly:
+   ```text
+   assertion.repository=='skwirls-lab/TCG-Life-and-Timers' && assertion.ref=='refs/heads/main'
+   ```
+   If it does, you are done. If not, continue.
+2. Set it:
+   ```bash
+   gcloud iam workload-identity-pools providers update-oidc github-repo --project=tcgtempo --location=global --workload-identity-pool=github --attribute-condition="assertion.repository=='skwirls-lab/TCG-Life-and-Timers' && assertion.ref=='refs/heads/main'"
+   ```
+3. Run step 1 again to see the new condition, wait 5 minutes (Google needs a moment to apply it), then test it: GitHub → **Actions → Deploy → Run workflow** on `main`. It must end green.
+4. Only if that deploy fails at "Sign in to Google Cloud" with *"The given credential is rejected by the attribute condition"*: the repository was renamed, or there is a typo. Compare step 1's output with the text above, letter by letter, and run step 2 again.
+
+Nothing else changes: pushes to `main` and **Run workflow** on `main` deploy as before, and pull-request previews don't use this account.
+
+#### Optional: pull-request previews
+With previews on, each pull request from this repository gets its own URL (a Hosting preview channel `pr-<number>`, deleted after 7 days), shown in the Deploy run's summary. Until you set this up the Preview job just says "No preview" and ends green. Skip this part if you push straight to `main`.
+
+Previews use their **own** service account and identity pool, so a pull request can never act as the production deployer. The account only gets Hosting rights: it can't touch the database, the rules, the functions or any secret. (Google has no role for preview channels alone, so Hosting rights include the live pages. Give write access to the repository only to people you trust with that.) Google sign-in doesn't work on preview URLs.
+
+In **Cloud Shell**, one block at a time:
+1. Create the account:
+   ```bash
+   gcloud iam service-accounts create github-preview --project=tcgtempo --display-name="GitHub PR previews (Hosting only)"
+   ```
+2. Let it publish to Hosting:
+   ```bash
+   gcloud projects add-iam-policy-binding tcgtempo --member="serviceAccount:github-preview@tcgtempo.iam.gserviceaccount.com" --role=roles/firebasehosting.admin --condition=None
+   ```
+3. Let it see that the Hosting API is on:
+   ```bash
+   gcloud projects add-iam-policy-binding tcgtempo --member="serviceAccount:github-preview@tcgtempo.iam.gserviceaccount.com" --role=roles/serviceusage.serviceUsageConsumer --condition=None
+   ```
+4. Create a separate identity pool:
+   ```bash
+   gcloud iam workload-identity-pools create github-previews --project=tcgtempo --location=global --display-name="GitHub PR previews"
+   ```
+5. Accept pull requests of this repository in it:
+   ```bash
+   gcloud iam workload-identity-pools providers create-oidc github-pr --project=tcgtempo --location=global --workload-identity-pool=github-previews --display-name="GitHub pull requests" --issuer-uri="https://token.actions.githubusercontent.com" --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository" --attribute-condition="assertion.repository=='skwirls-lab/TCG-Life-and-Timers' && assertion.event_name=='pull_request'"
+   ```
+6. Let that pool use the preview account (and only that one):
+   ```bash
+   gcloud iam service-accounts add-iam-policy-binding github-preview@tcgtempo.iam.gserviceaccount.com --project=tcgtempo --role=roles/iam.workloadIdentityUser --member="principalSet://iam.googleapis.com/projects/726097197982/locations/global/workloadIdentityPools/github-previews/attribute.repository/skwirls-lab/TCG-Life-and-Timers"
+   ```
+7. GitHub repo → **Settings → Secrets and variables → Actions → Variables** → add two variables:
+   - `GCP_PREVIEW_WIF_PROVIDER` = `projects/726097197982/locations/global/workloadIdentityPools/github-previews/providers/github-pr`
+   - `GCP_PREVIEW_SERVICE_ACCOUNT` = `github-preview@tcgtempo.iam.gserviceaccount.com`
+
+To turn previews off again, delete the two variables. Previews never run for pull requests from forks or from Dependabot.
+
+#### Weekly dependency updates
+Dependabot (`.github/dependabot.yml`) opens a few grouped pull requests on Mondays: app packages, functions packages, and the GitHub Actions the workflows use (pinned to exact commits). Nothing is merged by itself: when the checks on a pull request are green, merge it and the normal deploy runs.
 
 ### Option B: by hand from your computer (fastest to get going)
 ```bash
@@ -319,7 +392,7 @@ Moving `tcgtempo.skwirls.com` from App Hosting to Hosting:
 A small static page about the app lives in `site/` (hand-written HTML and CSS, a few lines of JavaScript, no build). It is the Hosting target `site`, mapped to the Hosting site `tcgtempo-site` in `.firebaserc`. Its headers (a strict, self-only CSP, cache rules) are generated with the app's into `firebase.json` by `npm run gen:hosting` (`scripts/gen-hosting-config.ts`, headers from `src/lib/security/headers.ts`).
 
 ### The Hosting site
-✅ **Done**: the second Hosting site `tcgtempo-site` exists in project `tcgtempo` (console → Hosting → **Add another site**). Every push to `main` publishes `site/` to it (https://tcgtempo-site.web.app, and https://tcgtempo.app once the domain below is connected); pull-request previews include it. The Deploy action still checks for the site first (`firebase hosting:sites:list`): if it were ever missing, the marketing-site step is skipped with a notice and the app deploys normally.
+✅ **Done**: the second Hosting site `tcgtempo-site` exists in project `tcgtempo` (console → Hosting → **Add another site**). Every deploy publishes `site/` to it (https://tcgtempo-site.web.app, and https://tcgtempo.app once the domain below is connected); pull-request previews include it. The Deploy workflow still checks for the site first (`firebase hosting:sites:list`): if it were ever missing, the marketing-site step is skipped with a notice and the app deploys normally.
 
 By hand: `npx firebase deploy --only hosting:site`. Locally: `npm run start:site` serves it on http://127.0.0.1:3000 with the production headers; `npm run test:site` and `npm run lhci:site` check it.
 
@@ -352,6 +425,9 @@ Installs and local data are per domain: an installed app, its offline games and 
 |---|---|
 | "Cloud features aren't configured" | A value in `.env.production` is missing or still `REPLACE_ME`; fix it and push |
 | The Deploy action says "No deploy credentials configured" | Add the `GCP_WIF_PROVIDER` and `GCP_SERVICE_ACCOUNT` repository variables (Part 5) |
+| A push didn't go live | Open its **Deploy** run: a red check stopped it. Fix it and push, or, if it was a passing hiccup, **Re-run failed jobs** (or **Run workflow** on `main`, if there are newer commits) |
+| Deploy fails at "Sign in to Google Cloud" with "rejected by the attribute condition" | The run isn't from `main`, or the provider's condition has a typo (Part 5, "Owner check") |
+| The Preview job says "No preview" | Expected until previews are set up (Part 5, "Optional: pull-request previews") |
 | Deploy fails with "Hosting site … not found" or a 403 on `firebasehosting.googleapis.com` | Click **Hosting → Get started** in the console (Part 4), or enable the Firebase Hosting API |
 | "Marketing site skipped" notice in the Deploy run | The Hosting site `tcgtempo-site` doesn't exist yet: create it (Part 10). The app deployed normally |
 | Deploy fails with "Deploy target app not configured for project …" | `.firebaserc` maps the targets for project `tcgtempo` only: run `npx firebase target:apply hosting app <site>` (and `site`) for another project |

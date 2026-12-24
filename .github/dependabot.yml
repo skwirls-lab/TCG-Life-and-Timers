@@ -1,0 +1,37 @@
+# Weekly dependency updates, grouped so a week is a few pull requests, not dozens. A release has to
+# be a week old before it is proposed (security fixes come at once). The pull requests run the same
+# checks as a push to main; nothing is merged or deployed on its own.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 5
+    groups:
+      app-minor-and-patch:
+        update-types: [minor, patch]
+      app-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /functions
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    open-pull-requests-limit: 3
+    groups:
+      functions-minor-and-patch:
+        update-types: [minor, patch]
+      functions-security:
+        applies-to: security-updates
+        patterns: ["*"]
+
+  # Actions are pinned to a commit; Dependabot moves the commit and its version comment together.
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      actions:
+        patterns: ["*"]
