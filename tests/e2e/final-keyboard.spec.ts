@@ -87,12 +87,12 @@ test("Space passes the turn on the active seat; R responds from another seat", a
   await page.keyboard.press("Space");
   expect(await activeIndex(page)).toBe(a);
 
-  // Space on the active seat passes (with the usual undo snackbar).
+  // Space on the active seat passes (with the usual undo).
   await page.getByTestId(`seat-${a}`).focus();
   await expect(page.getByTestId(`seat-${a}`)).toHaveAttribute("aria-label", /their turn/);
   await page.keyboard.press("Space");
   await expect.poll(() => activeIndex(page)).toBe(b);
-  await expect(page.getByTestId("snackbar")).toContainText("Passed to");
+  await expect(page.getByTestId(`seat-${a}-undo-pass`)).toBeVisible();
   await expect(page.getByTestId("live-announcer")).toContainText("turn");
 
   // R on another seat starts a response (⚡).

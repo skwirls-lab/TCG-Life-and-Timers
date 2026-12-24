@@ -59,17 +59,20 @@ function down(rotation: Rotation): [number, number] {
 
 const MAX_W = 448;
 const PAD = 8;
+/** An overlay in the action bar's place keeps this far from the tile's edge. */
+const EDGE = 6;
 
 /**
  * Placement for an overlay anchored to `rect`. `region: 'seat'` moves it halfway from the centre
- * to the player's edge of a seat tile; 'center' centres it on the rect; 'above' puts it just
+ * to the player's edge of a seat tile; 'edge' puts it along that edge, where the action bar is;
+ * 'center' centres it on the rect; 'above' puts it just
  * beyond the rect on the side away from the player (so a control under the finger stays
  * uncovered). The centre is clamped so the overlay stays inside the viewport.
  */
 export function anchorPlacement(
   rect: AnchorRect,
   rotation: Rotation,
-  region: "seat" | "center" | "above",
+  region: "seat" | "center" | "above" | "edge",
   viewport: { width: number; height: number },
   overlayHeight = 56,
 ): AnchorPlacement {
@@ -78,11 +81,13 @@ export function anchorPlacement(
   const along = sideways ? rect.width : rect.height;
   const [dx, dy] = down(rotation);
   const shift =
-    region === "seat"
-      ? Math.max(0, along / 4)
-      : region === "above"
-        ? -(along / 2 + overlayHeight / 2 + PAD)
-        : 0;
+    region === "edge"
+      ? Math.max(0, along / 2 - overlayHeight / 2 - EDGE)
+      : region === "seat"
+        ? Math.max(0, along / 4)
+        : region === "above"
+          ? -(along / 2 + overlayHeight / 2 + PAD)
+          : 0;
   // A small anchor (a button) may be narrower than the message: allow up to 320 px around it.
   const room =
     region === "above"

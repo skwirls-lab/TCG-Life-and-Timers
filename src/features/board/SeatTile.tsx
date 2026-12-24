@@ -7,8 +7,8 @@
  * Each half owns its own `useHold` pointer tracker, so many seats can be pressed at once (INP-001).
  * Subscribes only to its own seat slice (PERF-002).
  */
-import { Minus, Plus, Skull, Trophy } from "lucide-react";
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { Minus, Play, Plus, Skull, Trophy } from "lucide-react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RotatedContainer } from "@/components/ui/RotatedContainer";
 import {
   counterValue,
@@ -28,21 +28,24 @@ import { cn } from "@/lib/ui/cn";
 import type { Rotation } from "@/lib/ui/rotation";
 import { SWIPE_MIN_PX } from "@/lib/ui/swipe";
 import { useDispatch, useGameStore, useGameValue, useSeat } from "@/state/gameStore";
-// TIMER-UI (W3): per-seat timer bar (turn chip, clock chip, PASS TURN / Respond / Pass back).
-import { SeatTimerBar, passTurnWithUndo } from "@/features/timer/SeatTimerBar";
-import { seatTimerView, timerBarActive, timerTileMetrics } from "@/features/timer/model";
+// TIMER-UI: the seat's clock, and its action bar (PASS TURN / Respond / Pass back / …).
+import { SeatActions, barNeeds, passTurnWithUndo, seatButtons } from "@/features/timer/SeatActions";
+import { ClockFrame, SeatClock } from "@/features/timer/SeatClock";
+import { clockChars, seatTimerView } from "@/features/timer/model";
+import { useTimerUi } from "@/features/timer/timerUi";
 import { useSetting } from "@/state/settingsStore";
 import { shouldOpenCalculator } from "@/features/calculator/calc";
 import { ArtBackground } from "@/features/art/ArtBackground";
-import { Badges } from "./Badges";
-import { HOLD_REPEAT_MS, formatDelta, formatValue, pipLayout, tileMetrics } from "./boardHelpers";
+import { Badges, useBadges } from "./Badges";
+import { HOLD_REPEAT_MS, formatDelta, formatValue, pipLayout } from "./boardHelpers";
 import { useBoardUi } from "./boardStore";
 import { reducedMotion, tapFeedback } from "./feedback";
-import { QuickCmdGrid, TileMiniGrid } from "./MiniGrid";
+import { DamageChip, QuickCmdGrid, TileMiniGrid } from "./MiniGrid";
 import type { SeatLook } from "./useSeatLooks";
 import { notchRow, type NotchRow } from "./notch";
+import { INK, TILE_PAD, tileLayout } from "./tileLayout";
 import { useSwipe } from "./useSwipe";
-import { firstMarkerKey } from "@/features/game-flow/flow";
+import { firstMarkerKey, formatCause } from "@/features/game-flow/flow";
 import { useFlowUi } from "@/features/game-flow/flowUi";
 import { TEST_HOOKS_ENABLED } from "@/state/testHooksFlag";
 
@@ -50,17 +53,19 @@ export interface SeatTileProps {
   index: number;
   seatId: string;
   rotation: Rotation;
-  /** The tile is wider than tall in its player's frame (+/− split left/right). */
-  wide: boolean;
   /** Tile size in px as its player sees it. */
   frameW: number;
   frameH: number;
-  grid: MiniGridPlacement;
+  /** Commander damage: the seats as they sit, and (5, 7 players) a two-row version. */
+  grids: MiniGridPlacement[];
   looks: SeatLook[];
   showMiniGrid: boolean;
   /** MENU: where the center menu button cuts into the name row ([from, to] px, player frame). */
   notch?: readonly [number, number] | null;
 }
+
+/** An eliminated seat keeps the bar's place for the cause and the "… eliminated · Undo" message. */
+const OUT_BAR = { min: 110, want: 170 };
 
 function selectView(seat: Seat, game: Game) {
   const primary = primaryCounter(game.preset);
@@ -81,6 +86,8 @@ function selectView(seat: Seat, game: Game) {
     art: seat.art,
     contrast: seat.contrast,
     eliminated: seat.eliminated,
+    // Why somebody is out, in the place of their action bar.
+    cause: seat.eliminatedCause ? formatCause(game, seat.id, seat.eliminatedCause) : "",
     primaryId: primary.id,
     primaryName: primary.name,
     step: primary.step,
@@ -95,10 +102,9 @@ export const SeatTile = memo(function SeatTile({
   index,
   seatId,
   rotation,
-  wide,
   frameW,
   frameH,
-  grid,
+  grids,
   looks,
   showMiniGrid,
   notch = null,
@@ -113,7 +119,11 @@ export const SeatTile = memo(function SeatTile({
   const holdRepeat = useSetting("holdRepeat");
   const bubbleMs = useSetting("bubbleMs");
   const swipeOn = useSetting("swipe");
-  const timerOn = useGameValue(timerBarActive) ?? false;
+  const timer = useSeat(seatId, (_s, g) => seatTimerView(g, seatId));
+  const longClock = useSeat(seatId, (_s, g) => clockChars(g, seatId)) ?? 0;
+  const undoPass = useTimerUi((s) => s.passUndo?.seatId === seatId);
+  const badges = useBadges(seatId);
+  const splitCols = useSplitColumns(grids, looks, showMiniGrid);
   const firstMarker = useFirstMarker(seatId);
   // INP-007: tapping the number opens the calculator for high-total presets (Yu-Gi-Oh! LP).
   const calcOn = useGameValue((g) => shouldOpenCalculator(g.preset, g.options)) ?? false;
@@ -177,31 +187,56 @@ export const SeatTile = memo(function SeatTile({
   const big = cardLayout === "bigFont";
   const halves = tapZones === "halves";
   const showDetails = cardLayout === "default";
-  const metricOpts = {
-    wide,
-    // TIMER-UI: the timer bar needs the bottom row even in the name-only / big-font layouts.
-    details: showDetails || timerOn,
-    big,
-    chars: valueText.length,
-    gridRows: grid.rows,
-  };
-  const timerM = timerOn
-    ? timerTileMetrics({ w: frameW, h: frameH }, (f) => tileMetrics(f, metricOpts))
-    : null;
-  const m = timerM ? timerM.tile : tileMetrics({ w: frameW, h: frameH }, metricOpts);
-
-  const pipW = wide ? frameW - 2 * (m.glyph + 16) - 16 : frameW * 0.84;
-  const limitFont =
-    view && (view.limitLabel || view.lastStand)
-      ? Math.round(Math.max(12, Math.min(20, m.numberH * 0.12)))
-      : 0;
+  const buttons = seatButtons(timer, undoPass);
+  const clockLen = timer?.clocks ? longClock : 0;
+  const turnChip = !!timer?.show && !timer.clocks && timer.isTurn;
+  const notchKey = notch?.join();
+  const barKey = buttons.join();
+  const out = view?.eliminated ?? false;
+  const l = useMemo(
+    () =>
+      tileLayout({
+        w: frameW,
+        h: frameH,
+        chars: valueText.length,
+        big,
+        grids:
+          showMiniGrid && showDetails
+            ? grids.map((g, k) => ({ cols: g.cols, rows: g.rows, split: splitCols[k] ?? 0 }))
+            : [],
+        badges: showDetails ? badges.length : 0,
+        clockChars: clockLen,
+        bar: out ? OUT_BAR : barNeeds(barKey ? (barKey.split(",") as typeof buttons) : []),
+        label: !!view && (!!view.limitLabel || view.lastStand),
+        notch: notchKey ? (notchKey.split(",").map(Number) as [number, number]) : null,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `view` only through the label flag
+    [
+      frameW,
+      frameH,
+      valueText.length,
+      big,
+      showMiniGrid,
+      showDetails,
+      grids,
+      splitCols,
+      badges.length,
+      clockLen,
+      barKey,
+      out,
+      view?.limitLabel,
+      view?.lastStand,
+      notchKey,
+    ],
+  );
+  const { wide } = l;
 
   // INP-005: a vertical swipe (in this player's frame) between the name pill and the bottom row.
   const swipe = useSwipe({
     enabled: swipeOn && !cmdMode && !!view,
     rotation,
-    top: m.topH,
-    bottom: frameH - m.bottomH,
+    top: l.topH,
+    bottom: l.number.y + l.number.h,
     onSwipe: (dir) => change(dir === "up" ? step : -step),
   });
 
@@ -219,18 +254,16 @@ export const SeatTile = memo(function SeatTile({
       return;
     }
     if (e.target !== e.currentTarget) return;
-    const game = useGameStore.getState().session?.game;
-    if (!game) return;
-    const tv = seatTimerView(game, seatId);
-    if ((k === " " || k === "Enter") && tv.canPass) {
+    if ((k === " " || k === "Enter") && timer?.canPass) {
       e.preventDefault();
-      passTurnWithUndo(seatId, rotation);
-    } else if ((k === "r" || k === "R") && tv.canRespond) {
+      passTurnWithUndo(seatId);
+    } else if ((k === "r" || k === "R") && timer?.canRespond) {
       e.preventDefault();
       dispatch({ type: "TIMER_RESPOND", seatId });
     }
   };
   const openSeat = () => openMenu({ seatId, tab: "player", rotation });
+  const openDamage = () => openMenu({ seatId, tab: "commander", rotation });
   const zoneLabel = (kind: "plus" | "minus") =>
     t(kind === "plus" ? "board.seat.increase" : "board.seat.decrease", {
       name: view.name,
@@ -265,19 +298,17 @@ export const SeatTile = memo(function SeatTile({
 
   const glyph = (kind: "plus" | "minus") => {
     const Icon = kind === "plus" ? Plus : Minus;
-    // Glyph centres in the player's frame (LAY-007: at the tile ends).
-    const midY = m.numberTop + m.numberH / 2;
-    const box = halves ? m.glyph : Math.max(56, m.glyph);
-    const cx = wide ? (kind === "plus" ? frameW - 8 - m.glyph / 2 : 8 + m.glyph / 2) : frameW / 2;
-    const cy = wide
-      ? midY
-      : kind === "plus"
-        ? m.topH + (m.glyph + 8) / 2
-        : frameH - m.bottomH - (m.glyph + 8) / 2;
+    const { cx, cy, size } = l[kind];
+    const box = halves ? size : Math.max(48, size);
     const style = { left: cx - box / 2, top: cy - box / 2, width: box, height: box };
     if (halves) {
       return (
-        <span aria-hidden className="absolute text-white/75" style={style}>
+        <span
+          aria-hidden
+          data-testid={`seat-${index}-glyph-${kind}`}
+          className="absolute text-white/75"
+          style={style}
+        >
           <Icon className="size-full" strokeWidth={2.5} />
         </span>
       );
@@ -362,7 +393,7 @@ export const SeatTile = memo(function SeatTile({
               </span>
             </div>
             <div className="min-h-0 flex-1">
-              <QuickCmdGrid index={index} seatId={seatId} grid={grid} looks={looks} />
+              <QuickCmdGrid index={index} seatId={seatId} grid={grids[0]!} looks={looks} />
             </div>
           </div>
         ) : (
@@ -377,145 +408,213 @@ export const SeatTile = memo(function SeatTile({
             >
               {glyph("minus")}
               {glyph("plus")}
-              {/* Name pill (opens the seat menu; INP-009 visually distinct from the +/− zones) */}
-              {/* A-9: tall tiles have nothing beside the pill, so the name may use the width. */}
-              {/* MENU: the center menu button may cut into this row (`notch`): go around it. */}
-              <NameRow
+              {/* Name (opens the seat menu; INP-009 visually distinct from the +/− zones), the
+                  first-player mark, and the clock where it fits beside them. The center menu
+                  button may cut into this row (`notch`): go around it. */}
+              <TopRow
                 notch={notchRow(notch, frameW)}
-                pad={wide ? 56 : 8}
-                height={m.topH}
+                height={l.topH}
                 name={
                   <TapButton
                     data-testid={`seat-${index}-name`}
                     aria-label={t("board.seat.menu", { name: view.name })}
                     onTap={openSeat}
-                    className="pointer-events-auto flex h-full min-w-12 max-w-full items-center justify-center"
+                    className="pointer-events-auto flex h-full min-w-12 max-w-full items-center justify-center focus-visible:outline-2 focus-visible:outline-white"
                   >
                     <span
                       className={cn(
-                        "max-w-full truncate rounded-full bg-black/60 px-3 py-1 font-semibold",
-                        big ? "text-xs" : "text-sm",
+                        "max-w-full truncate rounded-full bg-black/60 font-semibold",
+                        l.namePx < 14 ? "px-2.5 py-1" : "px-3.5 py-1",
                       )}
+                      style={{ fontSize: l.namePx }}
                     >
                       {view.name}
                     </span>
                   </TapButton>
                 }
-                chip={
+                mark={
                   firstMarker && (
-                    <span
-                      data-testid={`seat-${index}-first`}
-                      role="status"
-                      className="ml-1 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-accent px-2.5 py-1 text-xs font-bold text-accent-fg shadow"
-                    >
-                      <span className="sr-only">
-                        {t("board.seat.goesFirstLabel", { name: view.name })}
-                      </span>
-                      <span aria-hidden>▶</span>
-                      <span aria-hidden>
-                        {frameW - (wide ? 112 : 16) < 260 || notch
-                          ? t("board.seat.goesFirstShort")
-                          : t("board.seat.goesFirst")}
-                      </span>
-                    </span>
+                    <FirstMark
+                      index={index}
+                      name={view.name}
+                      short={frameW < 300 || !!notch || l.clockAt === "top" || turnChip}
+                    />
+                  )
+                }
+                clock={
+                  timer?.show &&
+                  (l.clockAt === "top" || turnChip) && (
+                    <SeatClock
+                      index={index}
+                      seatId={seatId}
+                      view={timer}
+                      px={l.clockPx}
+                      restPx={l.restPx}
+                      icon={l.clockIcon}
+                      room={l.clockRoom}
+                      height={l.topH - 5}
+                      peekTop={l.topH + 2}
+                    />
                   )
                 }
               />
-              {/* Primary number (LIFE-001, LAY-008 auto-fit) + bubble (INP-006) */}
+              {/* Primary number (LIFE-001, LAY-008) */}
               <div
-                className="absolute inset-x-0 flex items-center justify-center"
-                style={{ top: m.numberTop, height: m.numberH }}
+                className="absolute flex items-center justify-center"
+                style={{
+                  left: l.number.x,
+                  top: l.number.y,
+                  width: l.number.w,
+                  height: l.number.h,
+                }}
               >
-                <div className="relative flex flex-col items-center">
-                  {view.pips > 0 ? (
-                    <Pips
-                      index={index}
-                      value={view.value}
-                      max={view.pips}
-                      name={view.primaryName}
-                      w={pipW}
-                      h={m.numberH}
-                      numberRef={numberRef}
-                      valueText={valueText}
-                    />
-                  ) : (
-                    <span
-                      ref={numberRef}
-                      data-testid={`seat-${index}-value`}
-                      className="block font-bold leading-none tabular tracking-tight [text-shadow:0_2px_10px_rgb(0_0_0/0.45)]"
-                      style={{
-                        fontSize: limitFont ? Math.min(m.fontPx, m.numberH * 0.78) : m.fontPx,
-                      }}
-                    >
-                      {valueText}
-                    </span>
-                  )}
-                  {limitFont > 0 && (
-                    <span
-                      data-testid={`seat-${index}-limit`}
-                      className={cn(
-                        "mt-0.5 whitespace-nowrap rounded-full px-2.5 font-semibold leading-snug",
-                        view.lastStand ? "bg-warning text-black" : "bg-black/55",
-                      )}
-                      style={{ fontSize: limitFont }}
-                    >
-                      {view.lastStand
-                        ? t("engine.nextHitLoses")
-                        : t("board.seat.limit", { label: view.limitLabel, value: view.limitValue })}
-                    </span>
-                  )}
-                  {calcOn && (
-                    <TapButton
-                      data-testid={`seat-${index}-calc`}
-                      aria-label={t("board.calc.open", { name: view.name })}
-                      className="pointer-events-auto absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
-                      onTap={() => openCalc({ seatId, rotation })}
-                    />
-                  )}
-                  {bubble !== 0 && (
-                    <span
-                      data-testid={`seat-${index}-bubble`}
-                      aria-hidden
-                      className={cn(
-                        "absolute top-full z-10 rounded-full px-2.5 py-0.5 font-bold tabular shadow",
-                        bubble > 0 ? "bg-success text-black" : "bg-danger text-white",
-                      )}
-                      style={{ fontSize: Math.max(14, Math.min(24, m.fontPx * 0.28)) }}
-                    >
-                      {formatDelta(bubble)}
-                    </span>
-                  )}
-                </div>
+                {view.pips > 0 ? (
+                  <Pips
+                    index={index}
+                    value={view.value}
+                    max={view.pips}
+                    name={view.primaryName}
+                    w={l.number.w}
+                    h={l.number.h}
+                    numberRef={numberRef}
+                    valueText={valueText}
+                  />
+                ) : (
+                  <span
+                    ref={numberRef}
+                    data-testid={`seat-${index}-value`}
+                    className="block whitespace-nowrap font-bold tabular tracking-tight [text-shadow:0_2px_10px_rgb(0_0_0/0.45)]"
+                    style={{ fontSize: l.fontPx, lineHeight: INK }}
+                  >
+                    {valueText}
+                  </span>
+                )}
+                {calcOn && (
+                  <TapButton
+                    data-testid={`seat-${index}-calc`}
+                    aria-label={t("board.calc.open", { name: view.name })}
+                    className="pointer-events-auto absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
+                    onTap={() => openCalc({ seatId, rotation })}
+                  />
+                )}
               </div>
-              {/* Bottom row: commander mini-grid + badges (default card layout only) */}
-              {showDetails && (
+              {l.label && (
                 <div
-                  className="absolute inset-x-1.5 bottom-1 flex items-end justify-between gap-2"
-                  style={{ height: m.bottomH }}
+                  className="absolute flex items-end justify-center"
+                  style={{ left: l.label.x, top: l.label.y, width: l.label.w, height: l.label.h }}
                 >
-                  {showMiniGrid ? (
-                    <TileMiniGrid
-                      index={index}
-                      seatId={seatId}
-                      grid={grid}
-                      looks={looks}
-                      cellPx={m.cellPx}
-                      onOpen={() => openMenu({ seatId, tab: "commander", rotation })}
-                    />
-                  ) : (
-                    <span />
-                  )}
-                  <Badges
+                  <span
+                    data-testid={`seat-${index}-limit`}
+                    className={cn(
+                      "whitespace-nowrap rounded-full px-2.5 font-semibold leading-normal",
+                      view.lastStand ? "bg-warning font-bold text-black" : "bg-black/55",
+                    )}
+                    style={{ fontSize: l.labelPx }}
+                  >
+                    {view.lastStand
+                      ? t("engine.nextHitLoses")
+                      : t("board.seat.limit", { label: view.limitLabel, value: view.limitValue })}
+                  </span>
+                </div>
+              )}
+              {/* INP-006: the running change takes the place of the − or + it came from. */}
+              {bubble !== 0 && (
+                <Bubble
+                  index={index}
+                  delta={bubble}
+                  spot={l[bubble > 0 ? "plus" : "minus"]}
+                  frameW={frameW}
+                />
+              )}
+              {l.band && timer && (
+                <div
+                  className="absolute flex items-center justify-center"
+                  style={{ left: l.band.x, top: l.band.y, width: l.band.w, height: l.band.h }}
+                >
+                  <SeatClock
                     index={index}
                     seatId={seatId}
-                    onOpen={(counterId) =>
-                      openMenu({ seatId, tab: "counters", focusCounterId: counterId, rotation })
-                    }
+                    view={timer}
+                    px={l.clockPx}
+                    restPx={l.restPx}
+                    icon={l.clockIcon}
+                    room={l.clockRoom}
+                    height={l.band.h - 5}
+                    peekTop={-Math.min(76, l.number.h)}
                   />
                 </div>
               )}
-              {timerM && (
-                <SeatTimerBar index={index} seatId={seatId} rotation={rotation} metrics={timerM} />
+              {l.grid && (
+                <TileMiniGrid
+                  index={index}
+                  seatId={seatId}
+                  grid={grids[l.gridShape]!}
+                  looks={looks}
+                  cellPx={l.cellPx}
+                  box={l.grid}
+                  onOpen={openDamage}
+                />
+              )}
+              {l.damageChip && (
+                <DamageChip
+                  index={index}
+                  seatId={seatId}
+                  looks={looks}
+                  box={l.damageChip}
+                  onOpen={openDamage}
+                />
+              )}
+              {l.badges && (
+                <Badges
+                  index={index}
+                  badges={badges}
+                  box={l.badges}
+                  slots={l.badgeSlots}
+                  onOpen={(counterId) =>
+                    openMenu({
+                      seatId,
+                      tab: "counters",
+                      rotation,
+                      ...(counterId ? { focusCounterId: counterId } : {}),
+                    })
+                  }
+                />
+              )}
+              {l.bar && (
+                <div
+                  className="absolute"
+                  style={{ left: l.bar.x, top: l.bar.y, width: l.bar.w, height: l.bar.h }}
+                >
+                  {out ? (
+                    <p
+                      data-testid={`seat-${index}-out`}
+                      className="flex size-full items-center justify-center gap-1.5 rounded-[1.35rem] bg-black/45 px-3 text-center text-sm font-semibold leading-tight"
+                    >
+                      <Skull aria-hidden size={16} className="shrink-0" />
+                      <span className="line-clamp-2">
+                        {view.cause || t("board.seat.eliminated")}
+                      </span>
+                    </p>
+                  ) : (
+                    <SeatActions
+                      index={index}
+                      seatId={seatId}
+                      rotation={rotation}
+                      view={timer}
+                      buttons={buttons}
+                      w={l.bar.w}
+                      h={l.bar.h}
+                    />
+                  )}
+                </div>
+              )}
+              {timer?.clocks && (
+                <ClockFrame
+                  index={index}
+                  seatId={seatId}
+                  holding={timer.holding}
+                  responder={timer.isTop}
+                />
               )}
             </div>
           </>
@@ -652,22 +751,94 @@ function useFirstMarker(seatId: string): boolean {
   return !!key && !done;
 }
 
+/** How many columns of each grid hold a partner pair with damage ("14 | 12"). */
+function useSplitColumns(
+  grids: readonly MiniGridPlacement[],
+  looks: readonly SeatLook[],
+  on: boolean,
+): number[] {
+  // PERF-002: a string, so a tile only renders again when its own damage splits a column.
+  const pairs = useGameValue((g) =>
+    on ? g.seats.map((s) => (s.commanders.length > 1 ? s.id : "")).join() : "",
+  );
+  return useMemo(() => {
+    const two = new Set((pairs ?? "").split(",").filter(Boolean));
+    if (two.size === 0) return grids.map(() => 0);
+    return grids.map(
+      (g) =>
+        new Set(g.cells.filter((c) => two.has(looks[c.index]?.id ?? "")).map((c) => c.col)).size,
+    );
+  }, [pairs, grids, looks]);
+}
+
+/** INP-006 pending change ("+3"). */
+function Bubble({
+  index,
+  delta,
+  spot,
+  frameW,
+}: {
+  index: number;
+  delta: number;
+  spot: { cx: number; cy: number; size: number };
+  frameW: number;
+}) {
+  const text = formatDelta(delta);
+  const px = Math.round(Math.max(16, Math.min(28, spot.size * 0.7)));
+  const w = Math.max(44, text.length * px * 0.62 + 18);
+  return (
+    <span
+      data-testid={`seat-${index}-bubble`}
+      aria-hidden
+      className={cn(
+        "absolute z-10 flex items-center justify-center rounded-full font-bold tabular shadow-lg",
+        delta > 0 ? "bg-success text-black" : "bg-danger text-white",
+      )}
+      style={{
+        fontSize: px,
+        width: w,
+        height: px * 1.5,
+        left: Math.max(4, Math.min(frameW - w - 4, spot.cx - w / 2)),
+        top: spot.cy - px * 0.75,
+      }}
+    >
+      {text}
+    </span>
+  );
+}
+
+/** A-1: who starts. */
+function FirstMark({ index, name, short }: { index: number; name: string; short: boolean }) {
+  return (
+    <span
+      data-testid={`seat-${index}-first`}
+      role="status"
+      className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full bg-accent px-2 py-1 text-xs font-bold text-accent-fg shadow"
+    >
+      <span className="sr-only">{t("board.seat.goesFirstLabel", { name })}</span>
+      <Play aria-hidden size={11} fill="currentColor" className="shrink-0" />
+      <span aria-hidden>{t(short ? "board.seat.goesFirstShort" : "board.seat.goesFirst")}</span>
+    </span>
+  );
+}
+
 /**
- * The tile's top row (name pill + "goes first" chip). Centred by default; with the center menu
- * button cutting in (MENU), split around it or padded so the pill stays clear of it.
+ * The tile's top row. Without a clock the name is centred; with one the name is on the player's
+ * left and the clock on their right. The center menu button cutting in (MENU) splits the row
+ * around it, or pads one end.
  */
-function NameRow({
+function TopRow({
   notch,
-  pad,
   height,
   name,
-  chip,
+  mark,
+  clock,
 }: {
   notch: NotchRow;
-  pad: number;
   height: number;
   name: React.ReactNode;
-  chip: React.ReactNode;
+  mark: React.ReactNode;
+  clock: React.ReactNode;
 }) {
   if (notch.kind === "split") {
     return (
@@ -677,26 +848,42 @@ function NameRow({
         data-notch="split"
       >
         <div
-          className="flex h-full min-w-0 shrink-0 items-center justify-end"
-          style={{ width: notch.from, paddingLeft: Math.min(pad, notch.from / 4) }}
+          className="flex h-full min-w-0 shrink-0 items-center justify-center gap-1"
+          style={{ width: notch.from, paddingLeft: TILE_PAD, paddingRight: 2 }}
         >
           {name}
+          {clock && mark}
         </div>
         <div aria-hidden className="h-full shrink-0" style={{ width: notch.to - notch.from }} />
-        <div className="flex h-full min-w-0 flex-1 items-center justify-start">{chip}</div>
+        <div
+          className="flex h-full min-w-0 flex-1 items-center justify-center"
+          style={{ paddingRight: TILE_PAD }}
+        >
+          {clock || mark}
+        </div>
       </div>
     );
   }
   const cut = (s: "left" | "right") =>
-    notch.kind === "pad" && notch.side === s ? Math.max(pad, notch.pad) : pad;
+    notch.kind === "pad" && notch.side === s ? Math.max(TILE_PAD, notch.pad) : TILE_PAD;
   return (
     <div
-      className="absolute inset-x-0 top-0 flex items-center justify-center"
+      className="absolute inset-x-0 top-0 flex items-center justify-center gap-1.5"
       style={{ height, paddingLeft: cut("left"), paddingRight: cut("right") }}
       data-notch={notch.kind === "pad" ? "pad" : undefined}
     >
-      {name}
-      {chip}
+      {clock ? (
+        <div className="flex h-full min-w-0 flex-1 items-center justify-start gap-1">
+          {name}
+          {mark}
+        </div>
+      ) : (
+        <>
+          {name}
+          {mark}
+        </>
+      )}
+      {clock}
     </div>
   );
 }

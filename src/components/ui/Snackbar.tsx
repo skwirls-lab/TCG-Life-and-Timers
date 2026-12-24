@@ -7,6 +7,7 @@ import {
   seatAnchorRect,
   type AnchorRect,
 } from "@/lib/ui/anchor";
+import { cn } from "@/lib/ui/cn";
 import type { Rotation } from "@/lib/ui/rotation";
 import { TapButton } from "./TapButton";
 
@@ -20,8 +21,8 @@ export interface SnackAnchor {
   rotation?: Rotation;
   seatId?: string;
   rect?: AnchorRect;
-  /** Where on a registered seat tile: toward the player's edge (default 'seat') or centred. */
-  region?: "seat" | "center" | "above";
+  /** Where on the tile: toward the player's edge (default 'seat'), along it, or centred. */
+  region?: "seat" | "center" | "above" | "edge";
 }
 
 export interface SnackItem {
@@ -84,10 +85,13 @@ function anchoredStyle(item: SnackItem): CSSProperties | null {
   if (!rect) return null;
   const rotation = a.rotation ?? item.rotation ?? 0;
   const region = seatRect ? (a.region ?? "seat") : (a.region ?? "above");
-  const p = anchorPlacement(rect, rotation, region, {
-    width: window.innerWidth,
-    height: window.innerHeight,
-  });
+  const p = anchorPlacement(
+    rect,
+    rotation,
+    region,
+    { width: window.innerWidth, height: window.innerHeight },
+    region === "edge" ? 48 : undefined,
+  );
   return {
     position: "absolute",
     left: p.x,
@@ -111,7 +115,11 @@ function SnackView({ item }: { item: SnackItem }) {
       data-testid="snackbar"
       data-anchored={anchored ? "1" : undefined}
       style={anchored ?? { transform: `rotate(${item.anchor?.rotation ?? item.rotation ?? 0}deg)` }}
-      className="pointer-events-auto flex min-h-12 items-center gap-3 rounded-2xl bg-surface-3 px-4 py-2 text-fg shadow-xl"
+      className={cn(
+        "pointer-events-auto flex min-h-12 items-center rounded-2xl bg-surface-3 text-fg shadow-xl",
+        // In the place of a tile's action bar: no taller than the bar.
+        item.anchor?.region === "edge" ? "gap-1 pl-4 pr-1 leading-tight" : "gap-3 px-4 py-2",
+      )}
     >
       <span className="flex-1">{item.message}</span>
       {item.actionLabel && (

@@ -10,6 +10,7 @@ import {
   type Game,
   type SeatId,
 } from "@/engine";
+import type { MiniGrid } from "@/engine/layout";
 import type { AppSettings } from "@/state/settingsStore";
 
 /** INP-004 repeat interval per "Hold repeat speed" setting. */
@@ -29,51 +30,6 @@ export function formatDelta(delta: number): string {
 /** Primary value as displayed (true minus for negatives). */
 export function formatValue(value: number): string {
   return value < 0 ? `−${Math.abs(value)}` : String(value);
-}
-
-export interface TileMetrics {
-  /** Height of the name-pill row (≥ 48 px touch target). */
-  topH: number;
-  /** Height of the mini-grid/badges row (0 when hidden). */
-  bottomH: number;
-  /** +/− glyph box size. */
-  glyph: number;
-  /** Number box (centre band between the pill row, glyph rows/columns and the bottom row). */
-  numberTop: number;
-  numberH: number;
-  /** Primary number font size, px (LAY-008 auto-fit). */
-  fontPx: number;
-  /** Commander mini-grid cell size, px. */
-  cellPx: number;
-}
-
-const clampN = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
-
-/**
- * LAY-008 auto-fit, in the seat player's frame (px): the number takes the space left by the pill
- * row, the +/− glyphs (columns on wide tiles, rows on tall ones) and the bottom row, and is as
- * large as fits `chars` tabular characters (≈ 0.6 em each).
- */
-export function tileMetrics(
-  frame: { w: number; h: number },
-  opts: { wide: boolean; details: boolean; big: boolean; chars: number; gridRows: number },
-): TileMetrics {
-  const { w, h } = frame;
-  const topH = opts.big ? 40 : 48;
-  const bottomH = opts.details ? clampN(h * 0.24, 44, 60) : 0;
-  const glyph = clampN(Math.min(w, h) * 0.13, 24, 52);
-  const glyphCol = opts.wide ? glyph + 16 : 0;
-  const glyphRow = opts.wide ? 0 : glyph + 8;
-  const numberTop = topH + glyphRow;
-  const numberH = Math.max(16, h - topH - bottomH - 2 * glyphRow);
-  const availW = Math.max(16, opts.wide ? w - 2 * glyphCol - 8 : w * 0.84);
-  const n = Math.max(2, opts.chars);
-  const fontPx = Math.floor(Math.max(14, Math.min(numberH * 0.95, availW / (n * 0.64))));
-  const rows = Math.max(1, opts.gridRows);
-  // The grid sits in a corner, so it may grow above the bottom row on short tiles.
-  const gridH = Math.max(bottomH, h * 0.3);
-  const cellPx = Math.floor(clampN((gridH - 10 - 2 * (rows - 1)) / rows, 12, 22));
-  return { topH, bottomH, glyph, numberTop, numberH, fontPx, cellPx };
 }
 
 /** Default seat background: a gradient from the seat colour into near-black. */
@@ -125,6 +81,43 @@ export function damageSummary(game: Game, targetSeatId: SeatId): DamageSummary[]
     else out.push({ sourceSeatId: cell.sourceSeatId, values: [cell.value], self: cell.self });
   }
   return out;
+}
+
+/** The worst damage a seat has taken from one commander, for tiles too small for the grid. */
+export interface WorstDamage {
+  /** Seat index of the source (-1: nothing yet). */
+  source: number;
+  value: number;
+}
+
+export function worstDamage(game: Game, targetSeatId: SeatId): WorstDamage {
+  let worst: WorstDamage = { source: -1, value: 0 };
+  for (const cell of commanderDamageGrid(game, targetSeatId)) {
+    if (cell.value > worst.value)
+      worst = {
+        source: game.seats.findIndex((s) => s.id === cell.sourceSeatId),
+        value: cell.value,
+      };
+  }
+  return worst;
+}
+
+/**
+ * A two-row version of the damage grid for tables whose seats don't line up (5 and 7 players): the
+ * opponents clockwise around the player, starting on their left, as they sit at the table.
+ */
+export function compactGrid(players: number, viewerIndex: number): MiniGrid {
+  const others = players - 1;
+  const cols = Math.max(2, others - 2);
+  const cells: MiniGrid["cells"] = [];
+  for (let k = 0; k < others; k++) {
+    const index = (viewerIndex + 1 + k) % players;
+    if (k === 0) cells.push({ index, col: 0, row: 1 });
+    else if (k === others - 1) cells.push({ index, col: cols - 1, row: 1 });
+    else cells.push({ index, col: k - 1, row: 0 });
+  }
+  if (cols > 2) cells.push({ index: viewerIndex, col: Math.floor((cols - 1) / 2), row: 1 });
+  return { cols, rows: 2, cells };
 }
 
 /** True when the game tracks commander damage (an enabled playerVsOpponent counter). */

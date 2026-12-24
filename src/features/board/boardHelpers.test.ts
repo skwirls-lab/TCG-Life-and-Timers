@@ -12,7 +12,6 @@ import {
   parseSettingsParams,
   prefersReducedMotion,
   seatBadges,
-  tileMetrics,
   toolbarGlobals,
 } from "./boardHelpers";
 import { carrySeats, configWithPlayers } from "./boardActions";
@@ -28,59 +27,6 @@ describe("formatting", () => {
     expect(formatDelta(0)).toBe("0");
     expect(formatValue(-2)).toBe("−2");
     expect(formatValue(40)).toBe("40");
-  });
-});
-
-describe("tileMetrics (LAY-008)", () => {
-  it("never lets the number overlap the pill or bottom rows", () => {
-    for (const frame of [
-      { w: 246, h: 152 },
-      { w: 342, h: 180 },
-      { w: 180, h: 342 },
-      { w: 360, h: 342 },
-    ]) {
-      for (const wide of [true, false]) {
-        const m = tileMetrics(frame, { wide, details: true, big: false, chars: 2, gridRows: 3 });
-        expect(m.numberTop).toBeGreaterThanOrEqual(m.topH);
-        expect(m.fontPx).toBeLessThanOrEqual(m.numberH);
-        expect(m.numberTop + m.numberH).toBeLessThanOrEqual(frame.h - m.bottomH + 1e-6);
-        expect(m.cellPx).toBeGreaterThanOrEqual(12);
-      }
-    }
-  });
-
-  it("fits 5 characters (8000 LP + sign) in the width, and big font is bigger", () => {
-    const frame = { w: 300, h: 300 };
-    const five = tileMetrics(frame, {
-      wide: true,
-      details: true,
-      big: false,
-      chars: 5,
-      gridRows: 1,
-    });
-    expect(five.fontPx * 0.6 * 5).toBeLessThanOrEqual(300);
-    const normal = tileMetrics(
-      { w: 500, h: 220 },
-      {
-        wide: true,
-        details: true,
-        big: false,
-        chars: 2,
-        gridRows: 1,
-      },
-    );
-    const big = tileMetrics(
-      { w: 500, h: 220 },
-      {
-        wide: true,
-        details: false,
-        big: true,
-        chars: 2,
-        gridRows: 1,
-      },
-    );
-    expect(big.fontPx).toBeGreaterThan(normal.fontPx);
-    expect(big.bottomH).toBe(0);
   });
 });
 

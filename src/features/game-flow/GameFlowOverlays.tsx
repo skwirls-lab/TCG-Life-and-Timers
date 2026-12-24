@@ -54,7 +54,7 @@ function seatTileAnchor(index: number): SnackAnchor | null {
     `[data-testid="board"] [data-testid="seat-${index}"][data-rotation]`,
   );
   if (!el) return null;
-  return { rect: rectOf(el), rotation: Number(el.dataset.rotation) as Rotation, region: "seat" };
+  return { rect: rectOf(el), rotation: Number(el.dataset.rotation) as Rotation, region: "edge" };
 }
 
 /**

@@ -53,7 +53,8 @@ test.describe("while another finger is on the screen", () => {
     let release = await tapWithSecondFinger(page, `seat-${active}-pass`, third);
     await expect(page.getByTestId(`seat-${other}`)).toHaveAttribute("data-active", "true");
     await release();
-    release = await tapWithSecondFinger(page, "snackbar-action", third);
+    await page.waitForTimeout(400); // an Undo right under a PASS tap is ignored at first
+    release = await tapWithSecondFinger(page, `seat-${active}-undo-pass`, third);
     await expect(page.getByTestId(`seat-${active}`)).toHaveAttribute("data-active", "true");
     await release();
   });

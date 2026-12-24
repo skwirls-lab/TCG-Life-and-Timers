@@ -291,13 +291,25 @@ test.describe("A-8 snackbars", () => {
     expect(cx).toBeLessThan(tile.x + tile.width);
     expect(cy).toBeGreaterThan(tile.y);
     expect(cy).toBeLessThan(tile.y + tile.height);
+    // In the place of the action bar: clear of the number and the name.
+    for (const id of ["seat-2-value", "seat-2-name"]) {
+      const o = (await page.getByTestId(id).boundingBox())!;
+      const apart =
+        s.x >= o.x + o.width - 1 ||
+        o.x >= s.x + s.width - 1 ||
+        s.y >= o.y + o.height - 1 ||
+        o.y >= s.y + s.height - 1;
+      expect(apart, id).toBe(true);
+    }
     await snack.getByTestId("snackbar-action").click();
 
     await menuTap(page, "timer-start");
     const g = await game(page);
-    const active = g.seats.findIndex((x) => x.id === g.turn.activeSeat);
-    await page.getByTestId(`seat-${active}-pass`).click();
-    await expect(page.getByTestId("snackbar")).toContainText("Passed to");
+    await page.evaluate(
+      (id) => window.__tcg!.dispatch({ type: "CONCEDE", seatId: id }),
+      g.seats.find((x) => x.id !== g.turn.activeSeat)!.id,
+    );
+    await expect(page.getByTestId("snackbar")).toContainText("conceded");
     await menuTap(page, "toolbar-clock");
     await expect(page.getByTestId("timer-paused")).toBeVisible();
     await expect(page.getByTestId("snackbar")).toBeHidden();

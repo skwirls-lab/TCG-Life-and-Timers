@@ -7,6 +7,7 @@ import {
   TIMER_MODES,
   RESPONSE_MODES,
   PASS_MODES,
+  clockDisplayMs,
   isLimited,
   tracksTurns,
   type Game,
@@ -14,7 +15,6 @@ import {
   type TimerConfig,
   type TimerMode,
 } from "@/engine";
-import type { TileMetrics } from "@/features/board/boardHelpers";
 
 export const MIN = 60_000;
 export const SEC = 1000;
@@ -141,96 +141,11 @@ export function seatTimerView(game: Game, seatId: SeatId): SeatTimerView {
   };
 }
 
-/** Clocks on, or turn tracking on: the tile needs its timer bar (reserve the bottom row). */
-export function timerBarActive(game: Game): boolean {
-  return tracksTurns(game);
-}
-
-// ---------------------------------------------------------------------------------------------
-// Tile metrics (TMR-042: the holder's time ≥ 1/3 of the primary number)
-// ---------------------------------------------------------------------------------------------
-
-export interface Box {
-  /** px from the tile's top, in the player's frame. */
-  top: number;
-  h: number;
-  maxW: number;
-}
-
-export interface TimerTileMetrics {
-  /**
-   * "band": the chip gets its own band under the number and the buttons sit in the centre of the
-   * bottom row (tall tiles); "row": chip + buttons side by side in the bottom row (short tiles).
-   */
-  mode: "band" | "row";
-  /** Tile metrics to lay the tile out with (number possibly smaller). */
-  tile: TileMetrics;
-  chip: Box;
-  buttons: Box;
-  /** Holder time font size (px) and the smaller size for other seats. */
-  clockPx: number;
-  smallClockPx: number;
-}
-
-/** Touch-target height for the bar buttons. */
-export const BUTTON_H = 48;
-/** Room kept clear on each side for the corner mini-grid / badges. */
-export const CORNER_W = 64;
-
-/** Chip band height for a holder clock of `clockPx` (caption line + time + padding). */
-export function bandHeight(clockPx: number): number {
-  return Math.ceil(clockPx * 1.2) + 16;
-}
-
-/**
- * Where the timer bar goes (TMR-042: the holder's time ≥ 1/3 of the primary number). Tall tiles
- * give the chip its own band under the number (the number shrinks a little) and put the buttons in
- * the centre of the bottom row. Short tiles (4+ players) put chip + buttons side by side in the
- * bottom row and cap the number at 3× the time size.
- */
-export function timerTileMetrics(
-  frame: { w: number; h: number },
-  metrics: (frame: { w: number; h: number }) => TileMetrics,
-): TimerTileMetrics {
-  const m0 = metrics(frame);
-  // Fixed point: band for a clock of ceil(fontPx / 3).
-  let band = bandHeight(Math.ceil(m0.fontPx / 3));
-  let m = metrics({ w: frame.w, h: frame.h - band });
-  for (let i = 0; i < 8; i++) {
-    const need = bandHeight(Math.ceil(m.fontPx / 3));
-    if (need <= band) break;
-    band = need;
-    m = metrics({ w: frame.w, h: frame.h - band });
-  }
-  const rowH = (bottomH: number) => Math.max(BUTTON_H, bottomH);
-  const sideFree = Math.max(140, frame.w - 2 * CORNER_W);
-  if (m.fontPx >= 0.7 * m0.fontPx && m.fontPx >= 72) {
-    const clockPx = Math.ceil(m.fontPx / 3);
-    return {
-      mode: "band",
-      tile: m,
-      chip: { top: m.numberTop + m.numberH, h: band, maxW: sideFree },
-      buttons: { top: frame.h - 4 - rowH(m.bottomH), h: rowH(m.bottomH), maxW: sideFree },
-      clockPx,
-      smallClockPx: Math.max(14, Math.round(clockPx * 0.55)),
-    };
-  }
-  const cap = Math.max(14, m0.bottomH - 16);
-  // The row holds the chip plus up to two buttons (e.g. PASS + Attack): cap the time size so the
-  // chip (≈ 3.4 em for "▶10:00" + padding) and both buttons fit inside the tile's width. The number
-  // follows (≤ 3× the time, TMR-042), so the ratio holds on narrow tiles too.
-  const fitPx = Math.floor((frame.w - 2 * BUTTON_H - 40) / 3.4);
-  const clockPx = Math.min(cap, Math.max(14, Math.min(Math.ceil(m0.fontPx / 3), fitPx)));
-  const tile = m0.fontPx > clockPx * 3 ? { ...m0, fontPx: clockPx * 3 } : m0;
-  const row = { top: frame.h - 4 - rowH(m0.bottomH), h: rowH(m0.bottomH), maxW: sideFree };
-  return {
-    mode: "row",
-    tile,
-    chip: row,
-    buttons: row,
-    clockPx,
-    smallClockPx: Math.max(13, Math.round(clockPx * 0.62)),
-  };
+/** Characters in the longest time a seat's clock shows: "24:59" or "1:04:59" (0 = no clocks). */
+export function clockChars(game: Game, seatId: SeatId): number {
+  const c = game.timer.clocks[seatId];
+  if (!c || game.timer.mode === "off") return 0;
+  return Math.abs(clockDisplayMs(c, game.timer.config)) >= 60 * MIN ? 7 : 5;
 }
 
 // ---------------------------------------------------------------------------------------------
