@@ -101,7 +101,7 @@ test("Space passes the turn on the active seat; R responds from another seat", a
   await page.keyboard.press("r");
   const s = await timerState(page);
   expect(s.stack).toEqual([s.seatIds[c]]);
-  await expect(page.getByTestId(`seat-${c}-clock`)).toContainText("⚡");
+  await expect(page.getByTestId(`seat-${c}-clock`)).toContainText("Responding");
 
   // Enter on the active seat while a response is open does not pass (resolve first).
   await page.getByTestId(`seat-${b}`).focus();

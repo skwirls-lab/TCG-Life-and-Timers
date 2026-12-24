@@ -1,6 +1,6 @@
 "use client";
 /**
- * "End / reset" (GAME-010, LAY-011), shared by the toolbar strip and the center menu (MENU): a tap
+ * "End or reset" (GAME-010, LAY-011), shared by the toolbar strip and the center menu (MENU): a tap
  * opens the sheet that ends or resets the game; with the "hold" confirm style, holding it for a
  * second resets right away.
  */

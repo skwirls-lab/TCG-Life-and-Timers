@@ -5,6 +5,7 @@
   "timer.resolveFirst": "Resolve responses first",
   "timer.returnToMe": "Return",
   "timer.passBack": "Pass back",
+  "timer.passBackShort": "Back",
   "timer.respond": "Respond",
   "timer.overtime": "Overtime",
   "timer.flagged": "Flag",

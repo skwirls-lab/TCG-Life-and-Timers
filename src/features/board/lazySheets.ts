@@ -25,7 +25,7 @@ export const QuickCmdGrid = lazyComponent(() =>
 export const Pips = lazyComponent(() => import("./Pips").then((m) => m.Pips));
 /** The game menu's "Clock": turn a clock on or off, pause, change it. */
 export const ClockSheet = lazyComponent(() => import("./ClockSheet").then((m) => m.ClockSheet));
-/** The game menu's "End / reset". */
+/** The game menu's "End or reset". */
 export const EndGameSheet = lazyComponent(() =>
   import("./EndGameSheet").then((m) => m.EndGameSheet),
 );

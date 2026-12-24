@@ -1,6 +1,6 @@
 "use client";
 /**
- * "End / reset" in the game menu. Ending the game (time was called, somebody left, an agreed draw)
+ * "End or reset" in the game menu. Ending the game (time was called, somebody left, an agreed draw)
  * asks who won and goes on to the end-of-game screen; resetting starts the same game over
  * (GAME-010, GAME-014).
  */

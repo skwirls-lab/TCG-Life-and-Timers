@@ -1,7 +1,7 @@
 {
   "board.toolbar.label": "Game toolbar",
-  "board.toolbar.reset": "End the game or reset",
-  "board.toolbar.resetHold": "End the game or reset (hold to reset right away)",
+  "board.toolbar.reset": "End or reset the game",
+  "board.toolbar.resetHold": "End or reset the game (hold to reset right away)",
   "board.toolbar.players": "{count} players: change players or layout",
   "board.toolbar.history": "History",
   "board.toolbar.tools": "Dice & tools (hold for a shortcut)",
@@ -19,7 +19,7 @@
   "board.menu.status.start": "Clock ready: tap Start",
   "board.menu.status.off": "No clock in this game",
   "board.menu.status.ended": "Clock stopped",
-  "board.menu.item.reset": "End / reset",
+  "board.menu.item.reset": "End or reset",
   "board.menu.item.players": "{count} players",
   "board.menu.item.history": "History",
   "board.menu.item.tools": "Dice & tools",

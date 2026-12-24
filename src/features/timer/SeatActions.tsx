@@ -132,6 +132,7 @@ export function SeatActions({ index, seatId, rotation, view, buttons, w, h }: Pr
                 tone="respond"
                 box={box}
                 label={t("timer.passBack")}
+                short={t("timer.passBackShort")}
                 icon={Undo2}
                 onTap={act(() => dispatch({ type: "TIMER_PASS_BACK", seatId }))}
               />

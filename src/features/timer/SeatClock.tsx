@@ -137,7 +137,7 @@ export function ClockFrame({
 }
 
 /** Icons rather than ▶ and ⚡ as text: phones draw those as emoji, each with its own width. */
-const iconCls = "size-[0.52em] shrink-0 fill-current";
+const iconCls = "timer-beat size-[0.52em] shrink-0 fill-current";
 
 /** Rough width of a caption, px (11 px, bold capitals). */
 const captionWidth = (s: string) => s.length * 7.4;

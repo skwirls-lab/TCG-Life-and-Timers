@@ -94,7 +94,12 @@ function measure(page: Page): Promise<string[]> {
             problems.push(`${who}: "${el.textContent}" is cut off`);
           const rb = rect(btn);
           const re = rect(el);
-          if (re.l < rb.l - 1 || re.r > rb.r + 1 || re.t < rb.t - 3 || re.b > rb.b + 3)
+          // Across the line a font's box is taller than its letters.
+          const sideways =
+            q(`seat-${i}`)!.dataset.rotation! === "90" ||
+            q(`seat-${i}`)!.dataset.rotation! === "270";
+          const [dx, dy] = sideways ? [px * 0.25, 1] : [1, px * 0.25];
+          if (re.l < rb.l - dx || re.r > rb.r + dx || re.t < rb.t - dy || re.b > rb.b + dy)
             problems.push(`${who}: "${el.textContent}" leaves its button`);
         }
       }

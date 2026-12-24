@@ -139,8 +139,9 @@ test("seat Timer tab: remaining, adjust (logged as adjusted in history), set exa
       .map((e) => e.meta!.action),
   );
   expect(adjusted).toEqual(["adjust", "adjust", "set"]);
+  // The clocks run again as soon as the panel closes.
   await page.getByTestId("seat-menu-close").click();
-  await page.getByTestId("timer-resume").click();
+  expect((await timerState(page)).status).toBe("running");
   await menuTap(page, "toolbar-history");
   await expect(page.getByTestId("log-list")).toContainText("adjust");
 

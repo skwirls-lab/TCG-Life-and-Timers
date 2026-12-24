@@ -24,10 +24,11 @@ import { buzz, pauseForMenus, playTone } from "./actions";
 import { useTimerUi } from "./timerUi";
 
 export const TIMER_CSS = `
-@keyframes timer-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes timer-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.82); opacity: .6; } }
 @keyframes timer-flash { 0%,100% { opacity: 1; } 25%,75% { opacity: .35; } }
 @media (prefers-reduced-motion: no-preference) {
-  .timer-holder { animation: timer-pulse 1.6s ease-in-out infinite; }
+  /* The icon beats, not the digits: they have to be read from across the table. */
+  .timer-holder .timer-beat { animation: timer-pulse 1.6s ease-in-out infinite; }
   .timer-flash { animation: timer-flash .5s ease-in-out 3; }
   .timer-overtime { animation: timer-flash 1s ease-in-out infinite; }
   .timer-flash-loop { animation: timer-flash 1s ease-in-out infinite; }

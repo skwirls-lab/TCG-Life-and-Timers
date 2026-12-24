@@ -93,9 +93,11 @@ function parts(i: Input) {
   };
   for (const k of ["band", "label", "grid", "damageChip", "badges", "bar"] as const)
     if (l[k]) boxes[k] = l[k];
-  // The clock is centred in its line and only as wide as its digits.
+  // The clock is centred in its line; with its ▶ when there is room for that.
   if (l.band) {
-    const w = Math.min(l.band.w, l.clockPx * (i.clockChars > 5 ? 3.75 : 2.8) + 8);
+    const em = (i.clockChars > 5 ? 3.74 : 2.8) + (l.clockIcon ? 0.66 : 0);
+    const w = l.clockPx * em + (l.clockIcon ? 18 : 8);
+    if (w > l.band.w + 1.5) throw new Error(`clock ${w} wider than its line ${l.band.w}`);
     boxes.band = { ...l.band, x: l.band.x + (l.band.w - w) / 2, w };
   }
   return { l, boxes };

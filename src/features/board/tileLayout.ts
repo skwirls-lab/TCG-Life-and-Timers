@@ -368,7 +368,12 @@ function arrange(
   // --- badges
   let badges: Box | null = null;
   let badgeSlots = 0;
-  const chipFree = p.clockAt === "band" ? clockPx * em + 8 : 0;
+  const chipFree =
+    p.clockAt !== "band"
+      ? 0
+      : clockIcon
+        ? clockPx * (em + CLOCK_ICON_EM) + CLOCK_PAD * 2
+        : clockPx * em + 8;
   const chipW = Math.floor(clamp((bodyW - chipFree) / 2 - TILE_PAD - 4, CHIP_H, 48));
   // The clock's line runs between the chips, or between what sits in the corners.
   const bandX = chipLine ? TILE_PAD + chipW + 4 : cornered ? column : TILE_PAD;

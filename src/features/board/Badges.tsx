@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { GameIcon } from "@/components/icons/GameIcon";
 import { TapButton } from "@/components/ui/TapButton";
 import { t, tp } from "@/lib/i18n";
+import { cn } from "@/lib/ui/cn";
 import { useSeat } from "@/state/gameStore";
 import { useSetting } from "@/state/settingsStore";
 import { seatBadges, type BadgeView } from "./boardHelpers";
@@ -27,11 +28,13 @@ interface Props {
 
 export function Badges({ index, badges, box, slots, onOpen }: Props) {
   if (badges.length === 0 || slots < 1) return null;
-  // One place for several badges: the first one, with the count of the others beside it.
-  const shown = badges.length > slots ? badges.slice(0, Math.max(1, slots - 1)) : badges;
-  const more = badges.length - shown.length;
-  const folded = more > 0 && slots === 1;
   const small = box.w < 40;
+  // One place for several badges: the first one, with the count of the others beside it; on the
+  // smallest tiles only the count.
+  const keep = Math.max(small ? 0 : 1, slots - 1);
+  const shown = badges.length > slots ? badges.slice(0, keep) : badges;
+  const more = badges.length - shown.length;
+  const folded = more > 0 && slots === 1 && !small;
   const chip = (key: string, testId: string, label: string, body: React.ReactNode, id?: string) => (
     <TapButton
       key={key}
@@ -41,7 +44,12 @@ export function Badges({ index, badges, box, slots, onOpen }: Props) {
       className="relative flex h-[1.875rem] items-center justify-center rounded-full before:absolute before:-inset-x-1 before:inset-y-0 focus-visible:outline-2 focus-visible:outline-white"
       style={{ width: small ? box.w : 46 }}
     >
-      <span className="flex h-[1.625rem] max-w-full items-center justify-center gap-0.5 overflow-hidden rounded-full bg-black/65 px-1.5 text-sm font-bold tabular text-white">
+      <span
+        className={cn(
+          "flex h-[1.625rem] max-w-full items-center justify-center overflow-hidden rounded-full bg-black/65 font-bold tabular text-white",
+          small ? "w-full text-xs" : "gap-0.5 px-1.5 text-sm",
+        )}
+      >
         {body}
       </span>
     </TapButton>
@@ -59,8 +67,8 @@ export function Badges({ index, badges, box, slots, onOpen }: Props) {
           t("board.badge.label", { name: b.name, value: b.text }) +
             (folded ? `, ${tp("board.badge.more", more)}` : ""),
           <>
-            <GameIcon id={b.icon} size={15} className="shrink-0" />
-            {b.text && !(folded && small) && <span>{b.text}</span>}
+            <GameIcon id={b.icon} size={small ? 12 : 15} className="shrink-0" />
+            {b.text && <span>{b.text}</span>}
             {folded && <span className="text-xs text-white/85">+{more}</span>}
           </>,
           b.counterId,
