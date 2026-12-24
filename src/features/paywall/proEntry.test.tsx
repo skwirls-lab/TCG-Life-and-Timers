@@ -80,7 +80,7 @@ describe("launcher card", () => {
     expect(cardSnoozed(String(now + 5000), now)).toBe(false); // clock went backwards
   });
 
-  it("support copy while everything is free; Go Pro when the paywall is on; dismiss persists", () => {
+  it("support copy while everything is free; Upgrade to Pro when the paywall is on; dismiss persists", () => {
     setPro(false);
     render(<LauncherProCard />);
     act(() => vi.advanceTimersToNextFrame());
@@ -88,7 +88,7 @@ describe("launcher card", () => {
     expect(card.textContent).toContain("Support TCGTempo");
     expect(card.textContent).not.toMatch(/unlock|locked/i);
     act(() => useEntitlements.setState({ policy: "TIERED" }));
-    expect(card.textContent).toContain("Go Pro");
+    expect(card.textContent).toContain("Upgrade to Pro");
     fireEvent.click(screen.getByTestId("launcher-pro-dismiss"));
     expect(screen.queryByTestId("launcher-pro-card")).toBeNull();
     expect(Number(localStorage.getItem(PRO_CARD_DISMISS_KEY))).toBeGreaterThan(0);
@@ -112,10 +112,10 @@ describe("launcher card", () => {
 });
 
 describe("Settings card, Account section and You're Pro", () => {
-  it("Settings: Go Pro / Upgrade for free users, plan + Manage for Pro", async () => {
+  it("Settings: support, then Upgrade for free users, plan + Manage for Pro", async () => {
     setPro(false);
     render(<SettingsProCard />);
-    expect(screen.getByTestId("settings-pro-card").textContent).toContain("Go Pro");
+    expect(screen.getByTestId("settings-pro-card").textContent).toContain("Pro supports the app");
     act(() => useEntitlements.setState({ policy: "TIERED" }));
     expect(screen.getByTestId("settings-pro-card").textContent).toContain("Upgrade");
     setPro(true, monthly);
@@ -188,5 +188,39 @@ describe("Settings card, Account section and You're Pro", () => {
     setPro(true, { ...monthly, plan: "manual", currentPeriodEnd: null, source: "manual" });
     expect(screen.queryByTestId("pro-manage")).toBeNull();
     expect(screen.getByTestId("pro-pro-plan").textContent).toBe("Gift");
+  });
+
+  // Owner review 4.10
+  it("the offer: prices first, then five benefits; the comparison opens on demand", () => {
+    setPro(false);
+    const { container } = render(<PurchasePanel testId="pro" feature="historyFull" />);
+    const at = (id: string) => [...container.querySelectorAll("*")].indexOf(screen.getByTestId(id));
+    expect(at("pro-plan-monthly")).toBeLessThan(at("pro-benefits"));
+    expect(screen.getByTestId("pro-benefits").querySelectorAll("li")).toHaveLength(5);
+    expect(screen.getByTestId("pro-benefit-history").getAttribute("data-highlight")).toBe("1");
+    // Computed from the two prices ($1.99 and $14.99 without deployment config).
+    expect(screen.getByTestId("pro-saving").textContent).toBe("Save 37%");
+    expect(screen.getByTestId("pro-plan-yearly").textContent).toContain("about $1.25 a month");
+    expect(screen.queryByTestId("paywall-table")).toBeNull();
+    fireEvent.click(screen.getByTestId("pro-compare"));
+    expect(screen.getByTestId("paywall-table")).toBeTruthy();
+    expect(screen.getByTestId("pro-compare").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("no buy button for a Pro account, nor before it's known whether it is one", () => {
+    vi.stubEnv("NEXT_PUBLIC_USE_EMULATORS", "1"); // a deployment with accounts
+    try {
+      act(() => useProDetails.setState({ known: false }));
+      render(<PurchasePanel testId="pro" />);
+      expect(screen.getByTestId("pro-checking")).toBeTruthy();
+      expect(screen.queryByTestId("pro-buy-monthly")).toBeNull();
+      setPro(true, monthly);
+      expect(screen.getByTestId("pro-pro-state")).toBeTruthy();
+      expect(screen.queryByTestId("pro-buy-monthly")).toBeNull();
+      setPro(false);
+      expect(screen.getByTestId("pro-buy-monthly")).toBeTruthy();
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });

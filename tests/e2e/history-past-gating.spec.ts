@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 test("games: the most recent 5 are viewable, then the unlock row (HIST-007)", async ({ page }) => {
   await expect(page.getByTestId("game-card")).toHaveCount(5);
   await expect(page.getByTestId("games-more-locked")).toHaveText(
-    "21 older games are saved. See them with Pro",
+    "21 older games · See them with Pro",
   );
   await expectNoSeriousA11yViolations(page);
   // Upgrading reveals everything immediately.

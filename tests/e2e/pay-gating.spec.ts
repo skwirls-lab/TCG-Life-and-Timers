@@ -146,6 +146,7 @@ test.describe("paywall enabled (pw=1, free user)", () => {
     await expect(page.getByTestId("paywall")).toHaveCount(0);
     // and the comparison table lists art as free
     await page.goto("/pro");
+    await page.getByTestId("pro-compare").click();
     await expect(page.getByTestId("paywall-row-art")).toContainText("Included");
   });
 
@@ -154,17 +155,34 @@ test.describe("paywall enabled (pw=1, free user)", () => {
     await tiered(page, "/settings");
     await page.getByTestId("setting-players-control").selectOption("8");
     await expectPaywall(page, "players7to8");
-    await expect(page.getByTestId("paywall-row-players78")).toHaveAttribute("data-highlight", "1");
-    await expect(page.getByTestId("paywall-table").locator("tbody tr")).not.toHaveCount(0);
+    await expect(page.getByTestId("pro-benefit-bigTables")).toHaveAttribute("data-highlight", "1");
     // no cloud / Stripe config in this build: buttons disabled with the reason
     await expect(page.getByTestId("paywall-not-configured")).toBeVisible();
     await expect(page.getByTestId("paywall-buy-monthly")).toBeDisabled();
     await expect(page.getByTestId("paywall-plan-yearly")).toContainText("$14.99");
     await expect(page.getByTestId("paywall-plan-lifetime")).toContainText("$29.99");
+    // Computed from the two prices: $14.99 a year instead of 12 × $1.99.
+    await expect(page.getByTestId("paywall-saving")).toHaveText("Save 37%");
     await expectNoSeriousA11yViolations(page);
-    await page.getByTestId("paywall-see-all").click();
-    await expect(page).toHaveURL(/\/pro$/);
-    await expect(page.getByTestId("pro-status")).toHaveAttribute("data-policy", "TIERED");
+    // The full comparison opens on demand, with the tapped feature marked.
+    await expect(page.getByTestId("paywall-table")).toHaveCount(0);
+    await page.getByTestId("pro-compare").click();
+    await expect(page.getByTestId("paywall-row-players78")).toHaveAttribute("data-highlight", "1");
+    await expectNoSeriousA11yViolations(page);
+  });
+
+  // Owner review 4.10
+  test("/pro shows the prices without scrolling, then the five benefits", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 664 });
+    await tiered(page, "/pro");
+    const bottom = async (id: string) => {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      return box.y + box.height;
+    };
+    expect(await bottom("pro-plan-monthly")).toBeLessThan(664);
+    await expect(page.getByTestId("pro-benefits").getByRole("listitem")).toHaveCount(5);
+    expect(await bottom("pro-plan-lifetime")).toBeLessThan(await bottom("pro-benefits"));
+    await expect(page.getByTestId("pro-terms")).toContainText("Cancel any time");
   });
 });
 

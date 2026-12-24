@@ -4,7 +4,7 @@
  * hidden unless toggled); HIST-034 merge / rename / link to profile with Undo.
  */
 import { useEffect, useState } from "react";
-import { ChevronRight, MoreVertical, Skull, UserRound } from "lucide-react";
+import { ChevronRight, MoreVertical, Skull } from "lucide-react";
 import { Button, Sheet, Toggle, useSnackbar } from "@/components/ui";
 import { useHold } from "@/lib/hooks/useHold";
 import { t, tp } from "@/lib/i18n";
@@ -40,14 +40,13 @@ function PlayerRow({
     >
       <button
         type="button"
-        className="flex min-h-16 min-w-0 flex-1 select-none items-center gap-3 px-3 text-left"
+        className="flex min-h-16 min-w-0 flex-1 select-none items-center gap-3 pl-4 text-left"
         data-testid="player-open"
         {...hold}
         onClick={(e) => {
           if (e.detail === 0) onOpen();
         }}
       >
-        <UserRound size={22} aria-hidden className="shrink-0 text-fg-muted" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-lg" data-testid="player-name">
             {row.name}
