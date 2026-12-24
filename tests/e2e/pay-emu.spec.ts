@@ -129,7 +129,7 @@ test.describe("pay @emu", () => {
         await page.reload();
         await expect(page.getByTestId("setup")).toBeVisible();
         await expect.poll(() => isPro(page), { timeout: 15_000 }).toBe(true);
-        await page.getByTestId("setup-next").click();
+        // Setup reopens on the step it was on (Players).
         await page.getByTestId("setup-players-8").click();
         await expect(page.getByTestId("setup-players-8")).toHaveAttribute("aria-checked", "true");
         await expect(page.getByTestId("paywall")).toHaveCount(0);

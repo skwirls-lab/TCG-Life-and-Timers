@@ -3,6 +3,33 @@
 All notable changes to TCGTempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [1.4.0] - 2026-12-24
+
+### Quicker setup
+
+- Who's playing tonight? Tap your regulars' faces and they sit down with their usual deck.
+- Setup is quicker: one line per player, a small map of the table, and every step one tap away.
+- One-tap clocks: Casual 25 min, Fast 15 min, or a 50-minute round.
+- "Same as last game" now remembers names, commanders and decks you added on the board.
+- Presets have Save changes on every step, and a deleted deck can be undone.
+
+### At the table
+
+- Undo on "eliminated" now undoes exactly that, even if someone tapped since.
+- Hit 0 by mistake on your turn? Fix it within a minute and you keep your turn and clock.
+- Reloading keeps your last tap and brings the game back paused.
+- One Piece and Digimon: at 0 you're still in; the next hit loses.
+- Both players down is now a draw. Monarch and Initiative pass on when their holder is out.
+- New: Riftbound (1v1, free-for-all and 2v2).
+- Brawl starts at 30 life with three or more players; Yu-Gi-Oh! rounds are 50 minutes.
+
+### Fixed
+
+- On iPhone, "Start game" could stop responding and games could stop saving until you closed the app.
+- The phone's Back button goes one step back and no longer loses what you typed.
+- A win no longer goes to the wrong profile when someone else takes the seat.
+- "Update available" no longer appears on a first visit.
+
 ## [1.3.2] - 2026-12-24
 
 ### Your data

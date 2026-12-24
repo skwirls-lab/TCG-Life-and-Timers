@@ -77,6 +77,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
+        with:
+          functions: "true" # the build type-checks functions/ as well
       - name: Static export + bundle budget (G-BUILD)
         # out/ with the production .env; the budget is measured on the exported HTML
         run: npm run build && npm run check:bundle
@@ -117,6 +119,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup
         with:
+          functions: "true" # the build type-checks functions/ as well
           browsers: chromium
       - run: npm run build:test
       # Start a game, life totals, pass turn, resume, offline, paywall, on one phone size.
