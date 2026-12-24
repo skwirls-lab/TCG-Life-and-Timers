@@ -9,7 +9,7 @@
  * - A row missing locally counts as deleted only when the user deleted it (`deletedAt`). A row
  *   lost any other way is taken from the cloud again.
  * - Deletes are tombstones; a remote hard delete (document vanished after we had seen it) wins.
- * - Write-once collections (game records, SYNC-003) never push updates, only creates/tombstones.
+ * - Game records (SYNC-003) only ever change by a correction: `correct` keeps the rest as stored.
  */
 import { jsonEqual } from "./json";
 import type { CollectionSpec, JsonObject, SyncItem } from "./types";
@@ -36,7 +36,7 @@ export type Decision =
   /** Combined from both sides: store `item` locally and push it. */
   | { kind: "merge"; item: SyncItem; remote: SyncItem };
 
-export interface DecideOptions extends Pick<CollectionSpec, "writeOnce" | "noDeletes" | "merge"> {
+export interface DecideOptions extends Pick<CollectionSpec, "correct" | "noDeletes" | "merge"> {
   now: number;
   /** When the user deleted the (now missing) local row; undefined = they didn't. */
   deletedAt?: number;
@@ -58,11 +58,14 @@ export function sameDoc(a: Doc, b: Doc): boolean {
 
 export function decide(
   id: string,
-  local: SyncItem | undefined,
+  mine: SyncItem | undefined,
   remote: SyncItem | undefined,
   shadow: ShadowEntry | undefined,
   opts: DecideOptions,
 ): Decision {
+  const known = shadow && !shadow.deleted ? shadow.data : remote && !remote.deleted && remote.data;
+  const local =
+    mine && known && opts.correct ? { ...mine, data: opts.correct(mine.data, known) } : mine;
   const gone = !remote && shadow !== undefined && shadow.remote > 0;
   const r: SyncItem | undefined =
     remote ??
@@ -100,10 +103,7 @@ export function decide(
   const localIsNewer = !r || editedAt >= r.updatedAt;
 
   const push = (): Decision => {
-    if (local) {
-      if (opts.writeOnce && r) return { kind: "none", localChanged };
-      return { kind: "push", item: { ...local, deleted: false } };
-    }
+    if (local) return { kind: "push", item: { ...local, deleted: false } };
     if (!shadow || shadow.deleted) return { kind: "none", localChanged };
     if (r?.deleted) return { kind: "adopt", item: r };
     return {
@@ -112,7 +112,8 @@ export function decide(
         id,
         parent: shadow.parent,
         deleted: true,
-        data: opts.writeOnce && r ? r.data : shadow.data,
+        // The rules take a tombstone of a game only with the game as it is stored.
+        data: opts.correct && r ? r.data : shadow.data,
         updatedAt: opts.deletedAt ?? opts.now,
       },
     };
@@ -144,6 +145,5 @@ export function decide(
     return { kind: "adopt", item: r };
   }
   if (!local && r!.deleted) return gone ? applyRemote() : { kind: "adopt", item: r! };
-  if (opts.writeOnce && r && !r.deleted) return applyRemote();
   return localIsNewer ? push() : applyRemote();
 }

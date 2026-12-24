@@ -4,7 +4,7 @@
  * hidden unless toggled); HIST-034 merge / rename / link to profile with Undo.
  */
 import { useEffect, useState } from "react";
-import { ChevronRight, MoreVertical, Skull, UserRound } from "lucide-react";
+import { ChevronRight, MoreVertical, Skull } from "lucide-react";
 import { Button, Sheet, Toggle, useSnackbar } from "@/components/ui";
 import { useHold } from "@/lib/hooks/useHold";
 import { t, tp } from "@/lib/i18n";
@@ -19,7 +19,7 @@ import {
   type IdentityChange,
 } from "@/lib/records";
 import { playerDetail, playerRows, type IdentityRow, type StatsOptions } from "@/lib/stats";
-import { causeText, durationText, pctText } from "./format";
+import { causeText, durationText, pctText, wlText } from "./format";
 import { BackButton, BucketRow, Card, Empty, Locked, Section } from "./parts";
 
 function PlayerRow({
@@ -40,14 +40,13 @@ function PlayerRow({
     >
       <button
         type="button"
-        className="flex min-h-16 min-w-0 flex-1 select-none items-center gap-3 px-3 text-left"
+        className="flex min-h-16 min-w-0 flex-1 select-none items-center gap-3 pl-4 text-left"
         data-testid="player-open"
         {...hold}
         onClick={(e) => {
           if (e.detail === 0) onOpen();
         }}
       >
-        <UserRound size={22} aria-hidden className="shrink-0 text-fg-muted" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-lg" data-testid="player-name">
             {row.name}
@@ -55,7 +54,7 @@ function PlayerRow({
           <span className="truncate text-sm text-fg-muted">
             {tp("historyPast.players.games", row.games)} ·{" "}
             <span className="whitespace-nowrap" data-testid="player-wl">
-              {t("historyPast.players.wl", { wins: row.wins, losses: row.losses })}
+              {wlText(row)}
             </span>
           </span>
         </span>
@@ -282,9 +281,7 @@ export function PlayerDetailView({
           {d.row.name}
         </h2>
         <p className="text-fg-muted">
-          {tp("historyPast.players.games", d.row.games)} ·{" "}
-          {t("historyPast.players.wl", { wins: d.row.wins, losses: d.row.losses })} ·{" "}
-          {pctText(d.row.winPct)}
+          {tp("historyPast.players.games", d.row.games)} · {wlText(d.row)} · {pctText(d.row.winPct)}
         </p>
       </Card>
       <Locked allowed={allowed} testId="player-detail-locked">

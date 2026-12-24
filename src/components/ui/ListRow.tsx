@@ -44,10 +44,10 @@ export function ListRow({ icon, title, subtitle, control, onClick, testId, class
   );
 }
 
-export function SectionHeader({ title }: { title: string }) {
+export function SectionHeader({ title, dense }: { title: string; dense?: boolean }) {
   return (
-    <div className="mb-1 mt-6 flex items-center gap-4">
-      <h2 className="shrink-0 text-xl text-fg-muted">{title}</h2>
+    <div className={cn("flex items-center gap-4", dense ? "mt-3" : "mb-1 mt-6")}>
+      <h2 className={cn("shrink-0 text-fg-muted", dense ? "text-lg" : "text-xl")}>{title}</h2>
       <span aria-hidden className="h-px flex-1 bg-border" />
     </div>
   );

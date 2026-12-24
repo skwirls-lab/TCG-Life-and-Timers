@@ -4,6 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { menuTap } from "./support/menu";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { gotoClockBoard, storedTimer, timerState } from "./support/timer";
+import { openAdvanced } from "./support/settings";
 
 async function config(page: Page) {
   return page.evaluate(() => window.__tcg!.getState().session!.game.timer.config);
@@ -28,13 +29,13 @@ test("section C: rows follow the mode and change the game's timer config", async
   await expect(page.getByTestId("setting-timer.step")).toContainText("Increment per pass");
   await expect(page.getByTestId("setting-timer.perTurn")).toHaveCount(0);
 
-  await page.getByTestId("setting-timer.bank-control-15").click();
+  await page.getByTestId("setting-timer.bank-control").selectOption("15");
   expect((await config(page)).bankMs).toBe(15 * 60_000);
-  await page.getByTestId("setting-timer.step-control-10").click();
+  await page.getByTestId("setting-timer.step-control").selectOption("10");
   expect((await config(page)).incrementMs).toBe(10_000);
 
   // Custom time per player (h:mm on the keypad).
-  await page.getByTestId("setting-timer.bank-control-custom").click();
+  await page.getByTestId("setting-timer.bank-control").selectOption("custom");
   const pad = page.getByTestId("timer-custom-keypad");
   for (const d of "130") await pad.getByRole("button", { name: d, exact: true }).click();
   await page.getByTestId("timer-custom-keypad-submit").click();
@@ -42,8 +43,9 @@ test("section C: rows follow the mode and change the game's timer config", async
   await expect(page.getByTestId("setting-timer.bank")).toContainText("1h 30m");
 
   await page.getByTestId("setting-timer.timeoutAction-control").selectOption("addOnce");
+  await openAdvanced(page);
   await expect(page.getByTestId("setting-timer.grace")).toContainText("Extra time amount");
-  await page.getByTestId("setting-timer.grace-control-120000").click();
+  await page.getByTestId("setting-timer.grace-control").selectOption("120000");
   expect((await config(page)).addOnceMs).toBe(120_000);
 
   await page.getByTestId("setting-timer.match-control").selectOption("50");
@@ -88,6 +90,7 @@ test("changing the mode mid-game asks to restart the clocks", async ({ page }) =
   await page.getByTestId("timer-restart-cancel").click();
   expect((await config(page)).mode).toBe("bank");
   // A runtime option applies without a restart.
+  await openAdvanced(page);
   await page.getByTestId("setting-timer.passMode-control").selectOption("hold");
   await expect(page.getByTestId("timer-restart-confirm")).toHaveCount(0);
   expect((await config(page)).passMode).toBe("hold");
@@ -173,8 +176,9 @@ test("bank + delay: the delay applies at turn start; responding and returns are 
   const c0 = await config(page);
   expect(c0.respondDelayMs ?? 0).toBe(0);
   expect(c0.returnDelayMs ?? 0).toBe(0);
-  await page.getByTestId("setting-timer.respondDelay-control-3").click();
-  await page.getByTestId("setting-timer.returnDelay-control-2").click();
+  await openAdvanced(page);
+  await page.getByTestId("setting-timer.respondDelay-control").selectOption("3");
+  await page.getByTestId("setting-timer.returnDelay-control").selectOption("2");
   const c1 = await config(page);
   expect(c1.respondDelayMs).toBe(3000);
   expect(c1.returnDelayMs).toBe(2000);

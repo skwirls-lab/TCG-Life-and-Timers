@@ -29,6 +29,7 @@ import { AccountProSection } from "@/features/paywall/AccountProSection";
 import { RestorePurchases } from "@/features/paywall/RestorePurchases";
 import { MergePrompt } from "./MergePrompt";
 import { CheckRow, RemovalNotes, RemoveData, useUnsavedData } from "./RemoveData";
+import { RestoreBackup } from "./RestoreBackup";
 
 /** Settings links straight to an action: /account#remove-data, /account#delete-account. */
 type Target = "remove-data" | "delete-account" | null;
@@ -349,7 +350,10 @@ function DataSection({ guest, target }: { guest: boolean; target: Target }) {
   const [msg, setMsg] = useState<string | null>(null);
   return (
     <>
-      <SectionHeader title={t("account.section.data")} />
+      {/* /account#backup: Settings → Backup */}
+      <div id="backup" className="scroll-mt-14">
+        <SectionHeader title={t("account.section.data")} />
+      </div>
       <ListRow
         icon={<Download aria-hidden size={22} />}
         title={t("account.export")}
@@ -362,6 +366,7 @@ function DataSection({ guest, target }: { guest: boolean; target: Target }) {
           );
         }}
       />
+      <RestoreBackup />
       <RemoveData key={target} startOpen={target === "remove-data"} />
       {guest && (
         <ListRow

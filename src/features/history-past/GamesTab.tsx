@@ -1,5 +1,5 @@
 "use client";
-/** HIST-020 Games list (+ HIST-007 free view limit row). */
+/** HIST-020 Games list (+ the HIST-007 row for games the free plan keeps but doesn't open). */
 import { Clock, Lock, Trophy, Users } from "lucide-react";
 import Link from "next/link";
 import type { GameRecord } from "@/lib/records";
@@ -12,18 +12,16 @@ import { dateText, durationText, outcomeText, winnerPlayers } from "./format";
 interface Props {
   records: GameRecord[];
   numbers: Map<string, number>;
-  /** HIST-007: how many are viewable (Infinity for Pro / all-free). */
-  limit: number;
+  /** HIST-007: how many more match but need Pro. */
+  locked: number;
   onOpen: (id: string) => void;
 }
 
-export function GamesTab({ records, numbers, limit, onOpen }: Props) {
-  const shown = records.slice(0, limit);
-  const more = records.length - shown.length;
+export function GamesTab({ records, numbers, locked, onOpen }: Props) {
   return (
     <div className="mt-3" data-testid="past-games-list">
       <ul className="flex flex-col gap-2">
-        {shown.map((r) => {
+        {records.map((r) => {
           const winners = winnerPlayers(r);
           const accent = winners[0]?.color;
           const n = numbers.get(r.id) ?? 0;
@@ -85,7 +83,7 @@ export function GamesTab({ records, numbers, limit, onOpen }: Props) {
             </li>
           );
         })}
-        {more > 0 && (
+        {locked > 0 && (
           <li>
             <Link
               href="/pro"
@@ -93,7 +91,7 @@ export function GamesTab({ records, numbers, limit, onOpen }: Props) {
               data-testid="games-more-locked"
             >
               <Lock size={16} aria-hidden />
-              {tp("historyPast.moreLocked", more)}
+              {tp("historyPast.moreLocked", locked)}
             </Link>
           </li>
         )}

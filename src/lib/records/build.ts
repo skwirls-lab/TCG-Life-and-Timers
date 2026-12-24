@@ -18,6 +18,7 @@ import {
 import { activeTime } from "./activity";
 import { encodeLog, type EncodeOptions } from "./compress";
 import { identityOf } from "./identity";
+import { syncSeats } from "./seats";
 import {
   RECORD_SCHEMA_VERSION,
   type CauseKind,
@@ -27,12 +28,9 @@ import {
   type RecordElimination,
   type RecordOutcome,
   type RecordPlayer,
-  type RecordSeat,
   type WinnerDecision,
 } from "./types";
 
-const SEAT_NAME_MAX = 40;
-const DECK_NAME_MAX = 60;
 const GAME_NAME_MAX = 60;
 /** The table (and a synced record) has at most 8 players. */
 const MAX_PLAYERS = 8;
@@ -197,36 +195,25 @@ export function resolveOutcome(
 }
 
 /**
- * Places: winners 1; eliminated seats from the bottom (first out = last); draws share 1 — with
- * nobody left standing, the last two out drew.
+ * Places: winners 1; eliminated seats from the bottom (first out = last). A draw is shared by
+ * whoever is still in, and by at least two: with nobody left the last two out, with one left that
+ * one and the last out. (Two first places without a winner is how a synced record says "draw".)
  */
 export function assignPlaces(players: RecordPlayer[], outcome: RecordOutcome): RecordPlayer[] {
   const n = players.length;
   const winners = players.filter((p) => p.winner).length;
-  const nobodyLeft = n > 0 && players.every((p) => p.eliminatedOrder !== undefined);
-  const lastOut = Math.max(0, ...players.map((p) => p.eliminatedOrder ?? 0));
-  const drew = (p: RecordPlayer) =>
-    outcome === "draw" && nobodyLeft && (p.eliminatedOrder ?? 0) >= lastOut - 1;
+  const longest = [...players].sort(
+    (a, b) => (b.eliminatedOrder ?? Infinity) - (a.eliminatedOrder ?? Infinity) || 0,
+  );
+  const alive = players.filter((p) => p.eliminatedOrder === undefined).length;
+  const drew = new Set(outcome === "draw" ? longest.slice(0, Math.max(2, alive)) : []);
   return players.map((p) => {
     const { place: _old, ...rest } = p;
     let place: number | undefined;
-    if (p.winner || drew(p)) place = 1;
+    if (p.winner || drew.has(p)) place = 1;
     else if (p.eliminatedOrder !== undefined) place = Math.max(1, n - p.eliminatedOrder + 1);
     else if (winners > 0) place = winners + 1;
-    else if (outcome === "draw") place = 1;
     return place !== undefined ? { ...rest, place } : rest;
-  });
-}
-
-/** The D-013 seats array derived from the players. */
-export function syncSeats(players: readonly RecordPlayer[]): RecordSeat[] {
-  return players.map((p) => {
-    const s: RecordSeat = { name: p.name.slice(0, SEAT_NAME_MAX), winner: p.winner };
-    if (p.profileId) s.profileId = p.profileId;
-    if (p.deckId) s.deckId = p.deckId;
-    if (p.deckName) s.deckName = p.deckName.slice(0, DECK_NAME_MAX);
-    if (p.place !== undefined) s.place = p.place;
-    return s;
   });
 }
 

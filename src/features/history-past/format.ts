@@ -20,6 +20,21 @@ export function pctText(p: number | null | undefined): string {
   return t("historyPast.players.pct", { pct: Math.round(p * 100) });
 }
 
+/** "3 W · 2 L", with the draws when there are any. */
+export function wlText({
+  wins,
+  losses,
+  draws,
+}: {
+  wins: number;
+  losses: number;
+  draws: number;
+}): string {
+  return draws > 0
+    ? t("historyPast.players.wld", { wins, losses, draws })
+    : t("historyPast.players.wl", { wins, losses });
+}
+
 export function dateText(at: number, locale = "en-US"): string {
   return new Date(at).toLocaleString(locale, {
     month: "short",

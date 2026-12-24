@@ -75,6 +75,17 @@ describe("B-4 paywall enabled — Pro-only cloud features are enforced server-si
     await assertSucceeds(setDoc(doc(pro().firestore(), "users/proUser/games/g1"), valid.game()));
   });
 
+  it("correcting a stored game is Pro as well; deleting it never is", async () => {
+    await admin("users/freeUser/games/g1", { ...valid.game(), updatedAt: new Date() });
+    const ref = doc(free().firestore(), "users/freeUser/games/g1");
+    const seats = [{ name: "Bob", winner: true }];
+    await assertFails(setDoc(ref, { ...valid.game(), seats }));
+    await assertSucceeds(setDoc(ref, { ...valid.game(), deleted: true }));
+    const mine = doc(pro().firestore(), "users/proUser/games/g1");
+    await assertSucceeds(setDoc(mine, valid.game()));
+    await assertSucceeds(setDoc(mine, { ...valid.game(), seats }));
+  });
+
   it("a revoked entitlement (pro: false) no longer syncs history", async () => {
     await admin("users/proUser/private/entitlements", { pro: false, source: "none" });
     await assertFails(setDoc(doc(pro().firestore(), "users/proUser/games/g2"), valid.game()));
@@ -226,7 +237,7 @@ describe("B-5 share payloads must be preset exports; image filter is case-insens
   });
 });
 
-describe("B-9 write-once game records (SYNC-003)", () => {
+describe("B-9 deleted game records (SYNC-003)", () => {
   it("a tombstoned record cannot be resurrected (deleted true -> false)", async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), "users/freeUser/games/g1"), {

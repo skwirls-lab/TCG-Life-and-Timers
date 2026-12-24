@@ -3,15 +3,18 @@
  *
  * - `saveRecord` is write-once: an existing id is kept unless `replace` is set (D-013/D-053).
  * - Soft cap (HIST-007): beyond RECORD_SOFT_CAP the oldest records are compacted (log dropped).
- * - Edits (winner / names / deck) bump `updatedAt` and set `edited`; they stay local (write-once
- *   sync never pushes updates).
+ * - Edits (winner / names / deck) bump `updatedAt` and set `edited`. They reach the other devices
+ *   through the record's seats and, for commanders, its snapshot (SYNC-003, src/lib/sync).
  */
 import { getDb, normalizeName, type StoredRecord, type TcgDb } from "@/lib/db/db";
 import { deleteByUser } from "@/lib/db/deletions";
-import { assignPlaces, buildRecord, syncSeats } from "./build";
-import { decodeLog } from "./compress";
+import { sameProfileName } from "@/lib/profiles/link";
+import { assignPlaces, buildRecord } from "./build";
+import { decodeLog, encodeLog } from "./compress";
+import { correctedGame } from "./corrected";
 import { hydrateRecord } from "./hydrate";
 import { NAME_PREFIX, PROFILE_PREFIX, identityOf } from "./identity";
+import { syncSeats, withSeats } from "./seats";
 import { RECORD_SOFT_CAP, type GameRecord, type RecordOutcome, type RecordPlayer } from "./types";
 
 export interface RepoOptions {
@@ -85,7 +88,8 @@ export async function enforceCap(opts: RepoOptions & { cap?: number } = {}): Pro
 
 /**
  * Records that arrived from another device carry only the sync fields. When the snapshot log is
- * present, rebuild the local detail from it (keeping the synced winners / times) and store it.
+ * present, rebuild the local detail from it and store it. Who played, what and who won comes from
+ * the synced seats: they may have been corrected after the game.
  */
 export async function enrichPartial(record: GameRecord, opts?: RepoOptions): Promise<GameRecord> {
   if (!record.partial || !record.log) return record;
@@ -99,13 +103,15 @@ export async function enrichPartial(record: GameRecord, opts?: RepoOptions): Pro
     decision: winners.length ? { kind: "winners", seatIds: winners } : { kind: "auto" },
   });
   const out: GameRecord = {
-    ...rebuilt,
+    ...withSeats(rebuilt, record.seats),
+    seats: record.seats,
     startedAt: record.startedAt,
     endedAt: record.endedAt,
     durationMs: record.durationMs,
     createdAt: record.createdAt,
     updatedAt: record.updatedAt,
     log: record.log,
+    ...(record.edited ? { edited: true } : {}),
   };
   await dbOf(opts).records.put(toRow(out));
   return out;
@@ -119,10 +125,15 @@ export interface RecordEdit {
   /** New winners (seat ids); [] with outcome 'draw' / 'none'. */
   winners?: string[];
   outcome?: RecordOutcome;
-  /** seatId → name */
+  /**
+   * seatId → name. Another name is another person (the rule of `lib/profiles/link`): the game then
+   * leaves the profile and its deck, unless `profiles` / `decks` say who it was.
+   */
   names?: Record<string, string>;
   /** seatId → deck (undefined fields clear) */
   decks?: Record<string, { deckId?: string; deckName?: string }>;
+  /** seatId → commanders */
+  commanders?: Record<string, string[]>;
   /** seatId → profile id (null unlinks) */
   profiles?: Record<string, string | null>;
 }
@@ -154,10 +165,18 @@ export function applyEdit(r: GameRecord, edit: RecordEdit, now: number): GameRec
         if (idx >= 0) q.eliminatedOrder = idx + 1;
       }
     }
-    const name = edit.names?.[p.seatId];
-    if (name !== undefined && name.trim()) {
-      q.name = name.trim();
-      if (!q.profileId) q.identity = identityOf(q);
+    const name = edit.names?.[p.seatId]?.trim().replace(/\s+/g, " ");
+    if (name) {
+      q.name = name;
+      if (!sameProfileName(p.name, name)) {
+        const { profileId: _p, deckId: _d, ...rest } = q;
+        q = rest;
+      }
+    }
+    if (edit.profiles && p.seatId in edit.profiles) {
+      const pid = edit.profiles[p.seatId];
+      const { profileId: _p, ...rest } = q;
+      q = pid ? { ...rest, profileId: pid } : rest;
     }
     const deck = edit.decks?.[p.seatId];
     if (deck) {
@@ -166,12 +185,10 @@ export function applyEdit(r: GameRecord, edit: RecordEdit, now: number): GameRec
       if (deck.deckId) q.deckId = deck.deckId;
       if (deck.deckName?.trim()) q.deckName = deck.deckName.trim();
     }
-    if (edit.profiles && p.seatId in edit.profiles) {
-      const pid = edit.profiles[p.seatId];
-      const { profileId: _p, ...rest } = q;
-      q = pid ? { ...rest, profileId: pid } : rest;
-      q.identity = identityOf(q);
-    }
+    const commanders = edit.commanders?.[p.seatId];
+    if (commanders) q.commanders = commanders.map((c) => c.trim()).filter(Boolean);
+    // A merged identity (HIST-034) stays while neither the name nor the profile changed.
+    if (q.profileId !== p.profileId || !sameProfileName(p.name, q.name)) q.identity = identityOf(q);
     return q;
   });
   if (edit.winners) {
@@ -191,6 +208,14 @@ export async function updateRecord(
   const row = await db.records.get(id);
   if (!row) return undefined;
   const next = applyEdit(hydrateRecord(row), edit, nowOf(opts));
+  // The snapshot gets the right players too: a rematch and the event log use it, and it is where
+  // the other devices find the commanders.
+  const game = await decodeLog(next.log);
+  if (game) {
+    const { log, truncated } = await encodeLog(correctedGame(game, next));
+    if (log !== undefined) next.log = log;
+    if (truncated) next.logTruncated = true;
+  }
   await db.records.put(toRow(next));
   return next;
 }

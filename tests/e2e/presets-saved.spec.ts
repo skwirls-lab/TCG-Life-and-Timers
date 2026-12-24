@@ -413,10 +413,7 @@ test.describe("paywall enabled (pw=1, free user)", () => {
       "data-feature",
       "savedSetupsUnlimited",
     );
-    await expect(page.getByTestId("paywall-row-savedSetups")).toHaveAttribute(
-      "data-highlight",
-      "1",
-    );
+    await expect(page.getByTestId("pro-benefit-players")).toHaveAttribute("data-highlight", "1");
     await expect(page.getByTestId("setup-save-sheet")).toHaveCount(0);
     await page.getByTestId("paywall-close").click();
     await expect(page.getByTestId("paywall")).toHaveCount(0);
@@ -523,6 +520,7 @@ test("terminology: no 'custom preset' wording on settings, the builder, the pick
   await page.goto("/builder");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Custom game types");
   await page.goto("/pro");
+  await page.getByTestId("pro-compare").click();
   await expect(page.getByTestId("paywall-row-presets")).toContainText("Custom game types");
   await expect(page.getByTestId("paywall-row-savedSetups")).toContainText("Presets");
 });

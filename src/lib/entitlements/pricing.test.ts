@@ -10,6 +10,8 @@ import {
   readPlans,
   salesStatus,
   withEmulatorTestPrices,
+  yearlySaving,
+  type Plan,
 } from "./pricing";
 
 afterEach(() => vi.unstubAllEnvs());
@@ -82,5 +84,26 @@ describe("plansToShow", () => {
       ["yearly", "$19.99"],
     ]);
     expect(plansToShow(readPlans({})).map((p) => p.id)).toEqual(["monthly", "yearly", "lifetime"]);
+  });
+});
+
+describe("yearlySaving", () => {
+  const plans = (monthly: string, yearly: string): Plan[] => [
+    { id: "monthly", priceId: "price_m", display: monthly, mode: "subscription" },
+    { id: "yearly", priceId: "price_y", display: yearly, mode: "subscription" },
+  ];
+
+  it("comes from the two prices", () => {
+    expect(yearlySaving(plans("$1.99", "$19.99"))).toEqual({ percent: 16, perMonth: "$1.67" });
+    expect(yearlySaving(plans("$1.99", "$14.99"))).toEqual({ percent: 37, perMonth: "$1.25" });
+    expect(yearlySaving(plans("2,49 €", "24,99 €"))).toEqual({ percent: 16, perMonth: "2,08 €" });
+    expect(yearlySaving(plans("$2", "$18"))).toEqual({ percent: 25, perMonth: "$2" });
+  });
+
+  it("says nothing when there is no saving or nothing to compare", () => {
+    expect(yearlySaving(plans("$1", "$12"))).toBeNull();
+    expect(yearlySaving(plans("$1.99", "€14.99"))).toBeNull();
+    expect(yearlySaving(plans("free", "$14.99"))).toBeNull();
+    expect(yearlySaving(plans("$1.99", "$14.99").slice(0, 1))).toBeNull();
   });
 });

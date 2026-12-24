@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/historyPast";
 import { cn } from "@/lib/ui/cn";
 import type { Bucket } from "@/lib/stats";
-import { pctText } from "./format";
+import { pctText, wlText } from "./format";
 
 export function Section({
   title,
@@ -79,7 +79,8 @@ export function Locked({
   if (allowed) return <>{children}</>;
   return (
     <div
-      className="relative mt-2 overflow-hidden rounded-2xl"
+      // Not longer than a screen, so what it takes to unlock it is always in sight.
+      className="relative mt-2 max-h-96 overflow-hidden rounded-2xl"
       data-testid={testId}
       data-locked="true"
     >
@@ -102,9 +103,7 @@ export function BucketRow({ b, label }: { b: Bucket; label?: string }) {
     <li className="flex min-h-12 flex-col justify-center gap-1 py-1" data-testid="bucket-row">
       <div className="flex items-center gap-2">
         <span className="min-w-0 flex-1 truncate">{label ?? b.label}</span>
-        <span className="tabular text-fg-muted">
-          {t("historyPast.players.wl", { wins: b.wins, losses: b.losses })}
-        </span>
+        <span className="tabular text-fg-muted">{wlText(b)}</span>
         <span className="w-12 text-right font-semibold tabular" data-testid="bucket-pct">
           {pctText(b.winPct)}
         </span>

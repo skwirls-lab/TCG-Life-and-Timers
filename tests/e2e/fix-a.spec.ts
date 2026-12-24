@@ -8,6 +8,7 @@ import { version } from "../../package.json";
 import { expect, test, type Page } from "@playwright/test";
 import { menuTap, openMenu } from "./support/menu";
 import { T0 } from "./support/timer";
+import { openAdvanced } from "./support/settings";
 
 const NAMES = "Conner,Josh,JP,Bethany,Ann,Bo";
 const play = (q: string) => `/play?seed=7&names=${NAMES}&s.hideSystemBars=0&${q}`;
@@ -366,6 +367,7 @@ test.describe("A-11 copy", () => {
       const c = await caches.open("scryfall-images");
       await c.put("https://cards.scryfall.io/x.jpg", new Response(new Uint8Array(4096)));
     });
+    await openAdvanced(page);
     await page.getByTestId("setting-clearImageCache-control").click();
     await expect(page.getByTestId("image-cache-size")).toHaveText("Cached art: 4 KB");
     await page.getByTestId("image-cache-confirm").click();

@@ -1,9 +1,10 @@
 // @req ARCH-007 @req SYNC-002 @req SYNC-003 @req SYNC-004
 import { describe, expect, it } from "vitest";
+import { correctedRecord } from "./mappers";
 import { createSyncEngine, isTransientError, kvKeys, readShadows, type SyncEngine } from "./engine";
 import { MemoryKv, MemoryLocal, MemoryNetwork, MemoryRemote } from "./memory";
 import { describeSyncStatus } from "./status";
-import type { SyncStatus } from "./types";
+import type { CollectionSpec, JsonObject, SyncStatus } from "./types";
 
 interface Device {
   local: MemoryLocal;
@@ -17,7 +18,7 @@ interface Device {
 function device(
   remote: MemoryRemote,
   opts: {
-    writeOnce?: boolean;
+    correct?: CollectionSpec["correct"];
     noDeletes?: boolean;
     kv?: MemoryKv;
     local?: MemoryLocal;
@@ -33,7 +34,7 @@ function device(
   const engine = createSyncEngine({
     scope: "u1",
     collections: [
-      { name: "profiles", local, remote, writeOnce: opts.writeOnce, noDeletes: opts.noDeletes },
+      { name: "profiles", local, remote, correct: opts.correct, noDeletes: opts.noDeletes },
     ],
     kv,
     network: net,
@@ -46,11 +47,19 @@ function device(
   return { local, kv, net, engine, statuses, logs };
 }
 
+/** Documents that never change once they are stored. */
+const asStored: CollectionSpec["correct"] = (_local, known) => known;
+
 const item = (id: string, name: string, updatedAt: number) => ({
   id,
   updatedAt,
   data: { name },
 });
+
+const start = async (d: Device) => {
+  await d.engine.start();
+  await d.engine.whenIdle();
+};
 
 describe("sync engine", () => {
   // @req SYNC-002
@@ -316,9 +325,9 @@ describe("sync engine", () => {
   });
 
   // @req SYNC-003
-  it("write-once collections push creates and tombstones but never updates", async () => {
+  it("documents that stay as stored: creates and tombstones are pushed, other changes aren't", async () => {
     const remote = new MemoryRemote();
-    const a = device(remote, { writeOnce: true });
+    const a = device(remote, { correct: asStored });
     await a.engine.start();
     a.local.put(item("g1", "game", 1));
     await a.engine.whenIdle();
@@ -329,16 +338,68 @@ describe("sync engine", () => {
     a.local.remove("g1");
     await a.engine.whenIdle();
     expect(remote.docs.get("g1")).toMatchObject({ deleted: true, data: { name: "game" } });
-
-    // A differing local copy of a remote record is replaced by the immutable remote one.
-    remote.serverWrite({ id: "g2", deleted: false, data: { name: "cloud" } });
-    await a.engine.whenIdle();
     a.engine.stop();
-    const b = device(remote, { writeOnce: true });
-    b.local.put(item("g2", "local", 9_999_999_999));
-    await b.engine.start();
+  });
+
+  // @req SYNC-003
+  it("a correction reaches the other device; the rest of the document stays as stored", async () => {
+    const remote = new MemoryRemote();
+    const correct = correctedRecord;
+    const game = (name: string, updatedAt: number, over: JsonObject = {}) => ({
+      id: "g1",
+      updatedAt,
+      data: { durationMs: 60, log: "L", seats: [{ name, winner: true }], ...over },
+    });
+    const a = device(remote, { correct });
+    const b = device(remote, { correct });
+    a.local.put(game("Dana", 10));
+    await start(a);
+    await start(b);
+    expect(b.local.rows.get("g1")?.data).toMatchObject({ log: "L" });
+
+    // Dropping the snapshot of an old game, or counting its time anew, is no correction.
+    a.local.put({
+      id: "g1",
+      updatedAt: 10,
+      data: { durationMs: 1, seats: [{ name: "Dana", winner: true }] },
+    });
+    await a.engine.whenIdle();
+    expect(remote.writes).toHaveLength(1);
+
+    a.local.put(game("Bob", 2_000_000, { durationMs: 1, log: "L2" }));
+    await a.engine.whenIdle();
     await b.engine.whenIdle();
-    expect(b.local.rows.get("g2")?.data).toEqual({ name: "cloud" });
+    const corrected = { durationMs: 60, log: "L2", seats: [{ name: "Bob", winner: true }] };
+    expect(remote.docs.get("g1")?.data).toEqual(corrected);
+    expect(b.local.rows.get("g1")?.data).toEqual(corrected);
+    // A device without the snapshot corrects the seats and leaves the cloud's snapshot alone.
+    b.local.put({
+      id: "g1",
+      updatedAt: 4_900_000,
+      data: { durationMs: 60, seats: [{ name: "Kim", winner: true }] },
+    });
+    await b.engine.whenIdle();
+    await a.engine.whenIdle();
+    expect(remote.docs.get("g1")?.data).toEqual({
+      ...corrected,
+      seats: [{ name: "Kim", winner: true }],
+    });
+    expect(a.local.rows.get("g1")?.data).toMatchObject({ seats: [{ name: "Kim", winner: true }] });
+    a.engine.stop();
+    b.engine.stop();
+  });
+
+  // @req SYNC-003
+  it("a device that knew nothing of a correction doesn't undo it", async () => {
+    const remote = new MemoryRemote();
+    const seats = (name: string) => ({ seats: [{ name, winner: true }] });
+    remote.serverWrite({ id: "g1", deleted: false, data: seats("Bob"), updatedAt: 3_000_000 });
+    // Signed in again: the same game as it was played, without a sync state.
+    const b = device(remote, { correct: correctedRecord });
+    b.local.put({ id: "g1", updatedAt: 1_000_000, data: seats("Dana") });
+    await start(b);
+    expect(b.local.rows.get("g1")?.data).toEqual(seats("Bob"));
+    expect(remote.writes).toHaveLength(0);
     b.engine.stop();
   });
 
@@ -406,11 +467,6 @@ describe("sync engine", () => {
 /** Several devices or restarts of one device, over one cloud. */
 describe("the cloud copy survives", () => {
   const MIN = 60_000;
-  const start = async (d: Device) => {
-    await d.engine.start();
-    await d.engine.whenIdle();
-  };
-
   // @req SYNC-002
   it("a table that was cleared is downloaded again, never deleted from the cloud", async () => {
     const remote = new MemoryRemote();
@@ -643,7 +699,7 @@ describe("the cloud copy survives", () => {
     };
     remote.failWith = denied;
     for (let n = 1; n <= 7; n++) {
-      const d = device(remote, { kv, local, writeOnce: true });
+      const d = device(remote, { kv, local, correct: asStored });
       await start(d);
       await d.engine.reconcileAll();
       await d.engine.whenIdle();
@@ -651,7 +707,7 @@ describe("the cloud copy survives", () => {
       d.engine.stop();
     }
     remote.failWith = null;
-    const c = device(remote, { kv, local, writeOnce: true });
+    const c = device(remote, { kv, local, correct: asStored });
     await start(c);
     expect(remote.docs.has("g1")).toBe(false);
     await c.engine.retryRefused("profiles");
@@ -664,7 +720,7 @@ describe("the cloud copy survives", () => {
   it("stops asking after a few refusals in a row", async () => {
     const remote = new MemoryRemote();
     remote.failWith = Object.assign(new Error("denied"), { code: "permission-denied" });
-    const a = device(remote, { writeOnce: true });
+    const a = device(remote, { correct: asStored });
     for (let i = 0; i < 40; i++) a.local.put(item(`g${i}`, `game ${i}`, 10));
     await start(a);
     expect(a.logs.filter((l) => l.includes("rejected"))).toHaveLength(5);
@@ -718,7 +774,7 @@ describe("the cloud copy survives", () => {
   it("a collection can join and leave while the engine runs", async () => {
     const remote = new MemoryRemote();
     const a = device(new MemoryRemote());
-    const games = { name: "records", local: new MemoryLocal(), remote, writeOnce: true };
+    const games = { name: "records", local: new MemoryLocal(), remote, correct: asStored };
     games.local.put(item("mine", "local game", 10));
     remote.serverWrite({ id: "theirs", deleted: false, data: { name: "cloud game" } });
     await start(a);
@@ -796,7 +852,7 @@ describe("saved sync state", () => {
   it("uploading history writes each game a constant number of times", async () => {
     const remote = new MemoryRemote();
     const kv = new CountingKv();
-    const a = device(remote, { kv, writeOnce: true });
+    const a = device(remote, { kv, correct: asStored });
     const games = 60;
     const log = "x".repeat(10_000);
     for (let i = 0; i < games; i++)

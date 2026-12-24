@@ -34,8 +34,14 @@ test.describe("Past Games with the 26 stats fixtures", () => {
     // HIST-035: edit the winner and a deck name.
     await page.getByTestId("past-edit").click();
     await page.getByTestId("edit-winner-d1-s2").click();
-    await page.getByTestId("edit-deck-2").fill("Kaalia Combo");
     await expectNoSeriousA11yViolations(page);
+    await page.getByTestId("edit-seat-2").click();
+    await expect(page.getByTestId("edit-seat")).toBeFocused();
+    await page.getByTestId("edit-deck").fill("Kaalia Combo");
+    await expectNoSeriousA11yViolations(page);
+    await page.getByTestId("edit-seat-done").click();
+    await expect(page.getByTestId("edit-seat-2")).toBeFocused();
+    await expect(page.getByTestId("edit-seat-2")).toContainText("Kaalia Combo");
     await page.getByTestId("edit-save").click();
     await expect(detail.getByTestId("past-game-outcome")).toContainText("Winner Cy");
     await expect(detail.getByTestId("past-game-outcome")).toContainText("Edited");
@@ -53,7 +59,7 @@ test.describe("Past Games with the 26 stats fixtures", () => {
     const rows = page.getByTestId("player-row");
     await expect(rows).toHaveCount(5);
     await expect(rows.nth(0).getByTestId("player-name")).toHaveText("Ben");
-    await expect(rows.nth(0).getByTestId("player-wl")).toHaveText("7 W · 16 L");
+    await expect(rows.nth(0).getByTestId("player-wl")).toHaveText("7 W · 16 L · 1 D");
     await expect(rows.nth(1).getByTestId("player-name")).toHaveText("Ana");
     await expect(rows.nth(1).getByTestId("player-pct")).toHaveText("43%");
     await expect(page.getByTestId("past-players")).not.toContainText("Player 3");
@@ -121,9 +127,9 @@ test.describe("Past Games with the 26 stats fixtures", () => {
     await expect(page.getByTestId("filter-chip-presetIds")).toBeVisible();
     await page.getByTestId("past-tabs-players").click();
     await expect(page.getByTestId("player-row")).toHaveCount(2);
-    // Players included + has winner only.
+    // Players included + somebody won.
     await page.getByTestId("past-filter").click();
-    await sheet.getByTestId("filter-winner-only").click();
+    await sheet.getByTestId("filter-outcome-win").click();
     await sheet.getByTestId("filter-apply").click();
     await page.getByTestId("past-tabs-games").click();
     await expect(page.getByTestId("game-card")).toHaveCount(7);
@@ -160,7 +166,7 @@ test.describe("Past Games with the 26 stats fixtures", () => {
       mimeType: "application/json",
       buffer: Buffer.from(payload),
     });
-    await expect(page.getByTestId("snackbar")).toContainText("Imported 1 games (26 already here)");
+    await expect(page.getByTestId("snackbar")).toContainText("1 added, 26 already here");
     await expect(page.getByTestId("harness-records")).toHaveText("27");
   });
 });
@@ -168,7 +174,72 @@ test.describe("Past Games with the 26 stats fixtures", () => {
 test("the /history page shows Past Games", async ({ page }) => {
   await seedFixtures(page);
   await page.goto("/history");
-  await page.getByTestId("history-segment-past").click();
+  // No game in progress: the page opens on them.
+  await expect(page.getByTestId("history-segment-past")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("game-card")).toHaveCount(26);
   await expectNoSeriousA11yViolations(page);
+});
+
+// Owner review 4.2: the result has to be able to move to the right person.
+test("edit game: another player gets the win, in the stats too; a draw is a draw", async ({
+  page,
+}) => {
+  await seedFixtures(page);
+  await page.locator('[data-game-id="d2"]').click();
+  await expect(page.getByTestId("past-game-outcome")).toContainText("Winner Ben");
+  await page.getByTestId("past-edit").click();
+  const ben = page.locator('[data-testid^="edit-seat-"]').filter({ hasText: "Ben" });
+  await ben.click();
+  await page.getByTestId("edit-name").fill("Robin");
+  await expect(page.getByTestId("edit-counts-for")).toContainText("Robin");
+  // Phone Back closes the seat, not the sheet.
+  await page.goBack();
+  await expect(page.getByTestId("edit-save")).toBeVisible();
+  await page.getByTestId("edit-save").click();
+  await expect(page.getByTestId("past-game-outcome")).toContainText("Winner Robin");
+  await page.getByTestId("past-back").click();
+  await page.getByTestId("past-tabs-players").click();
+  const row = (name: string) => page.getByTestId("player-row").filter({ hasText: name });
+  await expect(row("Robin")).toContainText("1 W · 0 L");
+  await expect(row("Ben")).toContainText("6 W · 16 L · 1 D");
+
+  await page.getByTestId("past-tabs-games").click();
+  await page.locator('[data-game-id="d2"]').click();
+  await page.getByTestId("past-edit").click();
+  await page.getByTestId("edit-winner-draw").click();
+  await page.getByTestId("edit-save").click();
+  await expect(page.getByTestId("past-game-outcome")).toContainText("Draw");
+  await page.getByTestId("past-back").click();
+  await page.getByTestId("past-tabs-players").click();
+  await expect(row("Robin")).toContainText("0 W · 0 L · 1 D");
+  await page.getByTestId("past-filter").click();
+  await page.getByTestId("filter-outcome-draw").click();
+  await page.getByTestId("filter-apply").click();
+  await page.getByTestId("past-tabs-games").click();
+  // The fixtures have one draw of their own.
+  await expect(page.getByTestId("game-card")).toHaveCount(2);
+});
+
+// Owner review, feature 9.
+test("share result: a portrait picture of the game, saved as a file", async ({ page }) => {
+  await page.addInitScript(() => {
+    // The same everywhere: a browser that can't share files.
+    Object.defineProperty(navigator, "canShare", { value: () => false, configurable: true });
+  });
+  await seedFixtures(page);
+  await page.locator('[data-game-id="d2"]').click();
+  await page.getByTestId("share-result").click();
+  const image = page.getByTestId("share-image");
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute("alt", /Winner: Ben\. Commander/);
+  expect(
+    await image.evaluate((el: HTMLImageElement) => [el.naturalWidth, el.naturalHeight]),
+  ).toEqual([1080, 1350]);
+  await expectNoSeriousA11yViolations(page);
+  await expect(page.getByTestId("share-send")).toHaveCount(0);
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByTestId("share-save").click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/^tcgtempo-result-\d{4}-\d\d-\d\d\.png$/);
 });

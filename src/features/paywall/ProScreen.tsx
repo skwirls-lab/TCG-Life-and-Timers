@@ -1,6 +1,6 @@
 "use client";
 /**
- * /pro (T7.4, PAY-002, PAY-004): status, Free vs Pro table, plans, restore / manage, and the
+ * /pro (T7.4, PAY-002, PAY-004): status, plans, what Pro adds, restore / manage, and the
  * Stripe Checkout return states (`?checkout=success&session_id=…` | `?checkout=cancel`, read on
  * the client after mount; see CheckoutReturn). A Pro account sees "You're Pro" (./ProState)
  * instead of the plans.
@@ -18,7 +18,6 @@ import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/pay";
 import { replaceRoute } from "@/lib/nav/useUpNavigation";
 import { CheckoutReturn, type CheckoutReturnKind } from "./CheckoutReturn";
-import { ComparisonTable } from "./ComparisonTable";
 import { PurchasePanel } from "./PurchasePanel";
 
 export function ProScreen() {
@@ -57,14 +56,15 @@ export function ProScreen() {
           data-testid="pro-status"
           data-pro={pro ? "1" : "0"}
           data-policy={policy}
-          className={pro ? "sr-only" : undefined}
+          className={pro ? "sr-only" : "text-sm text-fg-muted"}
         >
           {statusText}
         </p>
-        {!pro && <p className="text-fg-muted">{t("pay.sheet.intro")}</p>}
-        {!pro && <ComparisonTable />}
         <PurchasePanel testId="pro" />
-        <p className="text-xs text-fg-muted">{t("pay.page.legal")}</p>
+        <div className="flex flex-col gap-2 text-xs text-fg-muted">
+          <p>{t("pay.page.support")}</p>
+          <p>{t("pay.page.legal")}</p>
+        </div>
       </div>
     </PageShell>
   );
