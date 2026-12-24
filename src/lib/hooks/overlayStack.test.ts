@@ -55,6 +55,17 @@ function fakeEnv() {
     navigate(page: string) {
       env.history.pushState({ page }, "");
     },
+    /** history.replaceState */
+    replace(state: unknown) {
+      entries[index] = state;
+    },
+    forward() {
+      env.history.go(1);
+      flush();
+    },
+    get length() {
+      return entries.length;
+    },
   };
 }
 
@@ -67,6 +78,7 @@ describe("overlay stack", () => {
     s.forget(id);
     s.forget("unknown");
     s.release(id); // no-op once forgotten
+    h.replace({ page: "/tools" }); // the page takes the menu's entry over
     h.flush();
     expect(s.snapshot()).toEqual([]);
     expect(menu).not.toHaveBeenCalled();
@@ -184,6 +196,19 @@ describe("overlay stack", () => {
     expect(s.snapshot()).toEqual([]);
   });
 
+  it("coming back to the top entry from another page closes nothing", () => {
+    const h = fakeEnv();
+    const s = createOverlayStack(h.env);
+    const step = vi.fn();
+    s.claim("setup.1", step);
+    h.navigate("/");
+    h.back();
+    expect(step).not.toHaveBeenCalled();
+    expect(s.snapshot()).toEqual([{ id: "setup.1", open: true }]);
+    h.back();
+    expect(step).toHaveBeenCalledTimes(1);
+  });
+
   it("popstates with no overlays open, or unknown entries, are ignored / pop everything", () => {
     const h = fakeEnv();
     const s = createOverlayStack(h.env);
@@ -195,5 +220,123 @@ describe("overlay stack", () => {
     expect(a).toHaveBeenCalledTimes(1);
     h.back(); // nothing open: ignored
     expect(s.snapshot()).toEqual([]);
+  });
+
+  describe("entries that outlive the page's memory (reload, coming back from another page)", () => {
+    /** Two steps and a sheet open, then the page is loaded again: same history, new stack. */
+    const reloaded = () => {
+      const h = fakeEnv();
+      const before = createOverlayStack(h.env);
+      before.claim("setup.1", vi.fn());
+      before.claim("setup.2", vi.fn());
+      before.push(vi.fn());
+      expect(h.index).toBe(3);
+      return { h, s: createOverlayStack(h.env) };
+    };
+
+    it("nobody claims them: one trim lands on the page's own entry", () => {
+      const { h, s } = reloaded();
+      s.settle();
+      h.flush();
+      expect(h.index).toBe(0);
+      expect(s.snapshot()).toEqual([]);
+      expect(h.listeners).toBe(0);
+    });
+
+    it("a page that restores its steps claims them; only the sheet's entry goes", () => {
+      const { h, s } = reloaded();
+      const one = vi.fn();
+      const two = vi.fn();
+      s.claim("setup.1", one);
+      s.claim("setup.2", two);
+      s.settle();
+      h.flush();
+      expect(h.index).toBe(2);
+      expect(s.snapshot()).toEqual([
+        { id: "setup.1", open: true },
+        { id: "setup.2", open: true },
+      ]);
+      h.back();
+      expect(two).toHaveBeenCalledTimes(1);
+      expect(one).not.toHaveBeenCalled();
+      h.back();
+      expect(one).toHaveBeenCalledTimes(1);
+      expect(h.index).toBe(0);
+    });
+
+    it("settle does nothing on a page's own entry or while everything is open", () => {
+      const h = fakeEnv();
+      const s = createOverlayStack(h.env);
+      s.settle();
+      s.push(vi.fn());
+      s.settle();
+      h.flush();
+      expect(h.index).toBe(1);
+    });
+
+    it("Forward onto a closed step comes straight back and closes nothing", () => {
+      const h = fakeEnv();
+      const s = createOverlayStack(h.env);
+      const one = vi.fn();
+      s.claim("setup.1", one);
+      s.claim("setup.2", vi.fn());
+      h.back();
+      expect(h.index).toBe(1);
+      h.forward();
+      expect(h.index).toBe(1);
+      expect(one).not.toHaveBeenCalled();
+      expect(s.snapshot()).toEqual([{ id: "setup.1", open: true }]);
+      h.back();
+      expect(one).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("a step closed and taken again in the same tick keeps its history entry", () => {
+    const h = fakeEnv();
+    const s = createOverlayStack(h.env);
+    s.claim("setup.1", vi.fn());
+    s.release("setup.1");
+    const again = vi.fn();
+    s.claim("setup.1", again);
+    h.flush();
+    expect(h.index).toBe(1);
+    expect(h.length).toBe(2);
+    h.back();
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("collapse steps back over everything without closing it, then the next page goes on top", async () => {
+    const h = fakeEnv();
+    const s = createOverlayStack(h.env);
+    const step = vi.fn();
+    s.claim("setup.1", step);
+    s.claim("setup.2", step);
+    s.release(s.push(step)); // a trim is already waiting
+    let done = false;
+    const leaving = s.collapse().then(() => (done = true));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    for (let i = 0; i < 5; i++) {
+      h.flush();
+      await Promise.resolve();
+    }
+    await leaving;
+    expect(h.index).toBe(0);
+    expect(step).not.toHaveBeenCalled();
+    h.navigate("/play");
+    expect(h.index).toBe(1);
+    expect(h.length).toBe(2);
+    await s.collapse(); // nothing open: resolves at once
+    expect(h.index).toBe(1);
+  });
+
+  it("idle resolves once the trim has landed", async () => {
+    const h = fakeEnv();
+    const s = createOverlayStack(h.env);
+    await s.idle();
+    s.release(s.push(vi.fn()));
+    const idle = s.idle().then(() => h.index);
+    h.flush();
+    expect(await idle).toBe(0);
   });
 });

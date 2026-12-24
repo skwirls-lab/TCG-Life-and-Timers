@@ -14,8 +14,10 @@ import { StartValuePicker } from "@/features/setup/StartValuePicker";
 import { WarningsPage } from "@/features/timer/WarningsPage";
 import { SeatTimesPage } from "@/features/timer/SeatTimesPage";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setup";
 import "@/lib/i18n/scoped/settings";
 import "@/lib/i18n/scoped/timerSettings";
+import { renameSeatActions } from "@/lib/profiles/link";
 import { perSeatChips } from "@/presets";
 import { useDispatch } from "@/state/gameStore";
 import { setOrOmit, type GameDraft } from "./draft";
@@ -115,7 +117,7 @@ function SeatsPage({ ctx }: { ctx: SettingsContext }) {
             data-testid={`settings-seat-${i}-name`}
             onBlur={(e) => {
               const name = e.target.value.trim();
-              if (name && name !== s.name) dispatch({ type: "SEAT_RENAME", seatId: s.id, name });
+              if (name !== s.name) for (const a of renameSeatActions(s, name)) dispatch(a);
             }}
             className="min-h-12 min-w-0 flex-1 rounded-xl bg-surface-2 px-3 text-lg text-fg focus-visible:outline-2 focus-visible:outline-accent"
           />

@@ -16,6 +16,7 @@ import {
   identityNames,
   type RecordFilter,
 } from "@/lib/stats";
+import { useBackLevels } from "@/lib/nav/backLevels";
 import { cn } from "@/lib/ui/cn";
 import { DeckDetailView, DecksTab } from "./DecksTab";
 import { ExportSheet } from "./ExportSheet";
@@ -35,6 +36,8 @@ export function PastGamesPanel() {
   const all = useRecords();
   const [tab, setTab] = useState<Tab>("games");
   const [detail, setDetail] = useState<Detail | null>(null);
+  const back = () => setDetail(null);
+  useBackLevels("history", detail ? 1 : 0, back);
   const [filter, setFilter] = useState<RecordFilter>({});
   const [sheet, setSheet] = useState<"filter" | "export" | null>(null);
 
@@ -74,7 +77,6 @@ export function PastGamesPanel() {
   }
 
   const record = detail?.kind === "game" ? all.find((r) => r.id === detail.id) : undefined;
-  const back = () => setDetail(null);
 
   let body;
   if (detail?.kind === "game" && record) {

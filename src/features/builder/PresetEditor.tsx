@@ -13,7 +13,6 @@ import {
   IconButton,
   PageShell,
   SectionHeader,
-  Sheet,
   Stepper,
   useSnackbar,
 } from "@/components/ui";
@@ -33,15 +32,15 @@ import {
   getCustomPreset,
   saveCustomPreset,
 } from "@/lib/customPresets";
-import { afterOverlayClose } from "@/features/settings/afterOverlayClose";
-import { confirmReset } from "@/features/history-past/whoWon";
-import { activeGame } from "@/features/setup/startGame";
+import { startNewGame } from "@/features/setup/startGame";
 import { useLimit } from "@/lib/entitlements/store";
+import { overlayStack } from "@/lib/hooks/overlayStack";
 import { t, type MessageKey } from "@/lib/i18n";
 import "@/lib/i18n/scoped/builder";
+import { useLeaveGuard } from "@/lib/nav/leaveGuard";
+import { leavePage } from "@/lib/nav/useUpNavigation";
 import { cn } from "@/lib/ui/cn";
 import { track } from "@/lib/analytics/telemetry";
-import { flushAutosave, useGameStore } from "@/state/gameStore";
 import { CounterSheet } from "./CounterSheet";
 import { NumberField, SelectField, TextField } from "./fields";
 import {
@@ -83,8 +82,9 @@ export function PresetEditor() {
   const [state, setState] = useState<LoadState>({ status: "loading" });
   const [count, setCount] = useState(0);
   const [editing, setEditing] = useState<string | null>(null);
-  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const [saving, setSaving] = useState(false);
+  /** Set once a new game type has been stored. */
+  const [newId, setNewId] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const show = useSnackbar((s) => s.show);
 
@@ -117,18 +117,8 @@ export function PresetEditor() {
   const validation = useMemo(() => (draft ? validateDraft(draft, words()) : null), [draft]);
   const blocked = !!ready && !ready.stored && !canCreateMore(count, limit);
 
-  useEffect(() => {
-    if (!dirty) return;
-    const onUnload = (e: BeforeUnloadEvent) => e.preventDefault();
-    window.addEventListener("beforeunload", onUnload);
-    return () => window.removeEventListener("beforeunload", onUnload);
-  }, [dirty]);
-
   const update = (fn: (p: Preset) => Preset) =>
     setState((s) => (s.status === "ready" ? { ...s, draft: fn(s.draft) } : s));
-
-  const leave = () => router.push("/builder");
-  const back = () => (dirty ? setConfirmDiscard(true) : leave());
 
   async function save(): Promise<Preset | null> {
     if (!ready || !validation?.ok || blocked) return null;
@@ -140,7 +130,7 @@ export function PresetEditor() {
       if (!ready.stored) {
         track("preset_custom_created"); // LEG-004: no-op without analytics config + consent
         setCount((n) => n + 1);
-        window.history.replaceState(null, "", `/builder/edit?id=${encodeURIComponent(saved.id)}`);
+        setNewId(saved.id);
       }
       show({ message: t("builder.editor.saved", { name: saved.name }) });
       return saved;
@@ -152,14 +142,33 @@ export function PresetEditor() {
     }
   }
 
+  // Arrow, brand mark, phone Back and closing the tab all ask before changes are lost.
+  useLeaveGuard(dirty, {
+    backHref: "/builder",
+    ...(validation?.ok && !blocked ? { onSave: async () => (await save()) !== null } : {}),
+  });
+
+  // The page's URL names the new game type (a reload opens it again) once the guard's own history
+  // entry is gone.
+  useEffect(() => {
+    if (!newId) return;
+    let here = true;
+    void overlayStack()
+      .idle()
+      .then(() => {
+        if (here)
+          window.history.replaceState(null, "", `/builder/edit?id=${encodeURIComponent(newId)}`);
+      });
+    return () => {
+      here = false;
+    };
+  }, [newId]);
+
   async function play() {
     const preset = dirty || !ready?.stored ? await save() : ready.draft;
-    if (!preset) return;
-    // HIST-031: the game being replaced goes through Who won? (closed prompt = keep playing it)
-    if (!(await confirmReset(await activeGame()))) return;
-    useGameStore.getState().newGame({ preset });
-    await flushAutosave().catch(() => undefined);
-    router.push("/play");
+    // null: the Who-won prompt was closed, so the current game stays (HIST-031)
+    if (!preset || !(await startNewGame({ preset }))) return;
+    leavePage(() => router.push("/play"));
   }
 
   const title =
@@ -167,7 +176,7 @@ export function PresetEditor() {
 
   if (!draft || !validation) {
     return (
-      <PageShell title={title} backHref="/builder" onBack={leave} testId="editor">
+      <PageShell title={title} backHref="/builder" testId="editor">
         <p className="pt-6 text-fg-muted" data-testid="editor-status">
           {state.status === "notFound" ? t("builder.editor.notFound") : t("builder.loading")}
         </p>
@@ -180,7 +189,7 @@ export function PresetEditor() {
   const canSave = validation.ok && !blocked && !saving;
 
   return (
-    <PageShell title={title} backHref="/builder" onBack={back} testId="editor">
+    <PageShell title={title} backHref="/builder" testId="editor">
       <div className="flex flex-col gap-2 pt-2" data-ready="1" data-testid="editor-form">
         {blocked && <LimitNotice limit={limit} />}
 
@@ -336,35 +345,6 @@ export function PresetEditor() {
         }}
         onClose={() => setEditing(null)}
       />
-
-      <Sheet
-        open={confirmDiscard}
-        onClose={() => setConfirmDiscard(false)}
-        title={t("builder.editor.discardTitle")}
-        testId="editor-discard-dialog"
-      >
-        <p className="pb-4 text-fg-muted">{t("builder.editor.discardBody")}</p>
-        <div className="flex gap-2">
-          <Button
-            className="flex-1"
-            onClick={() => setConfirmDiscard(false)}
-            data-testid="editor-discard-cancel"
-          >
-            {t("builder.editor.keepEditing")}
-          </Button>
-          <Button
-            variant="danger"
-            className="flex-1"
-            onClick={() => {
-              setConfirmDiscard(false);
-              afterOverlayClose(leave);
-            }}
-            data-testid="editor-discard-confirm"
-          >
-            {t("builder.editor.discard")}
-          </Button>
-        </div>
-      </Sheet>
     </PageShell>
   );
 }

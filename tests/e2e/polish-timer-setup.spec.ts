@@ -1,6 +1,7 @@
 // Timer config in setup, preset defaults and next-game settings (D-058, §13.1-C).
 // @req GAME-001 @req SET-012 @req TMR-001 @req SET-010
 import { expect, test, type Page } from "@playwright/test";
+import { customClock } from "./support/setup";
 import { menuTap } from "./support/menu";
 
 const CORNER = { position: { x: 12, y: 12 } };
@@ -57,9 +58,10 @@ test("setup with a 20-min chess clock → START and 20:00 clocks; saved as defau
   page,
 }) => {
   await toOptions(page);
-  await expect(page.getByTestId("setup-clock-mode")).toHaveValue("off");
-  await expect(page.getByTestId("setup-clock-bank")).toHaveCount(0);
-  await page.getByTestId("setup-clock-mode").selectOption("bank");
+  await expect(page.getByTestId("setup-clock-off")).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("setup-clock-fields")).toHaveCount(0);
+  await customClock(page);
+  await expect(page.getByTestId("setup-clock-mode")).toHaveValue("bank");
   await page.getByTestId("setup-clock-bank-20").click();
   await expect(page.getByTestId("setup-clock-bank-20")).toHaveAttribute("aria-checked", "true");
   await expect(page.getByTestId("setup-clock-timeout")).toBeVisible();
@@ -106,6 +108,7 @@ test("every clock mode in setup is free, even with the paywall on", async ({ pag
   await page.goto("/setup?pw=1");
   await page.waitForFunction(() => window.__tcgPay?.state().policy === "TIERED");
   for (let i = 0; i < 3; i++) await page.getByTestId("setup-next").click();
+  await customClock(page);
   for (const m of ["perTurn", "perTurnReserve", "bankIncrement", "bankDelay"]) {
     await page.getByTestId("setup-clock-mode").selectOption(m);
     await expect(page.getByTestId("setup-clock-mode")).toHaveValue(m);
@@ -113,4 +116,29 @@ test("every clock mode in setup is free, even with the paywall on", async ({ pag
   await page.getByTestId("setup-clock-timeout").selectOption("addOnce");
   await expect(page.getByTestId("setup-clock-timeout")).toHaveValue("addOnce");
   await expect(page.getByTestId("paywall")).toHaveCount(0);
+});
+
+// @req GAME-001 @req TMR-001 @req TMR-032
+test("named clocks are one tap at the top of Options: 25, 15 and a 50-minute round", async ({
+  page,
+}) => {
+  await toOptions(page);
+  const casual = page.getByTestId("setup-clock-casual");
+  // First thing on the step: in view without scrolling.
+  await expect(casual).toBeInViewport();
+  await casual.click();
+  await expect(casual).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByTestId("setup-clock-fields")).toHaveCount(0);
+  // Custom starts from the clock that is on.
+  await customClock(page);
+  await expect(page.getByTestId("setup-clock-bank-25")).toHaveAttribute("aria-checked", "true");
+  await page.getByTestId("setup-clock-round").click();
+  await page.getByTestId("setup-start-game").click();
+  await expect(page).toHaveURL(/\/play$/);
+  await expect.poll(() => page.evaluate(() => !!window.__tcg?.getState().session)).toBe(true);
+  const timer = await page.evaluate(() => {
+    const { mode, match } = window.__tcg!.getState().session!.game.timer.config;
+    return { mode, match };
+  });
+  expect(timer).toEqual({ mode: "off", match: { totalMs: 50 * 60_000, extraTurns: 0 } });
 });

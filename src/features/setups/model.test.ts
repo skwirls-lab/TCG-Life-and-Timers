@@ -160,11 +160,6 @@ describe("apply to a new game", () => {
     const cfg = configFromSetup(draftFromSetupState(s, commander), commander);
     expect(cfg.options).toMatchObject({ commanderArt: false, firstPlayerRule: "loser" });
   });
-
-  it("opens at the requested wizard step", () => {
-    const draft = draftFromSetupState(podState(), commander);
-    expect(stateFromSetup(draft, commander, refs(), 2).step).toBe(2);
-  });
 });
 
 describe("per-seat start and threshold (PRE-013)", () => {

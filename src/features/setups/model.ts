@@ -18,6 +18,7 @@ import {
   FREE_MAX_PLAYERS,
   applyProfile,
   commanderArtDefault,
+  completeTimer,
   setupSeatId,
   toNewGameConfig,
   updateSeat,
@@ -28,6 +29,7 @@ import {
 } from "@/features/setup/setupModel";
 import { normalizeLayoutId } from "@/features/settings/layoutVariants";
 import type { Deck, PlayerProfile } from "@/lib/profiles/types";
+import { isDefaultName } from "@/lib/records/identity";
 import {
   MAX_SETUP_NAME,
   SetupDraftSchema,
@@ -84,16 +86,18 @@ export function draftFromSetupState(state: SetupState, preset: Preset): SetupDra
   const primary = primaryCounter(preset);
   const seats = state.seats.map((s, i): SavedSetupSeat => {
     const id = setupSeatId(i);
+    // The seat as the game would get it (links that no longer hold are gone).
+    const seat = cfg.seats![i]!;
     const start = cfg.perSeatStart?.[id]?.[primary.id];
     const threshold = cfg.perSeatThreshold?.[id]?.[primary.id];
     return compact({
       name: s.name.trim().slice(0, SEAT_NAME_MAX),
       color: s.color,
       contrast: s.contrast ? true : undefined,
-      profileId: s.profileId,
-      deckId: s.deckId,
-      deckName: s.deckName,
-      commanders: cleanCommanders(s.commanders),
+      profileId: seat.profileId,
+      deckId: seat.deckId,
+      deckName: seat.deckName,
+      commanders: cleanCommanders(seat.commanders ?? []),
       art: s.art && !s.art.origin ? s.art : undefined,
       start,
       threshold: typeof threshold === "number" ? threshold : undefined,
@@ -111,7 +115,10 @@ export function draftFromSetupState(state: SetupState, preset: Preset): SetupDra
   });
 }
 
-/** "Save as preset" from the game menu: the running game's config and seats. */
+/**
+ * "Save as preset" from the game menu, and "same as last game" opened for changes: the game's
+ * config and seats. ("Player 3" is a seat nobody named, so it stays without a name.)
+ */
 export function draftFromGame(game: Game): SetupDraft {
   const preset = game.preset;
   const primary = primaryCounter(preset);
@@ -119,7 +126,7 @@ export function draftFromGame(game: Game): SetupDraft {
   const seats = game.seats.map((s): SavedSetupSeat => {
     const threshold = game.perSeatThreshold[s.id]?.[primary.id];
     return compact({
-      name: s.name.trim().slice(0, SEAT_NAME_MAX),
+      name: isDefaultName(s.name) ? "" : s.name.trim().slice(0, SEAT_NAME_MAX),
       color: s.color,
       contrast: s.contrast ? true : undefined,
       profileId: s.profileId,
@@ -177,7 +184,6 @@ export function stateFromSetup(
   setup: SetupDraft,
   preset: Preset,
   refs: SetupRefs = NO_REFS,
-  step = 0,
 ): SetupState {
   const n = setup.seats.length;
   const primary = primaryCounter(preset);
@@ -190,17 +196,19 @@ export function stateFromSetup(
     ...(config.timer ? { timer: withoutSeatExtra(config.timer as TimerConfig) } : {}),
   };
   let state: SetupState = {
-    step,
     presetId: preset.id,
     players: n,
+    tableSize: n,
     layoutId: normalizeLayoutId(n, config.layoutId ?? preset.defaults.layoutByPlayers?.[String(n)]),
     seats: setup.seats.map(baseSeat),
+    bench: [],
+    visited: {},
     startValue: config.startOverrides?.[primary.id] ?? null,
     enabledCounters: config.enabledCounters
       ? [...config.enabledCounters]
       : preset.counters.filter((c) => c.enabledByDefault).map((c) => c.id),
     firstPlayerRule: setup.firstPlayerRule,
-    timer: { ...preset.defaults.timer, ...config.timer } as TimerConfig,
+    timer: completeTimer(preset, config.timer),
     commanderArt: setup.commanderArt ?? commanderArtDefault(preset, undefined),
     defaults,
   };
@@ -214,7 +222,7 @@ export function stateFromSetup(
     }
     const found = seat.deckId ? refs.decks.get(seat.deckId) : undefined;
     const deck = found && found.profileId === profile.id ? found : undefined;
-    state = applyProfile(state, i, deck ? { profile, deck } : { profile });
+    state = applyProfile(state, i, deck ? { profile, deck } : { profile }, preset);
     state = updateSeat(state, i, {
       color: seat.color,
       ...(seat.art ? { art: seat.art } : {}),

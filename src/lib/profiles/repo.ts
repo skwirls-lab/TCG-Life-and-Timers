@@ -203,6 +203,20 @@ export async function deleteDeck(id: string, db: TcgDb = getDb()): Promise<void>
   await deleteByUser(db, "decks", [id]);
 }
 
+/**
+ * Undo of `deleteDeck`: the same deck under the same id, so past games, presets and seats that
+ * name it have their deck back. Newer than the delete, for the other devices.
+ */
+export async function restoreDeck(
+  deck: Deck,
+  db: TcgDb = getDb(),
+  now: number = Date.now(),
+): Promise<void> {
+  if (!(await db.profiles.get(deck.profileId))) return;
+  const row: StoredDeck = { ...deck, updatedAt: now, schemaVersion: DECK_SCHEMA_VERSION };
+  await db.decks.put(row);
+}
+
 // ---------------------------------------------------------------------------------------------
 // PROF-011 name-only suggestion
 // ---------------------------------------------------------------------------------------------

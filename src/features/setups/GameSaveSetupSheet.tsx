@@ -11,7 +11,13 @@ import { setupSourceOf } from "./actions";
 import { draftFromGame, suggestSetupName } from "./model";
 import { SaveSetupSheet } from "./SaveSetupSheet";
 
-export function GameSaveSetupSheet({ onClose }: { onClose: () => void }) {
+export function GameSaveSetupSheet({
+  onClose,
+  onSaved,
+}: {
+  onClose: () => void;
+  onSaved?: (setup: SavedSetup) => void;
+}) {
   const game = useGameStore((s) => s.session?.game);
   const draft = useMemo(() => (game ? draftFromGame(game) : null), [game]);
   const [source, setSource] = useState<SavedSetup | null | undefined>(undefined);
@@ -35,6 +41,7 @@ export function GameSaveSetupSheet({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       draft={draft}
       source={source}
+      {...(onSaved ? { onSaved } : {})}
       suggestion={suggestSetupName(
         game.seats.map((s) => s.name),
         game.preset.name,

@@ -3,6 +3,7 @@
 // @req PROF-010 @req ART-008 @req PROF-002 @req A11Y-002
 import { expect, test, type Page, type Route } from "@playwright/test";
 import { routeScryfall } from "./support/artRoutes";
+import { loadProfile } from "./support/setup";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 
 interface SeedProfile {
@@ -113,13 +114,7 @@ async function setupWithProfiles(page: Page) {
   await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-step-seats")).toBeVisible();
   for (const [i, p] of PLAYERS.entries()) {
-    await page.getByTestId(`setup-seat-${i}-load`).click();
-    await page
-      .getByTestId("profile-picker")
-      .getByRole("button", { name: p.name, exact: true })
-      .click();
-    await page.getByTestId("deck-option-0").click();
-    await expect(page.getByTestId(`setup-seat-${i}-name`)).toHaveValue(p.name);
+    await loadProfile(page, i, p.name);
     await expect(page.getByTestId(`setup-seat-${i}-commander-0`)).toHaveValue(
       p.deck!.commanders[0]!,
     );

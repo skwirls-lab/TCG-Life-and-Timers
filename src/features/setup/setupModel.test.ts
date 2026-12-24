@@ -15,6 +15,7 @@ import {
   setPlayers,
   setTimer,
   stateForPreset,
+  switchGame,
   toNewGameConfig,
   toggleCounter,
   updateSeat,
@@ -169,6 +170,83 @@ describe("setup wizard model", () => {
   it("shows commander inputs only for presets with commander counters", () => {
     expect(usesCommanders(commander)).toBe(true);
     expect(usesCommanders(constructed)).toBe(false);
+  });
+});
+
+describe("looking around keeps what was typed", () => {
+  const pokemon = getBuiltInPreset("pokemon.standard")!;
+  const swu = getBuiltInPreset("swu.premier")!;
+  const names = (s: { seats: { name: string }[] }) => s.seats.map((x) => x.name);
+  const pod = () => {
+    let s = stateForPreset(commander, undefined);
+    ["Ann", "Ben", "Cid", "Dee"].forEach(
+      (name, i) => (s = updateSeat(s, i, { name, commanders: [`Commander ${name}`] })),
+    );
+    return s;
+  };
+
+  // @req LAY-005
+  it("seats cut off by a smaller table come back with a bigger one", () => {
+    let s = setPlayers(pod(), commander, 2);
+    expect(names(s)).toEqual(["Ann", "Ben"]);
+    expect(names({ seats: s.bench })).toEqual(["Cid", "Dee"]);
+    s = setPlayers(s, commander, 3);
+    expect(names(s)).toEqual(["Ann", "Ben", "Cid"]);
+    s = setPlayers(s, commander, 6);
+    expect(names(s)).toEqual(["Ann", "Ben", "Cid", "Dee", "", ""]);
+    expect(s.seats[3]!.commanders).toEqual(["Commander Dee"]);
+    expect(s.bench).toEqual([]);
+    // Empty seats are never kept.
+    expect(setPlayers(stateForPreset(commander, undefined), commander, 2).bench).toEqual([]);
+  });
+
+  // @req GAME-001
+  it("another game type and back: seats, count, clock and house rules are as they were", () => {
+    let s = setPlayers(pod(), commander, 5);
+    s = updateSeat(s, 4, { name: "Eve" });
+    s = { ...setTimer(s, { mode: "bank" }), startValue: 30, firstPlayerRule: "choose" };
+    s = toggleCounter(s, "mtg.energy", true);
+    const away = switchGame(s, pokemon, undefined);
+    expect(names(away)).toEqual(["Ann", "Ben"]);
+    expect(away.timer).toEqual(pokemon.defaults.timer);
+    // A name typed there comes along.
+    const renamed = updateSeat(away, 1, { name: "Bea" });
+    const back = switchGame(renamed, commander, undefined);
+    expect(names(back)).toEqual(["Ann", "Bea", "Cid", "Dee", "Eve"]);
+    expect(back).toMatchObject({ players: 5, startValue: 30, firstPlayerRule: "choose" });
+    expect(back.timer.mode).toBe("bank");
+    expect(back.enabledCounters).toContain("mtg.energy");
+  });
+
+  it("per-seat values belong to their game type", () => {
+    let s = stateForPreset(swu, undefined);
+    s = updateSeat(s, 1, { name: "Rey", threshold: 25 });
+    const away = switchGame(s, commander, undefined);
+    expect(away.seats[1]!.threshold).toBeUndefined();
+    expect(switchGame(away, swu, undefined).seats[1]!.threshold).toBe(25);
+  });
+
+  it("tapping the game that is already chosen changes nothing", () => {
+    const s = setPlayers(pod(), commander, 3);
+    expect(switchGame(s, commander, undefined)).toBe(s);
+  });
+
+  it("commanders typed for Commander don't end up in a Pokémon game", () => {
+    const away = switchGame(pod(), pokemon, undefined);
+    expect(away.seats[0]!.commanders).toEqual(["Commander Ann"]);
+    expect(toNewGameConfig(away, pokemon).seats![0]!.commanders).toBeUndefined();
+  });
+
+  it("no round timer stays no round timer on a game type that starts with one", () => {
+    const off = setTimer(stateForPreset(pokemon, undefined), { mode: "off", match: undefined });
+    expect("match" in off.timer).toBe(false);
+    const game = createGame(toNewGameConfig(off, pokemon), seededRng(1), 1);
+    expect(game.timer.match).toBeUndefined();
+    // …and as the stored default (the key is simply missing there).
+    const { match: _match, ...stored } = pokemon.defaults.timer;
+    expect(stateForPreset(pokemon, { timer: stored }).timer.match).toBeUndefined();
+    // A default that says nothing about the clock leaves the game type's own.
+    expect(stateForPreset(pokemon, { players: 2 }).timer).toEqual(pokemon.defaults.timer);
   });
 });
 

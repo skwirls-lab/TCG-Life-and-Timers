@@ -6,6 +6,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 import { menuTap, openMenu } from "./support/menu";
+import { customClock, loadProfile, seatAction } from "./support/setup";
 
 const SHOTS = "artifacts/presets";
 const CORNER = { position: { x: 12, y: 12 } };
@@ -210,20 +211,16 @@ test("build the weekly pod in Setup, save it as a preset, then start it from its
   await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-step-seats")).toBeVisible();
   for (const [i, p] of POD.entries()) {
-    await page.getByTestId(`setup-seat-${i}-load`).click();
-    await page
-      .getByTestId("profile-picker")
-      .getByRole("button", { name: p.name, exact: true })
-      .click();
-    await page.getByTestId("deck-option-0").click();
-    await expect(page.getByTestId(`setup-seat-${i}-name`)).toHaveValue(p.name);
+    await loadProfile(page, i, p.name);
   }
   await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-step-options")).toBeVisible();
   await page.getByTestId("setup-start-60").click();
+  await page.getByTestId("setup-more-counters").click();
   const monarch = page.getByTestId("setup-counter-mtg.monarch");
   if ((await monarch.getAttribute("aria-checked")) !== "true") await monarch.click();
   await expect(monarch).toHaveAttribute("aria-checked", "true");
+  await customClock(page);
   await page.getByTestId("setup-clock-mode").selectOption("bankDelay");
   await page.getByTestId("setup-clock-bank-20").click();
   await page.getByTestId("setup-clock-step-5").click();
@@ -287,7 +284,7 @@ test("Edit before starting: drop a seat, start with 3 players, then update the p
   await expect(page.getByTestId("setup-seat-3-name")).toHaveValue("Dee");
   await expect(page.getByTestId("setup-seat-0-commander-0")).toHaveValue("Commander Ann");
   await shot(page, "edit-before-start", info.project.name);
-  await page.getByTestId("setup-seat-1-remove").click();
+  await seatAction(page, 1, "remove");
   await expect(page.getByTestId("setup-seat-3")).toHaveCount(0);
   await expect(page.getByTestId("setup-seat-1-name")).toHaveValue("Cid");
   await page.getByTestId("setup-start-game").click();
@@ -307,6 +304,37 @@ test("Edit before starting: drop a seat, start with 3 players, then update the p
   const [row] = await idbAll<StoredSetupRow>(page, "setups");
   expect(row!.seats.map((s) => s.name)).toEqual(["Ann", "Cid", "Dee"]);
   expect(row!.name).toBe("Friday pod");
+});
+
+test("editing a preset: Save changes is on every step and says when it's saved", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await seedPod(page);
+  await idbPut(page, "setups", [setupRow("pod", "Friday pod", 0)]);
+  await page.reload();
+  await page.getByTestId("setup-tile-0-edit").click();
+  const save = page.getByTestId("setup-save-changes");
+  await expect(page.getByTestId("setup-seat-3-name")).toHaveValue("Dee");
+  await expect(save).toHaveText("Saved");
+  await expect(save).toBeDisabled();
+  await seatAction(page, 3, "remove");
+  for (const tab of ["preset", "players", "options"]) {
+    await page.getByTestId(`setup-tab-${tab}`).click();
+    await expect(save).toHaveText("Save changes");
+    await expect(page.getByTestId("setup-start-game")).toBeVisible();
+  }
+  await save.click();
+  await expect(save).toHaveText("Saved");
+  const [row] = await idbAll<StoredSetupRow>(page, "setups");
+  expect(row!.seats.map((s) => s.name)).toEqual(["Ann", "Ben", "Cid"]);
+  // Back retraces the steps to where the preset opened, then leaves.
+  for (const step of ["players", "preset", "seats"]) {
+    await page.goBack();
+    await expect(page.getByTestId(`setup-step-${step}`)).toBeAttached();
+  }
+  await page.goBack();
+  await expect(page.getByTestId("setup-tile-0")).toBeVisible();
 });
 
 test("unchanged Edit before starting offers no update; a missing deck falls back", async ({
@@ -367,12 +395,18 @@ test("save from the game menu; a game started from a preset offers Update", asyn
 });
 
 test.describe("paywall enabled (pw=1, free user)", () => {
-  test("a second preset opens the paywall from Setup and from the game menu", async ({ page }) => {
+  test("a second preset: replace the first, or upgrade (Setup and the game menu)", async ({
+    page,
+  }) => {
     await page.goto("/setup?pw=1");
     await page.waitForFunction(() => window.__tcgPay?.state().policy === "TIERED");
     await idbPut(page, "setups", [setupRow("one", "One", 0)]);
-    for (let i = 0; i < 3; i++) await page.getByTestId("setup-next").click();
+    await page.getByTestId("setup-tab-options").click();
     await page.getByTestId("setup-save-preset").click();
+    await expect(page.getByTestId("setup-save-replace-0")).toHaveText("Replace “One”");
+    await expect(page.getByTestId("setup-save-new")).toHaveCount(0);
+    await expectNoSeriousA11yViolations(page);
+    await page.getByTestId("setup-save-upgrade").click();
     const paywall = page.getByTestId("paywall");
     await expect(paywall).toBeVisible();
     await expect(paywall.locator("[data-feature]")).toHaveAttribute(
@@ -392,9 +426,11 @@ test.describe("paywall enabled (pw=1, free user)", () => {
     await page.goto("/play?quick=mtg.commander&players=2");
     await onBoard(page);
     await menuTap(page, "center-menu-save-preset");
-    await page.getByTestId("setup-save-new").click();
-    await expect(page.getByTestId("paywall")).toBeVisible();
-    expect(await idbAll(page, "setups")).toHaveLength(1);
+    await page.getByTestId("setup-save-name").fill("Tonight");
+    await page.getByTestId("setup-save-replace-0").click();
+    await expect
+      .poll(async () => (await idbAll<StoredSetupRow>(page, "setups")).map((s) => s.name))
+      .toEqual(["Tonight"]);
   });
 
   test("Pro (pw=pro) saves more than one", async ({ page }) => {
@@ -456,7 +492,14 @@ test("rename, reorder and delete presets; a missing game type offers delete", as
   expect(rows.map((r) => r.id)).toEqual(["a"]);
 });
 
-test("no presets: the launcher shows the hint once, then nothing", async ({ page }) => {
+test("no presets: the hint shows once, after a first game", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByTestId("launcher-new")).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.getByTestId("launcher-presets-hint")).toHaveCount(0);
+  await page.getByTestId("launcher-new").click();
+  await page.getByTestId("setup-start-game").click();
+  await onBoard(page);
   await page.goto("/");
   await expect(page.getByTestId("launcher-presets-hint")).toBeVisible();
   await expect(page.getByTestId("launcher-presets")).toHaveCount(0);
@@ -501,10 +544,10 @@ test("screenshots at 360×740", async ({ page }, info) => {
   await page.getByTestId("setup-tile-0-edit").click();
   await expect(page.getByTestId("setup-seat-3-name")).toHaveValue("Dee");
   await shot(page, "edit-before-start-360", info.project.name);
-  await page.getByTestId("setup-next").click();
-  await page.getByTestId("setup-save-preset").scrollIntoViewIfNeeded();
+  await page.getByTestId("setup-tab-options").click();
+  await page.getByTestId("setup-save-as-new").scrollIntoViewIfNeeded();
   await shot(page, "setup-footer-360", info.project.name);
-  await page.getByTestId("setup-save-preset").click();
+  await page.getByTestId("setup-save-as-new").click();
   await expect(page.getByTestId("setup-save-update")).toBeVisible();
   await shot(page, "save-sheet-update-360", info.project.name);
 });

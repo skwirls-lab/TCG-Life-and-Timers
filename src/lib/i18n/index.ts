@@ -30,6 +30,7 @@ import type historyPast from "@/i18n/en/historyPast.json";
 import type pay from "@/i18n/en/pay.json";
 import type profiles from "@/i18n/en/profiles.json";
 import type settings from "@/i18n/en/settings.json";
+import type setup from "@/i18n/en/setup.json";
 import type timerSettings from "@/i18n/en/timerSettings.json";
 import type tools from "@/i18n/en/tools.json";
 
@@ -62,6 +63,7 @@ type ScopedDictionaries = [
   typeof pay,
   typeof profiles,
   typeof settings,
+  typeof setup,
   typeof timerSettings,
   typeof tools,
 ];
