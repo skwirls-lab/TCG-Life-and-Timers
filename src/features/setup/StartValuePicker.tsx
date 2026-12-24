@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Button, ChipRow, Keypad, Sheet } from "@/components/ui";
 import { afterOverlayClose } from "@/features/settings/afterOverlayClose";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/setup";
 
 interface Props {
   label: string;

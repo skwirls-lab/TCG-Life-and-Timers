@@ -180,7 +180,6 @@ export function stateFromSetup(
   setup: SetupDraft,
   preset: Preset,
   refs: SetupRefs = NO_REFS,
-  step = 0,
 ): SetupState {
   const n = setup.seats.length;
   const primary = primaryCounter(preset);
@@ -193,7 +192,6 @@ export function stateFromSetup(
     ...(config.timer ? { timer: withoutSeatExtra(config.timer as TimerConfig) } : {}),
   };
   let state: SetupState = {
-    step,
     presetId: preset.id,
     players: n,
     tableSize: n,

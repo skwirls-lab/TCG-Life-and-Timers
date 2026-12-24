@@ -36,6 +36,11 @@ export interface CommanderInputProps {
   maxLength?: number;
   onBlur?: () => void;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
+  /**
+   * For a field that shares its (wrapping) flex row with others: the field is an item of that
+   * row, and notes and suggestions get a full line of their own below it.
+   */
+  inline?: boolean;
 }
 
 type Status = "loading" | "done" | "error" | "offline";
@@ -54,6 +59,7 @@ export function CommanderInput({
   maxLength = 80,
   onBlur,
   onKeyDown,
+  inline = false,
 }: CommanderInputProps) {
   const listId = useId();
   const online = useOnline();
@@ -106,8 +112,10 @@ export function CommanderInput({
   else if (wanted && current.status === "done" && current.cards.length === 0)
     note = { text: t("profiles.commander.none"), role: "status" };
 
+  const below = inline && "order-last basis-full";
+
   return (
-    <div className="flex flex-col gap-1" data-testid={`${testId}-field`}>
+    <div className={inline ? "contents" : "flex flex-col gap-1"} data-testid={`${testId}-field`}>
       <input
         aria-label={label}
         placeholder={placeholder}
@@ -137,6 +145,7 @@ export function CommanderInput({
           data-testid={note.offline ? `${testId}-offline` : `${testId}-note`}
           className={cn(
             "flex items-center gap-2 text-sm",
+            below,
             note.role === "alert" ? "text-danger" : "text-fg-muted",
           )}
         >
@@ -148,7 +157,7 @@ export function CommanderInput({
         <ul
           id={listId}
           aria-label={t("profiles.commander.suggestions")}
-          className="flex flex-col gap-1 rounded-xl border border-border p-1"
+          className={cn("flex flex-col gap-1 rounded-xl border border-border p-1", below)}
           data-testid={`${testId}-suggestions`}
         >
           {cards.map((card, i) => (

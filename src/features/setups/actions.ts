@@ -5,7 +5,6 @@
  * game menu can offer "Update '<name>'".
  */
 import type { Game, Preset } from "@/engine";
-import { rememberPresetUse } from "@/features/preset-picker/usePresetPrefs";
 import { startNewGame } from "@/features/setup/startGame";
 import { getAnyPreset } from "@/lib/customPresets";
 import { getDb, type TcgDb } from "@/lib/db";
@@ -84,19 +83,14 @@ export async function startFromSetup(setup: SavedSetup): Promise<StartResult> {
   }
   const game = await startNewGame(configFromSetup(setup, preset, await loadSetupRefs(setup)));
   if (!game) return { kind: "kept" };
-  await afterSetupStart(game.id, setup.id, preset.id);
+  await afterSetupStart(game.id, setup.id);
   return { kind: "started", game };
 }
 
 /** Book-keeping once a game started from a preset. */
-export async function afterSetupStart(
-  gameId: string,
-  setupId: string,
-  presetId: string,
-): Promise<void> {
+export async function afterSetupStart(gameId: string, setupId: string): Promise<void> {
   await Promise.all([
     markSetupUsed(setupId).catch(() => undefined),
     rememberSetupSource(gameId, setupId).catch(() => undefined),
-    rememberPresetUse(presetId).catch(() => undefined),
   ]);
 }

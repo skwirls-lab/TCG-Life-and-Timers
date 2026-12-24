@@ -4,9 +4,10 @@
  * and flush the autosave so the board (and a reload) always finds it (GAME-016).
  * The game it replaces goes through the Who-won flow first (HIST-031).
  */
-import { recordNameUse } from "@/lib/profiles/repo";
 import type { Game, NewGameConfig } from "@/engine";
 import { confirmReset } from "@/features/history-past/whoWon";
+import { rememberPresetUse } from "@/features/preset-picker/usePresetPrefs";
+import { recordNameUse } from "@/lib/profiles/repo";
 import { flushAutosave, useGameStore } from "@/state/gameStore";
 import { saveLastConfig } from "./gameConfig";
 
@@ -39,6 +40,8 @@ export async function startNewGame(config: NewGameConfig): Promise<Game | null> 
   } catch (e) {
     console.warn("[setup] could not remember the last config", e);
   }
+  // "Recent" in the game picker, and the game the next setup opens with.
+  await rememberPresetUse(config.preset.id).catch(() => undefined);
   // PROF-011: count games for name-only seats (default "Player N" names are skipped)
   for (const seat of game.seats) {
     if (!seat.profileId && seat.name.trim() && !/^player \d+$/i.test(seat.name.trim())) {

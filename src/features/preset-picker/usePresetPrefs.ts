@@ -69,6 +69,11 @@ export function usePresetPrefs() {
   };
 }
 
+/** The game type of the newest game started on this device. */
+export async function lastPlayedPreset(): Promise<string | undefined> {
+  return idList((await getDb().kv.get(RECENT_KEY))?.value)[0];
+}
+
 /** Record a preset as recently used (e.g. when a game starts) without rendering the picker. */
 export async function rememberPresetUse(id: string): Promise<void> {
   const db = getDb();

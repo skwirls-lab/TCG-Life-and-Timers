@@ -74,7 +74,6 @@ interface GameSettings {
 }
 
 export interface SetupState {
-  step: number;
   presetId: string;
   players: number;
   /** The player count chosen on the Players step (or the game type's); seats added by tapping a
@@ -167,14 +166,13 @@ function defaultEnabled(preset: Preset): string[] {
 export function stateForPreset(
   preset: Preset,
   defaults: PresetDefaults | undefined,
-  prev?: Pick<SetupState, "seats" | "step"> & Partial<Pick<SetupState, "bench" | "visited">>,
+  prev?: Pick<SetupState, "seats"> & Partial<Pick<SetupState, "bench" | "visited">>,
 ): SetupState {
   const players = clampPlayers(preset, defaults?.players ?? preset.defaultPlayers);
   const primary = primaryCounter(preset);
   const savedStart = defaults?.startOverrides?.[primary.id];
   const people = seatPlayers(prev?.seats ?? [], prev?.bench ?? [], players);
   return {
-    step: prev?.step ?? 0,
     presetId: preset.id,
     players,
     tableSize: players,

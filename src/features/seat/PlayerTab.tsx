@@ -145,7 +145,8 @@ export function PlayerTab({ game, seat, rotation }: Props) {
         open={pickerOpen}
         onClose={() => setPickerOpen(false)}
         rotation={rotation}
-        presetId={game.preset.id}
+        preset={game.preset}
+        seat={seat}
         onPick={(sel) => {
           for (const a of selectionToSeatActions(seat.id, sel, seat)) dispatch(a);
           setName(sel.profile.name);
