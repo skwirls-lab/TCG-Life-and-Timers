@@ -676,6 +676,44 @@ describe("the cloud copy survives", () => {
     a.engine.stop();
   });
 
+  it("an edit made while an earlier one is being refused is still sent", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote);
+    await start(a);
+    const write = remote.write.bind(remote);
+    remote.write = async (i, seen) => {
+      if (i.data.name !== "bad") return write(i, seen);
+      a.local.put(item("p1", "good", 2));
+      await a.engine.reconcileAll();
+      throw Object.assign(new Error("denied"), { code: "permission-denied" });
+    };
+    a.local.put(item("p1", "bad", 1));
+    await a.engine.whenIdle();
+    expect(remote.docs.get("p1")?.data).toEqual({ name: "good" });
+    a.engine.stop();
+  });
+
+  it("a newer version this app can't read, found by a write, stops that write only", async () => {
+    const remote = new MemoryRemote();
+    const a = device(remote);
+    a.local.put(item("p1", "Alice", 10));
+    await start(a);
+    const emit = remote.emit.bind(remote);
+    remote.emit = () => {}; // the listener is behind
+    remote.unreadable.add("p1");
+    remote.serverWrite({ id: "p1", deleted: false, data: { name: "Alice", pronouns: "she" } });
+    remote.emit = () => {
+      if (remote.docs.has("p2")) emit();
+    };
+    a.local.put(item("p1", "Alicia", 5_000_000));
+    a.local.put(item("p2", "Bob", 5_000_000));
+    await a.engine.whenIdle();
+    expect(remote.docs.get("p1")?.data).toHaveProperty("pronouns");
+    expect(remote.docs.has("p2")).toBe(true);
+    expect(a.engine.status()).toMatchObject({ state: "idle", pending: 0 });
+    a.engine.stop();
+  });
+
   // @req SYNC-003
   it("a collection can join and leave while the engine runs", async () => {
     const remote = new MemoryRemote();

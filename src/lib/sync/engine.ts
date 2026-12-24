@@ -515,8 +515,9 @@ export function createSyncEngine(opts: SyncEngineOptions): SyncEngine {
     deniedInARow.set(op.c, denied);
     await run(async () => {
       const drop = (o: PendingOp) => {
-        queue.delete(opKey(o.c, o.id));
-        refusedNow.set(opKey(o.c, o.id), contentKey(o));
+        const k = opKey(o.c, o.id);
+        if (queue.get(k) === o) queue.delete(k); // a newer edit may have taken its place
+        refusedNow.set(k, contentKey(o));
       };
       drop(op);
       if (denied >= DENIED_IN_A_ROW) for (const o of [...queue.values()]) if (o.c === op.c) drop(o);
