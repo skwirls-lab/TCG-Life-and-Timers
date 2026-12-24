@@ -94,6 +94,7 @@ test("declining keeps everything off; consent can be changed later on /privacy",
 }) => {
   const hits = await interceptTelemetry(page);
   await page.goto("/?telemetry=1");
+  await page.waitForLoadState("networkidle"); // the test flag is remembered once the app runs
   await finishAGame(page);
   await page.getByTestId("consent-deny").click();
   await expect(page.getByTestId("consent-banner")).toHaveCount(0);
@@ -113,6 +114,7 @@ test("declining keeps everything off; consent can be changed later on /privacy",
 
 test("the banner links to the privacy policy", async ({ page }) => {
   await page.goto("/?telemetry=1");
+  await page.waitForLoadState("networkidle"); // the test flag is remembered once the app runs
   await finishAGame(page);
   await page.getByTestId("consent-learn-more").click();
   await expect(page).toHaveURL(/\/privacy$/);
