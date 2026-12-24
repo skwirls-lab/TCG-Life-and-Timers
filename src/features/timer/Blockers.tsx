@@ -14,6 +14,7 @@ import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
 import { useGameStore } from "@/state/gameStore";
 import { playTone } from "./actions";
+import { ActionButton } from "./SeatActions";
 import { useTickNow } from "./useTickNow";
 
 function useBlockersLeft(): number | null {
@@ -25,27 +26,31 @@ function useBlockersLeft(): number | null {
 export function BlockersBanner({
   index,
   px,
-  compact,
+  room,
+  height,
 }: {
   index: number;
   px: number;
-  compact: boolean;
+  /** Width and height it may take. */
+  room: number;
+  height: number;
 }) {
   const left = useBlockersLeft();
   if (left === null) return null;
   const up = left <= 0;
+  const compact = room < 150;
   return (
     <div
       data-testid={`seat-${index}-blockers`}
       data-up={up || undefined}
       role="status"
       className={cn(
-        "flex shrink-0 items-center gap-1 overflow-hidden rounded-2xl bg-black/75 py-1 font-semibold ring-2",
-        compact ? "px-2" : "px-3",
+        "flex min-w-0 shrink items-center gap-1 overflow-hidden rounded-2xl bg-black/75 px-2 font-semibold ring-2 ring-inset",
         up ? "ring-danger text-danger" : "ring-warning",
       )}
+      style={{ height: Math.min(38, height), maxWidth: room }}
     >
-      <ShieldCheck aria-hidden size={16} className="shrink-0" />
+      {room >= 76 && <ShieldCheck aria-hidden size={16} className="shrink-0" />}
       {/* Short tiles: shield + time only (the time is what matters); the label is for SR too. */}
       <span className={cn("whitespace-nowrap text-sm", compact && !up && "sr-only")}>
         {up ? t(compact ? "timer.blockersUpShort" : "timer.blockersUp") : t("timer.blockers")}
@@ -54,7 +59,7 @@ export function BlockersBanner({
         <span
           data-testid={`seat-${index}-blockers-time`}
           className="shrink-0 font-bold tabular"
-          style={{ fontSize: compact ? 15 : Math.max(14, px) }}
+          style={{ fontSize: Math.max(15, Math.min(22, px)) }}
         >
           {formatClock(left, { showTenths: false })}
         </span>
@@ -63,57 +68,22 @@ export function BlockersBanner({
   );
 }
 
-function ActionButton({
-  testId,
-  label,
-  hint,
-  short,
-  compact,
-  icon,
-  onClick,
-}: {
-  testId: string;
-  label: string;
-  hint?: string;
-  short: string;
-  compact: boolean;
-  icon: React.ReactNode;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      data-testid={testId}
-      aria-label={hint ?? label}
-      title={hint ?? label}
-      onClick={onClick}
-      className={cn(
-        "inline-flex h-12 min-w-12 shrink-0 select-none items-center justify-center rounded-full bg-warning font-bold text-black shadow active:scale-95",
-        compact ? "flex-col gap-0 px-1" : "gap-1 px-3 text-sm",
-      )}
-    >
-      {icon}
-      <span
-        aria-hidden={compact || undefined}
-        className={cn("whitespace-nowrap", compact && "text-[0.6rem] leading-none")}
-      >
-        {compact ? short : label}
-      </span>
-    </button>
-  );
+interface ButtonProps {
+  index: number;
+  box: { w: number; h: number };
 }
 
-export function AttackButton({ index, compact }: { index: number; compact: boolean }) {
+export function AttackButton({ index, box }: ButtonProps) {
   const dispatch = useGameStore((s) => s.dispatch);
   return (
     <ActionButton
       testId={`seat-${index}-attack`}
+      tone="warning"
+      box={box}
       label={t("timer.attack")}
       hint={t("timer.attackHint")}
-      short={t("timer.attack")}
-      compact={compact}
-      icon={<Swords aria-hidden size={20} />}
-      onClick={() => {
+      icon={Swords}
+      onTap={() => {
         dispatch({ type: "TIMER_BLOCKERS_START" });
         playTone("pass", "taps");
       }}
@@ -121,16 +91,17 @@ export function AttackButton({ index, compact }: { index: number; compact: boole
   );
 }
 
-export function DeclaredButton({ index, compact }: { index: number; compact: boolean }) {
+export function DeclaredButton({ index, box }: ButtonProps) {
   const dispatch = useGameStore((s) => s.dispatch);
   return (
     <ActionButton
       testId={`seat-${index}-declared`}
+      tone="warning"
+      box={box}
       label={t("timer.declared")}
       short={t("timer.declaredShort")}
-      compact={compact}
-      icon={<ShieldCheck aria-hidden size={20} />}
-      onClick={() => dispatch({ type: "TIMER_BLOCKERS_END" })}
+      icon={ShieldCheck}
+      onTap={() => dispatch({ type: "TIMER_BLOCKERS_END" })}
     />
   );
 }

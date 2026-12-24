@@ -64,15 +64,31 @@ test("city's blessing and counter badges; tapping a badge opens the seat menu ta
     const t = window.__tcg!;
     t.dispatch({ type: "COUNTER_ENABLE", counterId: "mtg.citysBlessing", enabled: true });
     t.dispatch({ type: "BOOL_TOGGLE", counterId: "mtg.citysBlessing", seatId: id });
-    t.dispatch({ type: "COUNTER_ADD", counterId: "mtg.poison", seatId: id, delta: 2 });
     t.dispatch({ type: "CMD_TAX_CAST", seatId: id, commanderIndex: 0, delta: 2 });
   }, a);
   await expect(page.getByTestId("seat-0-badge-mtg.citysBlessing")).toBeVisible();
-  await expect(page.getByTestId("seat-0-badge-mtg.poison")).toContainText("2");
   // CMD-010: the tax badge shows the tax (casts × 2).
   await expect(page.getByTestId("seat-0-badge-mtg.tax")).toContainText("4");
   await expect(page.getByTestId("seat-1-badges")).toHaveCount(0);
-  await page.getByTestId("seat-0-badge-mtg.poison").click();
-  // The seat menu is owned by another lane; the board records the request.
-  await expect(page.getByTestId("seat-0")).toBeVisible();
+
+  // More than fit beside the number: the last place counts the rest and opens the counters.
+  await page.evaluate((id) => {
+    const t = window.__tcg!;
+    for (const counterId of ["mtg.energy", "mtg.exp", "mtg.treasure"]) {
+      t.dispatch({ type: "COUNTER_ENABLE", counterId, enabled: true });
+      t.dispatch({ type: "COUNTER_ADD", counterId, seatId: id, delta: 3 });
+    }
+  }, a);
+  const more = page.getByTestId("seat-0-badges-more");
+  await expect(more).toHaveText(/^\+\d$/);
+  await expect(more).toHaveAccessibleName(/^\d more counters$/);
+  await more.click();
+  await expect(page.getByTestId("seat-menu-panel-counters")).toBeVisible();
+  await page.getByTestId("seat-menu-close").click();
+
+  // Tapping a badge opens the counters with that one marked (LIFE-003).
+  const first = page.locator('[data-testid^="seat-0-badge-"]').first();
+  const counter = (await first.getAttribute("data-testid"))!.replace("seat-0-badge-", "");
+  await first.click();
+  await expect(page.getByTestId(`counter-${counter}`)).toHaveAttribute("data-focused", "true");
 });

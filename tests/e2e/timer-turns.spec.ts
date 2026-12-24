@@ -3,13 +3,15 @@ import { expect, test } from "@playwright/test";
 import { closeMenu, menuTap, openMenu } from "./support/menu";
 import { activeIndex, gotoClockBoard, timerState } from "./support/timer";
 
-test("turn tracking without clocks: ▶ Turn chip, pass, undo snackbar, eliminated seats skipped", async ({
+test("turn tracking without clocks: ▶ Turn chip, pass, undo, eliminated seats skipped", async ({
   page,
 }) => {
   await gotoClockBoard(page, "");
-  // Clocks off: the toolbar clock stays the disabled placeholder.
+  // No clock: nothing to pause or start, only the way to turn one on.
   await openMenu(page);
-  await expect(page.getByTestId("toolbar-clock")).toBeDisabled();
+  await expect(page.getByTestId("toolbar-clock")).toHaveCount(0);
+  await expect(page.getByTestId("timer-start")).toHaveCount(0);
+  await expect(page.getByTestId("center-menu-clock")).toBeEnabled();
   await closeMenu(page);
   await expect(page.getByTestId("seat-0-timerbar")).toHaveCount(0);
   await page.evaluate(() =>
@@ -20,24 +22,22 @@ test("turn tracking without clocks: ▶ Turn chip, pass, undo snackbar, eliminat
   await expect(page.getByTestId(`seat-${(a + 1) % 4}-turn`)).toHaveCount(0);
   await expect(page.getByTestId(`seat-${(a + 1) % 4}-pass`)).toHaveCount(0);
 
-  // Tap PASS TURN → next seat, "Passed to … · Undo" snackbar facing the passing seat.
+  // Tap PASS TURN → next seat, with an Undo on the seat that passed.
   await page.getByTestId(`seat-${a}-pass`).click();
   const b = (a + 1) % 4;
   expect(await activeIndex(page)).toBe(b);
   await expect(page.getByTestId(`seat-${b}-turn`)).toHaveText(/Turn 2/);
-  const snack = page.getByTestId("snackbar");
-  await expect(snack).toContainText("Passed to");
-  const rot = await page.getByTestId(`seat-${a}`).getAttribute("data-rotation");
-  await expect(snack).toHaveAttribute("style", new RegExp(`rotate\\(${rot}deg\\)`));
-  await page.getByTestId("snackbar-action").click();
+  await page.clock.runFor(500);
+  await page.getByTestId(`seat-${a}-undo-pass`).click();
   expect(await activeIndex(page)).toBe(a);
   await expect(page.getByTestId(`seat-${a}-turn`)).toHaveText(/Turn 1/);
 
-  // The undo snackbar goes away after 3 s.
+  // The Undo goes away after 3 s, and with it the bar.
   await page.getByTestId(`seat-${a}-pass`).click();
-  await expect(page.getByTestId("snackbar")).toBeVisible();
+  await expect(page.getByTestId(`seat-${a}-undo-pass`)).toBeVisible();
   await page.clock.runFor(3100);
-  await expect(page.getByTestId("snackbar")).toHaveCount(0);
+  await expect(page.getByTestId(`seat-${a}-undo-pass`)).toHaveCount(0);
+  await expect(page.getByTestId(`seat-${a}-actions`)).toHaveCount(0);
 
   // Eliminated seats are skipped.
   const s = await timerState(page);

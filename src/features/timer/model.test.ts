@@ -7,10 +7,8 @@ import {
   type GameAction,
   type TimerConfig,
 } from "@/engine";
-import { tileMetrics } from "@/features/board/boardHelpers";
 import { getBuiltInPreset } from "@/presets";
 import {
-  BUTTON_H,
   MIN,
   isStructurePatch,
   parseMinutesInput,
@@ -18,8 +16,6 @@ import {
   responseElapsed,
   seatTimerView,
   shortDuration,
-  timerBarActive,
-  timerTileMetrics,
   warningPresetId,
 } from "./model";
 
@@ -44,11 +40,9 @@ describe("seatTimerView", () => {
   // @req TURN-001 @req LIFE-006
   it("clocks off + turn tracking: only the active seat passes", () => {
     let g = play(null);
-    expect(timerBarActive(g)).toBe(false);
     expect(seatTimerView(g, g.turn.activeSeat).show).toBe(false);
     g = reduce(g, { type: "SET_OPTION", key: "turnTracking", value: true, now: T0 }, { rng });
     const [p1, p2] = ids(g);
-    expect(timerBarActive(g)).toBe(true);
     expect(seatTimerView(g, p1!)).toMatchObject({
       show: true,
       isTurn: true,
@@ -108,30 +102,6 @@ describe("seatTimerView", () => {
   it("hold pass mode is reported for clocks only", () => {
     const g = play({ mode: "bank", passMode: "hold" });
     expect(seatTimerView(g, g.turn.activeSeat).passMode).toBe("hold");
-  });
-});
-
-describe("timerTileMetrics", () => {
-  const opts = { wide: true, details: true, big: false, chars: 2, gridRows: 2 };
-  const metrics = (f: { w: number; h: number }) => tileMetrics(f, opts);
-
-  // @req TMR-042
-  it("tall tiles get a chip band; the holder time is ≥ 1/3 of the number", () => {
-    const m = timerTileMetrics({ w: 354, h: 335 }, metrics);
-    expect(m.mode).toBe("band");
-    expect(m.clockPx * 3).toBeGreaterThanOrEqual(m.tile.fontPx);
-    expect(m.chip.top).toBe(m.tile.numberTop + m.tile.numberH);
-    expect(m.buttons.h).toBeGreaterThanOrEqual(BUTTON_H);
-    expect(m.smallClockPx).toBeLessThan(m.clockPx);
-  });
-
-  // @req TMR-042
-  it("short tiles put the bar in the bottom row and cap the number at 3× the time", () => {
-    const m = timerTileMetrics({ w: 340, h: 170 }, metrics);
-    expect(m.mode).toBe("row");
-    expect(m.clockPx * 3).toBeGreaterThanOrEqual(m.tile.fontPx);
-    expect(m.chip).toEqual(m.buttons);
-    expect(m.chip.top + m.chip.h).toBeLessThanOrEqual(170);
   });
 });
 

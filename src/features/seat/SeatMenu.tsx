@@ -1,16 +1,18 @@
 "use client";
 /**
- * The rotated per-seat menu (PRD §8.2, SEAT-001/002/004/005): Player / Counters /
- * Commander damage / Timer tabs, in a Sheet turned toward the seat's player.
+ * The rotated per-seat menu (PRD §8.2, SEAT-001/002/004/005): Player / Counters / Damage / Clock
+ * tabs, in a Sheet turned toward the seat's player. Name, tabs and close share one row, and
+ * messages get a line of their own below, so everything on a tab is in view and in reach.
  * The board opens it when a seat's name pill (or a badge / mini-grid) is tapped and passes the
  * seat's layout rotation; a per-seat override (LAY-004) wins over it.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Sheet, Tabs } from "@/components/ui";
-import type { Game, Rotation, SeatId } from "@/engine";
+import { Sheet, SnackbarDock, Tabs } from "@/components/ui";
+import { counterValue, primaryCounter, type Game, type Rotation } from "@/engine";
 import { CommanderTab } from "@/features/commander/CommanderTab";
 import { matrixCounter } from "@/features/commander/damage";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { useGameStore } from "@/state/gameStore";
 import { CountersTab } from "./CountersTab";
 import { PlayerTab } from "./PlayerTab";
@@ -22,6 +24,8 @@ export interface SeatMenuProps {
   seatId: string;
   open: boolean;
   onClose: () => void;
+  /** Which tab is showing (the clocks only stop for some of them). */
+  onTab?: (tab: SeatMenuTab) => void;
   initialTab?: SeatMenuTab;
   /** counter to highlight when opened from a badge (LIFE-003) */
   focusCounterId?: string;
@@ -48,11 +52,15 @@ export function SeatMenu({
   seatId,
   open,
   onClose,
+  onTab,
   initialTab,
   focusCounterId,
   rotation = 0,
 }: SeatMenuProps) {
   const game = useGameStore((s) => s.session?.game);
+  const [picked, setPicked] = useState<SeatMenuTab>(
+    initialTab ?? (focusCounterId ? "counters" : "player"),
+  );
   // Stable close handler: the Sheet re-runs its focus effect when onClose changes identity.
   const closeRef = useRef(onClose);
   useEffect(() => {
@@ -62,6 +70,9 @@ export function SeatMenu({
   const seat = game?.seats.find((s) => s.id === seatId);
   if (!open || !game || !seat) return null;
   const effective = seat.rotationOverride ?? rotation;
+  const tabs = seatMenuTabs(game);
+  const tab = tabs.includes(picked) ? picked : "player";
+  const primary = primaryCounter(game.preset);
   return (
     <Sheet
       open={open}
@@ -69,61 +80,57 @@ export function SeatMenu({
       rotation={effective}
       title={t("seat.menu.title", { name: seat.name })}
       testId="seat-menu"
-      // Sideways panels are wider than the viewport: keep the flex wrapper from shrinking them.
-      className="shrink-0"
+      large
+      header={
+        <>
+          <h2 className="order-1 flex min-w-0 flex-1 items-baseline gap-2 font-bold">
+            <span className="min-w-0 truncate text-lg">{seat.name}</span>
+            <span
+              className="shrink-0 text-lg tabular text-fg-muted"
+              aria-label={`${primary.name} ${counterValue(game, primary.id, seatId)}`}
+            >
+              {counterValue(game, primary.id, seatId)}
+            </span>
+          </h2>
+          {/* Upright panels are narrower: the tabs get a line of their own there. */}
+          <div className="order-1 shrink-0 @max-[27rem]:order-3 @max-[27rem]:-ml-2 @max-[27rem]:basis-full">
+            <Tabs<SeatMenuTab>
+              compact
+              label={t("seat.menu.tabs")}
+              value={tab}
+              onChange={(v) => {
+                setPicked(v);
+                onTab?.(v);
+              }}
+              testId="seat-menu-tab"
+              tabs={tabs.map((v) => ({ value: v, label: t(TAB_LABEL[v]) }))}
+            />
+          </div>
+        </>
+      }
+      footer={<SnackbarDock />}
     >
-      <SeatMenuBody
-        game={game}
-        seatId={seatId}
-        rotation={effective}
-        initialTab={initialTab ?? (focusCounterId ? "counters" : "player")}
-        focusCounterId={focusCounterId}
-      />
+      <div
+        role="tabpanel"
+        aria-label={t(TAB_LABEL[tab])}
+        data-testid={`seat-menu-panel-${tab}`}
+        className="h-full"
+      >
+        {tab === "player" && <PlayerTab game={game} seat={seat} rotation={effective} />}
+        {tab === "counters" && (
+          <CountersTab game={game} seatId={seatId} focusCounterId={focusCounterId} />
+        )}
+        {tab === "commander" && (
+          <CommanderTab game={game} seatId={seatId} width={contentWidth(effective)} />
+        )}
+        {tab === "timer" && <SeatTimerTab seatId={seatId} />}
+      </div>
     </Sheet>
   );
 }
 
-function SeatMenuBody({
-  game,
-  seatId,
-  rotation,
-  initialTab,
-  focusCounterId,
-}: {
-  game: Game;
-  seatId: SeatId;
-  rotation: Rotation;
-  initialTab: SeatMenuTab;
-  focusCounterId?: string;
-}) {
-  const tabs = seatMenuTabs(game);
-  const [tab, setTab] = useState<SeatMenuTab>(tabs.includes(initialTab) ? initialTab : "player");
-  const seat = game.seats.find((s) => s.id === seatId)!;
-  const current = tabs.includes(tab) ? tab : "player";
-  return (
-    <div className="flex flex-col gap-3">
-      {/* A-12: an opaque bar with its own edge, so content scrolling under it never looks drawn through the tab underline. */}
-      <div className="sticky top-0 z-10 -mx-4 border-b border-border bg-surface px-4 pb-1 shadow-[0_8px_10px_-8px_rgb(0_0_0/0.7)]">
-        <Tabs<SeatMenuTab>
-          label={t("seat.menu.tabs")}
-          value={current}
-          onChange={setTab}
-          testId="seat-menu-tab"
-          tabs={tabs.map((v) => ({ value: v, label: t(TAB_LABEL[v]) }))}
-        />
-      </div>
-      <div
-        role="tabpanel"
-        aria-label={t(TAB_LABEL[current])}
-        data-testid={`seat-menu-panel-${current}`}
-      >
-        {current === "player" && <PlayerTab game={game} seat={seat} rotation={rotation} />}
-        {current === "counters" && (
-          <CountersTab game={game} seatId={seatId} focusCounterId={focusCounterId} />
-        )}
-        {current === "commander" && <CommanderTab game={game} seatId={seatId} />}
-        {current === "timer" && <SeatTimerTab seatId={seatId} />}
-      </div>
-    </div>
-  );
+/** Width of the panel's content (it runs along the screen's height for seats at the sides). */
+function contentWidth(rotation: Rotation): number {
+  const along = rotation === 90 || rotation === 270 ? window.innerHeight : window.innerWidth;
+  return Math.min(along - 12, 704) - 24;
 }

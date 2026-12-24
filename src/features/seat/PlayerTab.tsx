@@ -6,7 +6,9 @@ import type { Game, Rotation, Seat } from "@/engine";
 import { ColorsPicker } from "@/features/backgrounds/ColorsPicker";
 import { CommanderInput } from "@/features/profiles/CommanderInput";
 import { ProfilePicker } from "@/features/profiles/ProfilePicker";
+import { useRegulars } from "@/features/setup/useRegulars";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { selectionToSeatActions, seatToDeckInput, seatToProfileInput } from "@/lib/profiles/apply";
 import { renameSeatActions } from "@/lib/profiles/link";
 import {
@@ -24,6 +26,7 @@ import { nextRotation } from "@/lib/ui/rotation";
 import { canCreateProfile } from "@/lib/entitlements/quota";
 import { useDispatch } from "@/state/gameStore";
 import { ArtPickerSlot } from "./ArtPickerSlot";
+import { PlayedCommanders, commanderActions } from "./PlayedCommanders";
 
 interface Props {
   game: Game;
@@ -68,6 +71,7 @@ export function PlayerTab({ game, seat, rotation }: Props) {
 
   const hasProfile = seat.profileId !== undefined;
   const link = useSeatProfileLink(seat);
+  const regulars = useRegulars();
   const suggest = !hasProfile && suggestFor === seat.name;
   useEffect(() => {
     if (hasProfile) return;
@@ -235,6 +239,15 @@ export function PlayerTab({ game, seat, rotation }: Props) {
             }}
             onBlur={() => commitCommanders(partner, c0, c1)}
             onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+          />
+          <PlayedCommanders
+            game={game}
+            seat={seat}
+            data={regulars}
+            testId="seat-played"
+            onPick={(names) => {
+              for (const a of commanderActions(game, seat, names, regulars)) dispatch(a);
+            }}
           />
           {game.options.partnersAllowed && (
             <ListRow

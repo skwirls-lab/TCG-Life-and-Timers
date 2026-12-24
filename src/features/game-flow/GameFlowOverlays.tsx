@@ -5,14 +5,14 @@
  *   the "Choose manually" picker (GAME-012)
  * - the first-turn reminder (PRD §10.3)
  * - threshold prompts for autoKO 'prompt' (CTR-003)
- * - game-over overlay with Rematch / New setup / Close (GAME-014)
+ * - the end-of-game screen (GAME-014)
  * - 5 s "Undo" snackbar after a reset or an elimination (GAME-015)
  * - the corrupt-save notice (REL-004)
  * - the "open in another tab" notice with "Use here" (B-2; see src/lib/db/tabGuard.ts)
  */
 import { useEffect } from "react";
-import { Button, useSnackbar } from "@/components/ui";
-import type { SnackAnchor } from "@/components/ui/Snackbar";
+import { Button } from "@/components/ui/Button";
+import { useSnackbar, type SnackAnchor } from "@/components/ui/Snackbar";
 import type { Rotation } from "@/lib/ui/rotation";
 import { t } from "@/lib/i18n";
 import { useGameStore } from "@/state/gameStore";
@@ -33,8 +33,8 @@ const FirstPlayerOverlay = lazyComponent(() =>
   import("./FirstPlayerOverlay").then((m) => m.FirstPlayerOverlay),
 );
 const FirstTurnHint = lazyComponent(() => import("./FirstTurnHint").then((m) => m.FirstTurnHint));
-const GameOverOverlay = lazyComponent(() =>
-  import("./GameOverOverlay").then((m) => m.GameOverOverlay),
+const GameOverScreen = lazyComponent(() =>
+  import("./GameOverScreen").then((m) => m.GameOverScreen),
 );
 
 export const UNDO_SNACK_MS = 5000;
@@ -54,7 +54,7 @@ function seatTileAnchor(index: number): SnackAnchor | null {
     `[data-testid="board"] [data-testid="seat-${index}"][data-rotation]`,
   );
   if (!el) return null;
-  return { rect: rectOf(el), rotation: Number(el.dataset.rotation) as Rotation, region: "seat" };
+  return { rect: rectOf(el), rotation: Number(el.dataset.rotation) as Rotation, region: "edge" };
 }
 
 /**
@@ -158,7 +158,7 @@ export function GameFlowOverlays() {
           )}
           {firstTurnReminderDue(game) && <FirstTurnHint game={game} />}
           {game.pendingPrompts.length > 0 && <PromptDialog game={game} />}
-          {game.status === "ended" && <GameOverOverlay game={game} />}
+          {game.status === "ended" && <GameOverScreen game={game} />}
         </>
       )}
       <CorruptNotice />

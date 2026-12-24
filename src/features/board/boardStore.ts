@@ -14,7 +14,7 @@ export interface SeatMenuTarget {
 }
 
 /** A sheet (or page) opened from the center menu; the menu panel hides while it is up. */
-export type CenterMenuSub = "players" | "tools" | "calc" | "route" | "savePreset";
+export type CenterMenuSub = "players" | "clock" | "tools" | "calc" | "route" | "savePreset";
 
 /**
  * MENU: the board's center menu. While it (or a sheet opened from it) is up, `menu` is non-null,
@@ -33,13 +33,15 @@ export const isCenterMenu = (m: BoardMenuTarget | null): m is CenterMenuTarget =
 interface BoardUiState {
   menu: BoardMenuTarget | null;
   /**
-   * MENU: id of the game whose running clocks the center menu paused (closing the menu resumes
-   * them), else null. Survives leaving the board for Settings / History / Tools from the menu.
+   * Id of the game whose running clocks one of our menus paused (closing it resumes them), else
+   * null. Survives leaving the board for Settings / History / Tools.
    */
   menuPaused: string | null;
   /** CMD-006 quick commander-damage mode. */
   cmdMode: boolean;
   openMenu: (target: BoardMenuTarget) => void;
+  /** The seat panel shows another tab. */
+  setMenuTab: (tab: SeatMenuTab) => void;
   closeMenu: () => void;
   setCmdMode: (on: boolean) => void;
   /** INP-007 calculator target (high-total presets). */
@@ -53,6 +55,8 @@ export const useBoardUi = create<BoardUiState>((set) => ({
   menuPaused: null,
   cmdMode: false,
   openMenu: (menu) => set({ menu }),
+  setMenuTab: (tab) =>
+    set((s) => (s.menu && !isCenterMenu(s.menu) ? { menu: { ...s.menu, tab } } : s)),
   closeMenu: () => set({ menu: null }),
   setCmdMode: (cmdMode) => set({ cmdMode }),
   calc: null,

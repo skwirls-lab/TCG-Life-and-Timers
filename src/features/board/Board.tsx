@@ -15,7 +15,7 @@ import { getLayout, miniGrid, seatFrameSize, TOOLBAR_PX, type MiniGrid } from "@
 import type { Rotation } from "@/lib/ui/rotation";
 import { useGameValue } from "@/state/gameStore";
 import { useSetting } from "@/state/settingsStore";
-import { hasCommanderDamage, trackGlobals } from "./boardHelpers";
+import { compactGrid, hasCommanderDamage, trackGlobals } from "./boardHelpers";
 import { CenterMenuButton } from "./CenterMenuButton";
 import { centerCover, seatNotch } from "./notch";
 import { Toolbar } from "./lazySheets";
@@ -27,6 +27,18 @@ const TRACK_PX = 56;
 
 /** Gutter between tiles, px (half on each side of a tile). */
 const GAP = 3;
+
+/**
+ * iOS Safari zooms a page with two fingers whatever the viewport tag says; `touch-action: none`
+ * stops that on the board, and this covers fingers that land beside it (INP-002).
+ */
+function useNoPageZoom() {
+  useEffect(() => {
+    const stop = (e: Event) => e.preventDefault();
+    document.addEventListener("gesturestart", stop, { passive: false });
+    return () => document.removeEventListener("gesturestart", stop);
+  }, []);
+}
 
 /** While the board is shown, html gets `board-open` (no pull-to-refresh / overscroll, see CSS). */
 function useBoardOpenClass() {
@@ -60,6 +72,7 @@ function useBoxSize(ref: React.RefObject<HTMLElement | null>) {
 
 export function Board() {
   useBoardOpenClass();
+  useNoPageZoom();
   const ref = useRef<HTMLDivElement>(null);
   const size = useBoxSize(ref);
   const seatIds = useGameValue((g) => g.seats.map((s) => s.id)) ?? [];
@@ -101,8 +114,13 @@ export function Board() {
     const layout = getLayout({ ...input, onePlayer });
     // One-player mode keeps the whole table's arrangement for the commander grid (SET-032).
     const tableLayout = onePlayer ? getLayout(input) : layout;
-    const grids = new Map<number, MiniGrid>();
-    for (const s of layout.seats) grids.set(s.index, miniGrid(tableLayout, s.index));
+    // 5 and 7 seats don't line up in rows: offer a two-row version for small tiles as well.
+    const grids = new Map<number, MiniGrid[]>();
+    for (const s of layout.seats) {
+      const spatial = miniGrid(tableLayout, s.index);
+      const n = tableLayout.seats.length;
+      grids.set(s.index, n === 5 || n === 7 ? [spatial, compactGrid(n, s.index)] : [spatial]);
+    }
     // MENU: where the center button (on the seam) cuts into each seat's name row.
     const notches = new Map<number, [number, number]>();
     if (toolbarPx === 0) {
@@ -138,7 +156,7 @@ export function Board() {
   const seatRotations = computed?.layout.seats.map((s) => s.rotation);
 
   return (
-    <div ref={ref} className="relative size-full" data-testid="board">
+    <div ref={ref} className="relative size-full touch-none" data-testid="board">
       {computed && size && (
         <>
           {computed.layout.seats.map((s) => {
@@ -161,10 +179,9 @@ export function Board() {
                   index={s.index}
                   seatId={seatId}
                   rotation={s.rotation}
-                  wide={frame.w >= frame.h}
                   frameW={Math.max(0, frame.w - 2 * GAP)}
                   frameH={Math.max(0, frame.h - 2 * GAP)}
-                  grid={computed.grids.get(s.index)!}
+                  grids={computed.grids.get(s.index)!}
                   looks={looks}
                   showMiniGrid={showMiniGrid}
                   notch={computed.notches.get(s.index) ?? null}

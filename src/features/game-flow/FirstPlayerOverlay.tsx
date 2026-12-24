@@ -24,10 +24,12 @@ import { Crown, Dices } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui";
 import { RotatedContainer } from "@/components/ui/RotatedContainer";
+import { TapButton } from "@/components/ui/TapButton";
 import { cryptoRng, seatById, type Game, type SeatId } from "@/engine";
 import { useReducedMotion } from "@/features/app-effects/AppEffects";
 import { toLogNote } from "@/features/tools/tools";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/gameFlow";
 import { flipCoin, type CoinFace } from "@/lib/random";
 import { cn } from "@/lib/ui/cn";
 import type { Rotation } from "@/lib/ui/rotation";
@@ -167,9 +169,8 @@ export function FirstPlayerOverlay({ game }: { game: Game }) {
   };
 
   const skipButton = (
-    <button
-      type="button"
-      onClick={onTap}
+    <TapButton
+      onTap={onTap}
       aria-label={landed ? t("common.close") : t("shell.firstPlayer.skip")}
       data-testid="first-player-skip"
       className="absolute inset-0 h-full w-full cursor-pointer"
@@ -199,13 +200,13 @@ export function FirstPlayerOverlay({ game }: { game: Game }) {
               <h2 id="first-player-coin-title" className="text-2xl font-bold">
                 {t("shell.firstPlayer.chooseTitle")}
               </h2>
-              <Button className="w-full" onClick={flip} data-testid="first-player-coin">
+              <Button className="w-full" onTap={flip} data-testid="first-player-coin">
                 {t("shell.coin.offer")}
               </Button>
               <Button
                 variant="ghost"
                 className="w-full"
-                onClick={() => markAnnounced(key)}
+                onTap={() => markAnnounced(key)}
                 data-testid="first-player-coin-skip"
               >
                 {t("shell.coin.keepRandom", { name: starter })}
@@ -527,7 +528,7 @@ function CoinChooser({
         {game.seats.map((s, i) => (
           <Button
             key={s.id}
-            onClick={() => onChoose(s.id)}
+            onTap={() => onChoose(s.id)}
             data-testid={`first-player-coin-pick-${i}`}
             icon={
               <span aria-hidden className="size-4 rounded-full" style={{ background: s.color }} />

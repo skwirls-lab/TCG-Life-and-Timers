@@ -1,5 +1,6 @@
 "use client";
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useTap } from "@/lib/hooks/useTap";
 import { cn } from "@/lib/ui/cn";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "outline";
@@ -9,6 +10,8 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: "md" | "lg" | "sm";
   icon?: ReactNode;
   block?: boolean;
+  /** Use instead of onClick on the board: also works while other fingers are down (INP-001). */
+  onTap?: () => void;
 }
 
 const variants: Record<Variant, string> = {
@@ -33,8 +36,10 @@ export function Button({
   className,
   children,
   type = "button",
+  onTap,
   ...rest
 }: Props) {
+  const tap = useTap<HTMLButtonElement>(onTap);
   return (
     <button
       type={type}
@@ -47,6 +52,7 @@ export function Button({
         className,
       )}
       {...rest}
+      {...(onTap ? tap : {})}
     >
       {icon}
       {children}
@@ -58,6 +64,8 @@ interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string;
   children: ReactNode;
   tone?: "default" | "accent";
+  /** See Button. */
+  onTap?: () => void;
 }
 
 /** Square, icon-only button with an accessible name. Always ≥ 48px (INP-009). */
@@ -67,8 +75,10 @@ export function IconButton({
   className,
   tone = "default",
   type = "button",
+  onTap,
   ...rest
 }: IconButtonProps) {
+  const tap = useTap<HTMLButtonElement>(onTap);
   return (
     <button
       type={type}
@@ -82,6 +92,7 @@ export function IconButton({
         className,
       )}
       {...rest}
+      {...(onTap ? tap : {})}
     >
       {children}
     </button>

@@ -17,6 +17,18 @@ export const Toolbar = lazyComponent(() => import("./Toolbar").then((m) => m.Too
 export const CenterMenuPanel = lazyComponent(() =>
   import("./CenterMenuPanel").then((m) => m.CenterMenuPanel),
 );
+/** CMD-006: quick commander-damage mode. */
+export const QuickCmdGrid = lazyComponent(() =>
+  import("./QuickCmdGrid").then((m) => m.QuickCmdGrid),
+);
+/** §10.5: counters shown as pips (FFTCG damage). */
+export const Pips = lazyComponent(() => import("./Pips").then((m) => m.Pips));
+/** The game menu's "Clock": turn a clock on or off, pause, change it. */
+export const ClockSheet = lazyComponent(() => import("./ClockSheet").then((m) => m.ClockSheet));
+/** The game menu's "End or reset". */
+export const EndGameSheet = lazyComponent(() =>
+  import("./EndGameSheet").then((m) => m.EndGameSheet),
+);
 /** Saved setups: the game menu's "Save as preset" sheet (its own chunk, PERF-003). */
 export const GameSaveSetupSheet = lazyComponent(() =>
   import("@/features/setups/GameSaveSetupSheet").then((m) => m.GameSaveSetupSheet),

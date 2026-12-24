@@ -292,13 +292,25 @@ test.describe("A-8 snackbars", () => {
     expect(cx).toBeLessThan(tile.x + tile.width);
     expect(cy).toBeGreaterThan(tile.y);
     expect(cy).toBeLessThan(tile.y + tile.height);
+    // In the place of the action bar: clear of the number and the name.
+    for (const id of ["seat-2-value", "seat-2-name"]) {
+      const o = (await page.getByTestId(id).boundingBox())!;
+      const apart =
+        s.x >= o.x + o.width - 1 ||
+        o.x >= s.x + s.width - 1 ||
+        s.y >= o.y + o.height - 1 ||
+        o.y >= s.y + s.height - 1;
+      expect(apart, id).toBe(true);
+    }
     await snack.getByTestId("snackbar-action").click();
 
     await menuTap(page, "timer-start");
     const g = await game(page);
-    const active = g.seats.findIndex((x) => x.id === g.turn.activeSeat);
-    await page.getByTestId(`seat-${active}-pass`).click();
-    await expect(page.getByTestId("snackbar")).toContainText("Passed to");
+    await page.evaluate(
+      (id) => window.__tcg!.dispatch({ type: "CONCEDE", seatId: id }),
+      g.seats.find((x) => x.id !== g.turn.activeSeat)!.id,
+    );
+    await expect(page.getByTestId("snackbar")).toContainText("conceded");
     await menuTap(page, "toolbar-clock");
     await expect(page.getByTestId("timer-paused")).toBeVisible();
     await expect(page.getByTestId("snackbar")).toBeHidden();
@@ -388,12 +400,18 @@ test.describe("A-11 copy", () => {
 });
 
 test.describe("A-12 seat menu", () => {
-  test("the tab bar is opaque and edged", async ({ page }) => {
+  test("name, tabs and close share a header that stays in view while the panel scrolls", async ({
+    page,
+  }) => {
     await page.goto(play("quick=mtg.commander&players=4"));
     await page.getByTestId("seat-0-name").click();
-    const bar = page.getByTestId("seat-menu-tab").locator("..");
-    const bg = await bar.evaluate((el) => getComputedStyle(el).backgroundColor);
-    expect(bg).toMatch(/^rgb\(/); // fully opaque (no alpha)
-    expect(await bar.evaluate((el) => getComputedStyle(el).position)).toBe("sticky");
+    const bar = page.getByTestId("seat-menu-tab");
+    const before = (await bar.boundingBox())!;
+    const scroller = page.getByTestId("seat-menu-panel-player").locator("..");
+    await scroller.evaluate((el) => el.scrollTo(0, 200));
+    expect(await scroller.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+    expect((await bar.boundingBox())!).toEqual(before);
+    const close = (await page.getByTestId("seat-menu-close").boundingBox())!;
+    expect(Math.min(close.width, close.height)).toBeGreaterThanOrEqual(44);
   });
 });

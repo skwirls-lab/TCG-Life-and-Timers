@@ -15,7 +15,12 @@ export interface Finger {
 
 export interface Touch {
   down(fingers: Finger[]): Promise<void>;
+  /** One more finger comes down while `resting` ones stay. */
+  add(resting: Finger[], finger: Finger): Promise<void>;
   move(fingers: Finger[]): Promise<void>;
+  /** Lift one finger; the others stay down. */
+  lift(finger: Finger): Promise<void>;
+  /** Lift every finger. */
   up(): Promise<void>;
 }
 
@@ -48,8 +53,11 @@ function send(page: Page, type: "pointerdown" | "pointermove" | "pointerup", fin
           }),
         );
       if (type === "pointerup") {
-        for (const [id, f] of active) fire(id, f.target, f.x, f.y);
-        active.clear();
+        for (const [id, f] of [...active]) {
+          if (fingers.length > 0 && !fingers.some((x) => x.id === id)) continue;
+          active.delete(id);
+          fire(id, f.target, f.x, f.y);
+        }
         return;
       }
       for (const { id, x, y } of fingers) {
@@ -68,7 +76,9 @@ export async function touchInput(page: Page): Promise<Touch> {
   if (page.context().browser()?.browserType().name() !== "chromium") {
     return {
       down: (fingers) => send(page, "pointerdown", fingers),
+      add: (_resting, finger) => send(page, "pointerdown", [finger]),
       move: (fingers) => send(page, "pointermove", fingers),
+      lift: (finger) => send(page, "pointerup", [finger]),
       up: () => send(page, "pointerup", []),
     };
   }
@@ -81,7 +91,10 @@ export async function touchInput(page: Page): Promise<Touch> {
   };
   return {
     down: (fingers) => dispatch("touchStart", fingers),
+    add: (resting, finger) => dispatch("touchStart", [...resting, finger]),
     move: (fingers) => dispatch("touchMove", fingers),
+    // CDP: a touchEnd lifts the points it lists, or all of them when it lists none.
+    lift: (finger) => dispatch("touchEnd", [finger]),
     up: () => dispatch("touchEnd", []),
   };
 }

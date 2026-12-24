@@ -1,7 +1,7 @@
 // @req A11Y-004 @req A11Y-001
 /**
- * A11Y-004: colour is never the only signal — the active seat has ▶ + "Turn" text (and says so in
- * its accessible name), the responder has ⚡, low time has a warning icon, eliminated seats have
+ * A11Y-004: colour is never the only signal — the active seat has a ▶ icon + "Turn" text (and says
+ * so in its accessible name), the responder has a ⚡ icon, low time has a warning icon, eliminated seats have
  * the skull with accessible text, lethal commander damage has an icon.
  */
 import { expect, test } from "@playwright/test";
@@ -17,7 +17,7 @@ test("turn tracking without clocks: the active seat shows ▶ Turn text, not jus
   );
   const a = await activeIndex(page);
   const chip = page.getByTestId(`seat-${a}-turn`);
-  await expect(chip).toContainText("▶");
+  await expect(chip.locator("svg")).toBeVisible();
   await expect(chip).toContainText(/Turn \d/);
   await expect(page.getByTestId(`seat-${a}`)).toHaveAttribute("data-active", "true");
   await expect(page.getByTestId(`seat-${a}`)).toHaveAttribute("aria-label", /their turn/);
@@ -34,7 +34,7 @@ test("clocks: holder ▶, responder ⚡, low time icon, skull + text when elimin
   await expect.poll(async () => (await timerState(page)).status).toBe("running");
   const a = await activeIndex(page);
   const holder = page.getByTestId(`seat-${a}-clock`);
-  await expect(holder).toContainText("▶");
+  await expect(holder.locator("svg")).toBeVisible();
   await expect(holder).toContainText(/Turn \d/);
   await expect(page.getByTestId(`seat-${a}-clock-low`)).toHaveCount(0);
 
@@ -52,7 +52,7 @@ test("clocks: holder ▶, responder ⚡, low time icon, skull + text when elimin
   const r = (a + 1) % 4;
   await page.getByTestId(`seat-${r}-respond`).click();
   const resp = page.getByTestId(`seat-${r}-clock`);
-  await expect(resp).toContainText("⚡");
+  await expect(resp.locator("svg")).toBeVisible();
   await expect(resp).toContainText("Responding");
 
   // Eliminated: skull with an accessible name, announced in the live region.

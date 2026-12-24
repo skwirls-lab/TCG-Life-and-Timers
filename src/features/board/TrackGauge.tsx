@@ -14,11 +14,12 @@ import type { CSSProperties } from "react";
 import { globalValue, type CounterDefinition } from "@/engine";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/table";
 import { cn } from "@/lib/ui/cn";
 import type { Rotation } from "@/lib/ui/rotation";
 import { useDispatch, useGameValue } from "@/state/gameStore";
 import { useSetting } from "@/state/settingsStore";
-import { trackPlusAtEnd } from "./boardHelpers";
+import { trackPlusAtEnd } from "./toolbarHelpers";
 
 /** Owner name labels sit on the half's edge nearest their player, reading toward them. */
 const LABEL_EDGE: Record<Rotation, string> = {

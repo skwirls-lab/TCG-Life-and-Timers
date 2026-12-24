@@ -13,6 +13,7 @@ import { ArtBackground } from "@/features/art/ArtBackground";
 // PAY (T7.1): free plan limits on profiles and decks (§17.2); over-limit creation opens the paywall.
 import { canCreateDeck, canCreateProfile } from "@/lib/entitlements/quota";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { seatToDeckInput, seatToProfileInput } from "@/lib/profiles/apply";
 import { decksForGame, type GameDecks } from "@/lib/profiles/decks";
 import {

@@ -9,7 +9,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui";
+import { Button } from "@/components/ui/Button";
 import { analyticsConfigured, telemetryConfigured, useConsent } from "@/lib/analytics";
 import { t } from "@/lib/i18n";
 import { useMounted } from "./useMounted";

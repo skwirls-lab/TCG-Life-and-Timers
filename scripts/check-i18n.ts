@@ -39,7 +39,10 @@ for (const file of readdirSync("src/lib/i18n/scoped")) {
   scoped.set(name, Object.keys(json));
 }
 
-/** A string that starts like a key: "a.b.c", or the fixed start of a template (`a.b.${x}`). */
+/**
+ * A string that starts like a key: "a.b.c", the fixed start of a template (`a.b.${x}`), or a group
+ * whose keys are put together elsewhere ("a.b").
+ */
 const keyLiteral = /["'`]((?:[a-z][A-Za-z0-9]*\.)[A-Za-z0-9_.]*)(\$\{|["'`])/g;
 
 function scopedNamesUsed(source: string): Set<string> {
@@ -50,7 +53,7 @@ function scopedNamesUsed(source: string): Set<string> {
       const hit =
         end === "${"
           ? text.split(".").length > 2 && keys.some((k) => k.startsWith(text))
-          : keys.some((k) => k === text || k === `${text}.one` || k === `${text}.other`);
+          : keys.some((k) => k === text || k.startsWith(`${text}.`));
       if (hit) used.add(name);
     }
   }

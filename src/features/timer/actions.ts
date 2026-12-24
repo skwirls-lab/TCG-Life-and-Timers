@@ -4,6 +4,7 @@ import { type Game, type GameEvent, type TimerConfig } from "@/engine";
 import { browserAudio, type Tone } from "@/lib/device/audio";
 import { browserHaptics, vibrate, type HapticPattern } from "@/lib/device/haptics";
 import { useGameStore } from "@/state/gameStore";
+import { useBoardUi } from "@/features/board/boardStore";
 import { useSettingsStore } from "@/state/settingsStore";
 
 /** Play a tone if the matching sound setting is on (alerts: warnings/timeouts/start; taps: pass). */
@@ -62,10 +63,15 @@ export function restartClocks(patch: Partial<TimerConfig>): void {
   useGameStore.getState().dispatch({ type: "TIMER_RESET_CLOCKS", config: patch });
 }
 
-/** SET-013: pause running clocks while menus / settings are open (config.autoPauseMenus). */
+/**
+ * SET-013: pause running clocks while a player's options, Settings or another page is open
+ * (config.autoPauseMenus), and remember that it was us: they run again as soon as the board is
+ * back (`resumeAfterReturn` in board/centerMenu.ts).
+ */
 export function pauseForMenus(): void {
   const g = game();
-  if (g && g.timer.status === "running" && g.timer.config.autoPauseMenus) {
-    useGameStore.getState().dispatch({ type: "TIMER_PAUSE", reason: "menu" });
-  }
+  if (!g || g.timer.status !== "running" || !g.timer.config.autoPauseMenus) return;
+  useGameStore.getState().dispatch({ type: "TIMER_PAUSE", reason: "menu" });
+  // A round timer on its own keeps running (only a manual pause stops it): nothing to resume.
+  if (game()?.timer.status === "paused") useBoardUi.setState({ menuPaused: g.id });
 }

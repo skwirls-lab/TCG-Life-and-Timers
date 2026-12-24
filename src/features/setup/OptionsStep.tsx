@@ -12,6 +12,7 @@ import {
 } from "@/engine";
 import { Select } from "@/features/settings/Select";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/gameFlow";
 import "@/lib/i18n/scoped/profiles";
 import "@/lib/i18n/scoped/setup";
 import { perSeatChips } from "@/presets";

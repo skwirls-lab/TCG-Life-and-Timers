@@ -5,15 +5,18 @@
  * - warning / timeout / match-end signals → tile flash + sound (Settings › Sounds › Alerts) +
  *   vibration (Settings › Haptics) (TMR-031)
  * - "+N min added (once)" notice when the add-time-once extension kicks in (§9.5)
- * - SET-013: pauses the clocks while the seat menu is open or the board is left for Settings /
- *   History / Tools (config.autoPauseMenus); the PAUSED overlay is the resume prompt on return
+ * - SET-013: pauses the clocks while a player's own options are open or the board is left for
+ *   Settings / History / Tools (config.autoPauseMenus), and resumes them on return. Counting
+ *   commander damage or counters is part of play: the clocks keep running.
  * - the full-screen PAUSED overlay with a big Resume (TMR-020/021)
  */
 import { Play } from "lucide-react";
 import { useEffect } from "react";
 import { useSnackbar } from "@/components/ui/Snackbar";
+import { TapButton } from "@/components/ui/TapButton";
 import { formatClock, warningFor } from "@/engine";
-import { useBoardUi } from "@/features/board/boardStore";
+import { isCenterMenu, useBoardUi, type BoardMenuTarget } from "@/features/board/boardStore";
+import { resumeIfMenuPaused } from "@/features/board/centerMenu";
 import { t } from "@/lib/i18n";
 import { useDispatch, useGameStore, useGameValue } from "@/state/gameStore";
 import { onTimerSignal, startTimerScheduler } from "@/state/timerScheduler";
@@ -21,15 +24,20 @@ import { buzz, pauseForMenus, playTone } from "./actions";
 import { useTimerUi } from "./timerUi";
 
 export const TIMER_CSS = `
-@keyframes timer-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.04); } }
+@keyframes timer-pulse { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(.82); opacity: .6; } }
 @keyframes timer-flash { 0%,100% { opacity: 1; } 25%,75% { opacity: .35; } }
 @media (prefers-reduced-motion: no-preference) {
-  .timer-holder { animation: timer-pulse 1.6s ease-in-out infinite; }
+  /* The icon beats, not the digits: they have to be read from across the table. */
+  .timer-holder .timer-beat { animation: timer-pulse 1.6s ease-in-out infinite; }
   .timer-flash { animation: timer-flash .5s ease-in-out 3; }
   .timer-overtime { animation: timer-flash 1s ease-in-out infinite; }
   .timer-flash-loop { animation: timer-flash 1s ease-in-out infinite; }
 }
 `;
+
+/** Seat panel tabs that are not part of play: name, art, clock settings. */
+const pausesClocks = (m: BoardMenuTarget | null) =>
+  !!m && !isCenterMenu(m) && (!m.tab || m.tab === "player" || m.tab === "timer");
 
 let boardMounts = 0;
 
@@ -75,8 +83,9 @@ function useTimerServices() {
           playTone("timeout");
           buzz("timeout");
           const g = useGameStore.getState().session?.game;
+          const extra = g?.timer.match?.extraTurnsRemaining ?? 0;
           useSnackbar.getState().show({
-            message: t("timer.match.banner", { n: g?.timer.match?.extraTurnsRemaining ?? 0 }),
+            message: extra ? t("timer.match.banner", { n: extra }) : t("timer.match.over"),
             durationMs: 6000,
           });
         }
@@ -104,7 +113,12 @@ function useTimerServices() {
       }
     });
     const unsubMenu = useBoardUi.subscribe((state, prev) => {
-      if (state.menu && !prev.menu) pauseForMenus();
+      if (state.menu === prev.menu) return;
+      const now = pausesClocks(state.menu);
+      const before = pausesClocks(prev.menu);
+      if (now && !before) pauseForMenus();
+      // Closed, or on to a tab that belongs to play. (The center menu has its own closing rule.)
+      if (!now && before && !isCenterMenu(state.menu)) resumeIfMenuPaused();
     });
     return () => {
       unsubGame();
@@ -125,11 +139,14 @@ export function TimerLayer() {
 
 function PauseOverlay() {
   const dispatch = useDispatch();
-  const menuOpen = useBoardUi((s) => s.menu !== null);
   const paused = useGameValue((g) =>
     g.timer.status === "paused" && g.status !== "ended" ? (g.timer.pausedReason ?? "user") : null,
   );
-  if (!paused || menuOpen) return null;
+  // Paused by one of our own menus: they resume by themselves (the overlay only shows for a game
+  // that was still paused that way when the app was closed).
+  const gameId = useGameValue((g) => g.id);
+  const ours = useBoardUi((s) => s.menu !== null || (paused === "menu" && s.menuPaused === gameId));
+  if (!paused || ours) return null;
   return <PausedDialog paused={paused} onResume={() => dispatch({ type: "TIMER_RESUME" })} />;
 }
 
@@ -155,16 +172,15 @@ function PausedDialog({ paused, onResume }: { paused: string; onResume: () => vo
         {t("timer.paused.title")}
       </h2>
       <p className="max-w-xs text-lg text-white/85">{reason}</p>
-      <button
-        type="button"
+      <TapButton
         data-testid="timer-resume"
         autoFocus
-        onClick={onResume}
+        onTap={onResume}
         className="inline-flex min-h-16 min-w-48 items-center justify-center gap-3 rounded-full bg-success px-8 text-2xl font-extrabold uppercase text-black shadow-xl active:scale-95"
       >
         <Play aria-hidden size={28} />
         {t("timer.resume")}
-      </button>
+      </TapButton>
     </div>
   );
 }

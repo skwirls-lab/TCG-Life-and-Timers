@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { Button } from "@/components/ui";
 import type { Game } from "@/engine";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/gameFlow";
 import { useDispatch } from "@/state/gameStore";
 import { formatCause, seatName } from "./flow";
 
@@ -53,13 +54,13 @@ export function PromptDialog({ game }: { game: Game }) {
     <Modal testId="prompt-dialog" title={title}>
       <p className="text-sm text-fg-muted">{t("shell.prompt.hint")}</p>
       <div className="flex gap-3">
-        <Button className="flex-1" onClick={() => resolve(false)} data-testid="prompt-no">
+        <Button className="flex-1" onTap={() => resolve(false)} data-testid="prompt-no">
           {t("shell.prompt.no")}
         </Button>
         <Button
           className="flex-1"
           variant="danger"
-          onClick={() => resolve(true)}
+          onTap={() => resolve(true)}
           data-testid="prompt-yes"
         >
           {t("shell.prompt.yes")}
@@ -79,7 +80,7 @@ export function ChooseFirstPlayer({ game }: { game: Game }) {
           <Button
             key={s.id}
             data-testid={`first-player-pick-${i}`}
-            onClick={() => dispatch({ type: "SET_FIRST_PLAYER", seatId: s.id })}
+            onTap={() => dispatch({ type: "SET_FIRST_PLAYER", seatId: s.id })}
             className="justify-start"
             icon={
               <span aria-hidden className="size-4 rounded-full" style={{ background: s.color }} />

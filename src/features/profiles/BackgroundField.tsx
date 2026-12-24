@@ -12,6 +12,7 @@ import { ArtBackground } from "@/features/art/ArtBackground";
 import { ArtEditor } from "@/features/art/ArtPicker";
 import { ColorsPicker } from "@/features/backgrounds/ColorsPicker";
 import { t } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import "@/lib/i18n/scoped/art";
 import "@/lib/i18n/scoped/profiles";
 import { artistCredit } from "@/lib/scryfall";

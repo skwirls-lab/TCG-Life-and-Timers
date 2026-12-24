@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createGame, createSession, seededRng } from "@/engine";
 import { saveActive, TcgDb } from "@/lib/db";
-import { listRecords } from "@/lib/records";
+import { listRecords, updateRecord } from "@/lib/records";
 import { getBuiltInPreset } from "@/presets";
 import { configureGameStore, flushAutosave, resetGameStore, useGameStore } from "./gameStore";
 import {
@@ -11,6 +11,7 @@ import {
   historyVisible,
   markHandled,
   recordKeeperIdle,
+  resaveEnded,
   startRecordKeeper,
   stopRecordKeeper,
 } from "./recordKeeper";
@@ -112,6 +113,55 @@ describe("record keeper", () => {
     const before = await only();
     act(lifeLoss(0, -1));
     expect(await only()).toEqual(before);
+  });
+
+  // @req GAME-014
+  it("follows names and commanders filled in on the end-of-game screen", async () => {
+    startRecordKeeper(useGameStore);
+    newGame(["Ana", "Player 2"]);
+    act(lifeLoss(0));
+    await recordKeeperIdle();
+    const before = useGameStore.getState().session!.game;
+    act(
+      { type: "SEAT_RENAME", seatId: seat(1), name: "Dana" },
+      { type: "SEAT_SET_COMMANDERS", seatId: seat(1), commanders: ["Krenko, Mob Boss"] },
+    );
+    resaveEnded(before, useGameStore.getState().session!.game);
+    await recordKeeperIdle();
+    const list = await listRecords({ db });
+    expect(list).toHaveLength(1);
+    const dana = list[0]!.players.find((p) => p.seatId === seat(1))!;
+    expect(dana).toMatchObject({ name: "Dana", commanders: ["Krenko, Mob Boss"] });
+    expect(list[0]!.winners).toEqual([seat(1)]);
+    // A running game is none of its business.
+    newGame();
+    const running = useGameStore.getState().session!.game;
+    resaveEnded(running, running);
+    await recordKeeperIdle();
+    expect(await listRecords({ db })).toHaveLength(1);
+  });
+
+  // @req GAME-014 @req HIST-035
+  it("keeps what was corrected in History when the end-of-game screen changes something else", async () => {
+    startRecordKeeper(useGameStore);
+    newGame(["Ana", "Player 2"]);
+    act(lifeLoss(0));
+    await recordKeeperIdle();
+    const [saved] = await listRecords({ db });
+    await updateRecord(saved!.id, { names: { [seat(0)]: "Anabel" } }, { db });
+    const before = useGameStore.getState().session!.game;
+    act({ type: "SEAT_RENAME", seatId: seat(1), name: "Dana" });
+    resaveEnded(before, useGameStore.getState().session!.game);
+    act({ type: "END_GAME", winners: [seat(0)] } as Input);
+    await recordKeeperIdle();
+    const [now] = await listRecords({ db });
+    expect(now!.players.map((p) => p.name)).toEqual(["Anabel", "Dana"]);
+    expect(now).toMatchObject({ winners: [seat(0)], outcome: "win", edited: true });
+    act({ type: "DRAW" } as Input);
+    await recordKeeperIdle();
+    const [drawn] = await listRecords({ db });
+    expect(drawn).toMatchObject({ winners: [], outcome: "draw" });
+    expect(drawn!.players.map((p) => p.name)).toEqual(["Anabel", "Dana"]);
   });
 
   // @req HIST-032

@@ -1,31 +1,40 @@
-// Seat-anchored pass-turn Undo snackbar (TMR-004, D-043/D-058).
+// Undo after PASS sits in the action bar of the seat that passed (TMR-004).
 // @req TMR-004 @req GAME-015
 import { expect, test } from "@playwright/test";
 import { menuTap } from "./support/menu";
 import { gotoClockBoard, timerState } from "./support/timer";
 
 // @req TMR-004
-test("the pass-turn Undo snackbar appears at the passing seat, facing its player", async ({
+test("after PASS the seat that passed can undo it for 3 s, without covering its tile", async ({
   page,
 }) => {
   await gotoClockBoard(page, "t.mode=bank&t.bankMs=600000");
   await menuTap(page, "timer-start");
   const a = (await timerState(page)).active;
-  const tile = await page.getByTestId(`seat-${a}`).boundingBox();
   await page.getByTestId(`seat-${a}-pass`).click();
+  const next = (a + 1) % 4;
+  expect((await timerState(page)).active).toBe(next);
 
-  const snack = page.getByTestId("snackbar").filter({ hasText: "Passed to" });
-  await expect(snack).toBeVisible();
-  await expect(snack).toHaveAttribute("data-anchored", "1");
-  const box = (await snack.boundingBox())!;
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  expect(cx).toBeGreaterThanOrEqual(tile!.x);
-  expect(cx).toBeLessThanOrEqual(tile!.x + tile!.width);
-  expect(cy).toBeGreaterThanOrEqual(tile!.y);
-  expect(cy).toBeLessThanOrEqual(tile!.y + tile!.height);
+  // In the tile itself: nothing floats over the table.
+  const undo = page.getByTestId(`seat-${a}-undo-pass`);
+  await expect(undo).toBeVisible();
+  await expect(undo).toHaveAccessibleName(/^Undo: passed to /);
+  await expect(page.getByTestId("snackbar")).toHaveCount(0);
+  await expect(page.getByTestId(`seat-${a}-respond`)).toBeVisible();
 
-  // Undo from the anchored snackbar restores the turn.
-  await snack.getByTestId("snackbar-action").click();
+  // A second tap in the same spot right after PASS was meant for PASS: it does nothing.
+  await undo.click();
+  await page.getByTestId(`seat-${a}-respond`).click();
+  expect((await timerState(page)).active).toBe(next);
+  await expect(page.getByTestId(`seat-${a}-passback`)).toHaveCount(0);
+
+  await page.clock.runFor(500);
+  await undo.click();
   expect((await timerState(page)).active).toBe(a);
+  await expect(undo).toHaveCount(0);
+
+  // The offer ends after 3 s.
+  await page.getByTestId(`seat-${a}-pass`).click();
+  await page.clock.runFor(3100);
+  await expect(page.getByTestId(`seat-${a}-undo-pass`)).toHaveCount(0);
 });

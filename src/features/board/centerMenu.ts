@@ -24,19 +24,23 @@ export function registerCenterButton(el: HTMLElement | null): void {
   buttonEl = el;
 }
 
-export function openCenterMenu(): void {
+/** Open the menu, or (toolbar strip) one of its sheets directly. */
+export function openCenterMenu(sub?: CenterMenuSub): void {
   const g = game();
   if (!g || useBoardUi.getState().menu) return;
   const running = g.timer.status === "running" && g.status !== "ended";
   // Menu first, then pause: the PAUSED overlay never sees a paused game without a menu.
-  useBoardUi.setState({ menu: { kind: "center" }, menuPaused: running ? g.id : null });
+  useBoardUi.setState({
+    menu: sub ? { kind: "center", sub } : { kind: "center" },
+    menuPaused: running ? g.id : null,
+  });
   if (running) dispatch({ type: "TIMER_PAUSE", reason: "menu" });
   // A round timer on its own keeps running (only a manual pause stops it): nothing to resume.
   if (game()?.timer.status !== "paused") useBoardUi.setState({ menuPaused: null });
 }
 
-/** Resume the clocks if the menu paused them (and nothing else changed them since). */
-function resumeIfMenuPaused(): void {
+/** Resume the clocks if one of our menus paused them (and nothing else changed them since). */
+export function resumeIfMenuPaused(): void {
   const paused = useBoardUi.getState().menuPaused;
   useBoardUi.setState({ menuPaused: null });
   const g = game();
@@ -85,8 +89,8 @@ export function closeWithoutResume(): void {
 }
 
 /**
- * Back on the board after a page opened from the menu: apply the closing rule (called before
- * paint, so the PAUSED overlay does not flash).
+ * Back on the board after another page (Settings, History, …): apply the closing rule (called
+ * before paint, so the PAUSED overlay does not flash).
  */
 export function resumeAfterReturn(): void {
   if (useBoardUi.getState().menu) return;

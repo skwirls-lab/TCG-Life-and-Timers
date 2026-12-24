@@ -16,7 +16,7 @@ import { enterFullscreen, isStandalone } from "@/lib/device/fullscreen";
 import { browserWakeLock } from "@/lib/device/wakeLock";
 import { t } from "@/lib/i18n";
 import { GameErrorBoundary } from "@/state/GameErrorBoundary";
-import { useGameStore } from "@/state/gameStore";
+import { useGameStore, useGameValue } from "@/state/gameStore";
 import { mergeSettings, useSettingsStore } from "@/state/settingsStore";
 import { TEST_HOOKS_ENABLED } from "@/state/testHooksFlag";
 import { Board } from "./Board";
@@ -40,13 +40,18 @@ const CommanderArtLayer = lazyComponent(() =>
   import("@/features/profiles/CommanderArtLayer").then((m) => m.CommanderArtLayer),
 );
 
+/** LIFE-005: one shower of about 4 s (2.6 s plus the pieces' delays), not a battery drain. */
 const BOARD_CSS = `
 @keyframes board-confetti {
   0% { transform: translateY(-10%) rotate(0deg); opacity: 1; }
-  100% { transform: translateY(110cqh) rotate(540deg); opacity: 0.2; }
+  85% { opacity: 1; }
+  100% { transform: translateY(110cqh) rotate(540deg); opacity: 0; }
 }
-.board-confetti { animation: board-confetti 2.6s linear infinite; }
+.board-confetti { animation: board-confetti 2.6s linear both; }
 `;
+
+/** PWA-005: a finished game lets the screen go dark after this long. */
+const AWAKE_AFTER_END_MS = 3 * 60_000;
 
 async function loadSession(search: URLSearchParams): Promise<boolean> {
   const settings = useSettingsStore.getState();
@@ -71,20 +76,41 @@ async function loadSession(search: URLSearchParams): Promise<boolean> {
 function useDeviceServices(active: boolean) {
   const keepAwake = useSettingsStore((s) => s.settings.keepAwake);
   const fallback = useSettingsStore((s) => s.settings.keepAwakeFallback);
+  const ended = useGameValue((g) => (g.status === "ended" ? `${g.id}:${g.endedAt}` : null)) ?? null;
+  /** The finished game that has been on the table long enough. */
+  const [done, setDone] = useState<string | null>(null);
+  useEffect(() => {
+    if (!ended) return;
+    const timer = setTimeout(() => setDone(ended), AWAKE_AFTER_END_MS);
+    return () => clearTimeout(timer);
+  }, [ended]);
+  const mayRest = ended !== null && done === ended;
 
   useEffect(() => {
-    if (!active || !keepAwake) return;
+    if (!active || !keepAwake || mayRest) return;
     const wl = browserWakeLock();
     void wl.enable({ fallback }).catch(() => undefined);
     return () => void wl.disable().catch(() => undefined);
-  }, [active, keepAwake, fallback]);
+  }, [active, keepAwake, fallback, mayRest]);
 
   useEffect(() => {
     if (!active) return;
-    const onFirst = () => {
+    // Sound needs a gesture the browser accepts, and which one that is differs (a lifted finger on
+    // iPhones and Android, a press with a mouse): try until it plays.
+    const GESTURES = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
+    const quiet = { capture: true, passive: true };
+    const unlock = () => {
       void browserAudio()
         .unlock()
-        .catch(() => false);
+        .then((ok) => ok && stopUnlock())
+        .catch(() => undefined);
+    };
+    const stopUnlock = () => {
+      for (const g of GESTURES) window.removeEventListener(g, unlock, quiet);
+    };
+    for (const g of GESTURES) window.addEventListener(g, unlock, quiet);
+    // Full screen is only granted once a finger lifts.
+    const onFirst = () => {
       const { hideSystemBars } = useSettingsStore.getState().settings;
       if (
         hideSystemBars &&
@@ -96,8 +122,11 @@ function useDeviceServices(active: boolean) {
         void enterFullscreen(document);
       }
     };
-    window.addEventListener("pointerdown", onFirst, { once: true, capture: true });
-    return () => window.removeEventListener("pointerdown", onFirst, { capture: true });
+    window.addEventListener("pointerup", onFirst, { once: true, capture: true });
+    return () => {
+      stopUnlock();
+      window.removeEventListener("pointerup", onFirst, { capture: true });
+    };
   }, [active]);
 }
 
@@ -140,6 +169,7 @@ export function PlayScreen() {
   const hasSession = useGameStore((s) => s.session !== null);
   const menu = useBoardUi((s) => s.menu);
   const closeMenu = useBoardUi((s) => s.closeMenu);
+  const setMenuTab = useBoardUi((s) => s.setMenuTab);
   const calc = useBoardUi((s) => s.calc);
   const closeCalc = useBoardUi((s) => s.closeCalc);
 
@@ -194,6 +224,7 @@ export function PlayScreen() {
               seatId={menu.seatId}
               open
               onClose={closeMenu}
+              onTab={setMenuTab}
               {...(menu.tab ? { initialTab: menu.tab } : {})}
               {...(menu.focusCounterId ? { focusCounterId: menu.focusCounterId } : {})}
               {...(menu.rotation !== undefined ? { rotation: menu.rotation } : {})}

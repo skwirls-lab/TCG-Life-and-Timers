@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Segmented } from "@/components/ui";
 import type { ArtRef, SeatId } from "@/engine";
 import { t, type MessageKey } from "@/lib/i18n";
+import "@/lib/i18n/scoped/seat";
 import { cn } from "@/lib/ui/cn";
 import { useDispatch } from "@/state/gameStore";
 import { GRADIENTS, PALETTE, gradientFor, solidFromHue } from "./gradients";
