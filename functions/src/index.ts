@@ -3,14 +3,22 @@ import { ensureDefaultApp } from "./logic/adminApp";
 import { getAuth } from "firebase-admin/auth";
 import { FieldValue, getFirestore, type DocumentReference } from "firebase-admin/firestore";
 import { getStorage } from "firebase-admin/storage";
+import { onDocumentCreated } from "firebase-functions/v2/firestore";
 import { onObjectDeleted, onObjectFinalized } from "firebase-functions/v2/storage";
-import { HttpsError, onCall, onRequest, type CallableRequest } from "firebase-functions/v2/https";
+import {
+  HttpsError,
+  onCall,
+  onRequest,
+  type CallableOptions,
+  type CallableRequest,
+} from "firebase-functions/v2/https";
 import { defineBoolean, defineSecret, defineString } from "firebase-functions/params";
 import { logger } from "firebase-functions";
 import * as functionsV1 from "firebase-functions/v1";
-import { helloLogic } from "./logic/hello";
+import { ALERT } from "./logic/alerts";
 import { deleteUserData as deleteUserDataLogic, StripeCleanupError } from "./logic/deleteUserData";
 import { artOwner, recomputeArtQuota } from "./logic/artQuota";
+import { handleNewFeedback } from "./logic/feedback";
 import {
   BillingError,
   DEFAULT_APP_BASE_URL,
@@ -44,6 +52,15 @@ const APP_RETURN_ORIGINS = defineString("APP_RETURN_ORIGINS", {
 });
 /** Stripe Tax on Checkout (owner decision; needs Stripe Tax set up in the dashboard). */
 const STRIPE_AUTOMATIC_TAX = defineBoolean("STRIPE_AUTOMATIC_TAX", { default: false });
+/** Promotion code field on Checkout. Off: codes of the shared Stripe account could apply here. */
+const STRIPE_ALLOW_PROMOTION_CODES = defineBoolean("STRIPE_ALLOW_PROMOTION_CODES", {
+  default: false,
+});
+/**
+ * Refuse callable requests without a valid App Check token. Off until the app has a site key and
+ * the App Check metrics show verified traffic (DEPLOY.md Part 2 step 4).
+ */
+const ENFORCE_APP_CHECK = defineBoolean("ENFORCE_APP_CHECK", { default: false });
 
 const isEmulator = () => process.env.FUNCTIONS_EMULATOR === "true";
 
@@ -86,7 +103,9 @@ async function billingDeps(): Promise<BillingDeps> {
       returnOrigins: parseIdList(APP_RETURN_ORIGINS.value()),
       allowLocalOrigins: isEmulator(),
       automaticTax: STRIPE_AUTOMATIC_TAX.value(),
+      allowPromotionCodes: STRIPE_ALLOW_PROMOTION_CODES.value(),
     },
+    log: logger,
     // The art quota limit depends on pro (B-4).
     onEntitlementsChanged: (uid) => recomputeArtQuota(quotaDeps(), uid),
   };
@@ -110,7 +129,7 @@ function diagnostics(err: unknown): Record<string, string> {
   const e = err as { type?: unknown; message?: unknown; stack?: unknown } | null;
   if (!e || (typeof e.type === "string" && e.type.startsWith("Stripe"))) return {};
   const out: Record<string, string> = {};
-  if (typeof e.message === "string") out.message = e.message.slice(0, 300);
+  if (typeof e.message === "string") out.detail = e.message.slice(0, 300);
   if (typeof e.stack === "string") out.stack = e.stack.split("\n").slice(0, 8).join(" | ");
   return out;
 }
@@ -129,28 +148,31 @@ async function billingCall<T>(name: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
-const withStripe = { secrets: [STRIPE_SECRET_KEY] };
-
-export const hello = onCall((req) => ({ message: helloLogic(String(req.data?.name ?? "world")) }));
+// ---------- limits ----------
+// `maxInstances` caps what a flood of requests can cost. One 2nd-gen instance serves up to 80
+// requests at a time, so these are far above real use; over the cap callers get an error (and
+// Stripe retries webhooks).
+const callable: CallableOptions = { maxInstances: 5, enforceAppCheck: ENFORCE_APP_CHECK };
+const stripeCallable: CallableOptions = { ...callable, secrets: [STRIPE_SECRET_KEY] };
 
 // ---------- payments (PAY-002, PAY-003) ----------
 
 /** Signed-in, non-anonymous caller → Stripe Checkout URL (or `alreadyPro`). */
-export const createCheckoutSession = onCall(withStripe, (req) =>
+export const createCheckoutSession = onCall(stripeCallable, (req) =>
   billingCall("createCheckoutSession", async () =>
     createCheckoutSessionLogic(await billingDeps(), callerOf(req), req.data),
   ),
 );
 
 /** Signed-in caller with a Stripe customer → Billing Portal URL ("Manage subscription"). */
-export const createPortalSession = onCall(withStripe, (req) =>
+export const createPortalSession = onCall(stripeCallable, (req) =>
   billingCall("createPortalSession", async () =>
     createPortalSessionLogic(await billingDeps(), callerOf(req), req.data),
   ),
 );
 
-/** "Restore purchases": re-fetch from Stripe and recompute (once per 30 s per uid). */
-export const refreshEntitlements = onCall(withStripe, (req) =>
+/** "Restore purchases": re-fetch from Stripe and recompute (rate-limited, logic/rateLimit.ts). */
+export const refreshEntitlements = onCall(stripeCallable, (req) =>
   billingCall("refreshEntitlements", async () =>
     refreshEntitlementsLogic(await billingDeps(), callerOf(req)),
   ),
@@ -158,7 +180,7 @@ export const refreshEntitlements = onCall(withStripe, (req) =>
 
 /** Stripe → signed events (DEPLOY.md Part 7 lists the subscribed event types). */
 export const stripeWebhook = onRequest(
-  { secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET] },
+  { secrets: [STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET], maxInstances: 5 },
   async (req, res) => {
     try {
       const r = await handleStripeWebhook(
@@ -170,6 +192,7 @@ export const stripeWebhook = onRequest(
       res.status(r.status).json(r.body);
     } catch (err) {
       logger.error("stripeWebhook: processing failed (Stripe will retry)", {
+        alert: ALERT.webhookFailed,
         error: stripeErrorText(err),
         ...diagnostics(err),
       });
@@ -181,7 +204,7 @@ export const stripeWebhook = onRequest(
 // ---------- account deletion (AUTH-005, B-3) ----------
 
 /** The signed-in caller deletes their own account and all of its data (Stripe first). */
-export const deleteUserData = onCall(withStripe, async (req) => {
+export const deleteUserData = onCall(stripeCallable, async (req) => {
   const uid = req.auth?.uid;
   if (!uid) throw new HttpsError("unauthenticated", "Sign in to delete your account.");
   try {
@@ -208,7 +231,7 @@ export const deleteUserData = onCall(withStripe, async (req) => {
 
 /** Cleanup when an Auth user is deleted by any route (console, admin, the callable above). */
 export const onUserDeleted = functionsV1
-  .runWith({ secrets: [STRIPE_SECRET_KEY] })
+  .runWith({ secrets: [STRIPE_SECRET_KEY], maxInstances: 5 })
   .auth.user()
   .onDelete(async (user) => {
     const a = admin();
@@ -220,6 +243,7 @@ export const onUserDeleted = functionsV1
     );
     if (r.stripeError)
       logger.error("onUserDeleted: Stripe cleanup failed; cancel this customer by hand", {
+        alert: ALERT.cancelByHand,
         uid: user.uid,
         error: r.stripeError,
       });
@@ -229,12 +253,26 @@ export const onUserDeleted = functionsV1
 // Recount on every art object change; the backstop deletes a NEW object that went over the limit
 // (only while config/billing.paywallEnabled).
 
-export const artQuotaOnFinalize = onObjectFinalized(async (event) => {
+export const artQuotaOnFinalize = onObjectFinalized({ maxInstances: 5 }, async (event) => {
   const uid = artOwner(event.data.name);
   if (uid) await recomputeArtQuota(quotaDeps(), uid, { newObject: event.data.name });
 });
 
-export const artQuotaOnDelete = onObjectDeleted(async (event) => {
+export const artQuotaOnDelete = onObjectDeleted({ maxInstances: 5 }, async (event) => {
   const uid = artOwner(event.data.name);
   if (uid) await recomputeArtQuota(quotaDeps(), uid);
 });
+
+// ---------- feedback (SET-041) ----------
+
+/** Caps feedback per account, sets its expiry, and logs a marker the owner's alert matches. */
+export const onFeedbackCreated = onDocumentCreated(
+  { document: "feedback/{id}", maxInstances: 2 },
+  async (event) => {
+    await handleNewFeedback(
+      { firestore: admin().firestore, now: () => Date.now(), log: logger },
+      event.params.id,
+      event.data?.data(),
+    );
+  },
+);
