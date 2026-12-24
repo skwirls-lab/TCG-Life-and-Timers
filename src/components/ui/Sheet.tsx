@@ -26,11 +26,15 @@ export function Sheet({ open, onClose, title, rotation = 0, children, testId, cl
   useBackClose(open, onClose);
   const panelRef = useRef<HTMLDivElement>(null);
 
+  // Focus moves in once, when the sheet opens. It must not depend on `onClose`: callers pass a new
+  // function on every render, and taking the focus back then closes the phone's keyboard mid-word.
+  useEffect(() => {
+    if (open) panelRef.current?.focus();
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
-    panelRef.current?.focus();
     return () => window.removeEventListener("keydown", onKey);
   }, [open, onClose]);
 

@@ -104,6 +104,11 @@ test.describe("account without cloud config", () => {
     await pick(backup);
     await expect(page.getByTestId("restore-note")).toContainText("already on this device");
     await page.getByTestId("restore-confirm").click();
+    // The sheet steps the browser history back as it closes; a goto() before that would be aborted.
+    await expect(page.getByTestId("restore-confirm")).toHaveCount(0);
+    await page.waitForFunction(
+      () => !(window.history.state as { overlay?: string } | null)?.overlay,
+    );
 
     await page.goto("/profiles");
     await expect(page.getByTestId("profiles-page")).toContainText("Guest Gina");
