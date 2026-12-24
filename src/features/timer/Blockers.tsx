@@ -9,6 +9,7 @@
  *   runs again.
  */
 import { ShieldCheck, Swords } from "lucide-react";
+import { TapButton } from "@/components/ui/TapButton";
 import { blockersRemaining, formatClock } from "@/engine";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
@@ -70,7 +71,7 @@ function ActionButton({
   short,
   compact,
   icon,
-  onClick,
+  onTap,
 }: {
   testId: string;
   label: string;
@@ -78,15 +79,14 @@ function ActionButton({
   short: string;
   compact: boolean;
   icon: React.ReactNode;
-  onClick: () => void;
+  onTap: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <TapButton
       data-testid={testId}
       aria-label={hint ?? label}
       title={hint ?? label}
-      onClick={onClick}
+      onTap={onTap}
       className={cn(
         "inline-flex h-12 min-w-12 shrink-0 select-none items-center justify-center rounded-full bg-warning font-bold text-black shadow active:scale-95",
         compact ? "flex-col gap-0 px-1" : "gap-1 px-3 text-sm",
@@ -99,7 +99,7 @@ function ActionButton({
       >
         {compact ? short : label}
       </span>
-    </button>
+    </TapButton>
   );
 }
 
@@ -113,7 +113,7 @@ export function AttackButton({ index, compact }: { index: number; compact: boole
       short={t("timer.attack")}
       compact={compact}
       icon={<Swords aria-hidden size={20} />}
-      onClick={() => {
+      onTap={() => {
         dispatch({ type: "TIMER_BLOCKERS_START" });
         playTone("pass", "taps");
       }}
@@ -130,7 +130,7 @@ export function DeclaredButton({ index, compact }: { index: number; compact: boo
       short={t("timer.declaredShort")}
       compact={compact}
       icon={<ShieldCheck aria-hidden size={20} />}
-      onClick={() => dispatch({ type: "TIMER_BLOCKERS_END" })}
+      onTap={() => dispatch({ type: "TIMER_BLOCKERS_END" })}
     />
   );
 }

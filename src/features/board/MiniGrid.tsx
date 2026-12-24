@@ -9,6 +9,7 @@ import { ArtBackground } from "@/features/art/ArtBackground";
 import { artToCss } from "@/features/backgrounds/gradients";
 import { isImageArt } from "@/lib/art/resolve";
 import type { MiniGrid as MiniGridPlacement } from "@/engine/layout";
+import { TapButton } from "@/components/ui/TapButton";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
@@ -87,10 +88,9 @@ export function TileMiniGrid({
   const cell = `${cellPx}px`;
   const fontPx = Math.max(7, Math.round(cellPx * 0.55));
   return (
-    <button
-      type="button"
+    <TapButton
       data-testid={`seat-${index}-cmdgrid`}
-      onClick={onOpen}
+      onTap={onOpen}
       className="pointer-events-auto grid min-h-12 min-w-12 shrink-0 gap-0.5 rounded-lg bg-black/40 p-1"
       style={{ ...gridStyle(grid, true), gridAutoRows: cell }}
     >
@@ -145,7 +145,7 @@ export function TileMiniGrid({
           </span>
         );
       })}
-    </button>
+    </TapButton>
   );
 }
 

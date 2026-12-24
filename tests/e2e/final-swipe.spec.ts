@@ -61,13 +61,22 @@ async function swipe(touch: Touch, page: Page, swipes: Swipe[]) {
 
 const value = (page: Page, i: number) => page.getByTestId(`seat-${i}-value`);
 
-test("swipe is off by default: a swipe on the number changes nothing", async ({ page }) => {
+test("swipe is off by default: a finger that slides over the + half is one plain tap", async ({
+  page,
+}) => {
   await page.goto(`${BASE}&players=4`);
   await expect(value(page, 0)).toHaveText("40");
   const touch = await touchInput(page);
-  await swipe(touch, page, [{ seat: 0, dir: "up" }]);
+  const box = (await page.getByTestId("seat-0-plus").boundingBox())!;
+  const at = (k: number) => [
+    { id: 1, x: box.x + box.width * (0.25 + 0.08 * k), y: box.y + box.height / 2 },
+  ];
+  await touch.down(at(0));
+  for (let k = 1; k <= 6; k++) await touch.move(at(k));
+  await touch.up();
+  await expect(value(page, 0)).toHaveText("41");
   await page.waitForTimeout(200);
-  await expect(value(page, 0)).toHaveText("40");
+  await expect(value(page, 0)).toHaveText("41");
 });
 
 test("upright (0°) seats: swipe up = +1, swipe down = −1; taps still work", async ({ page }) => {

@@ -36,7 +36,7 @@ export function FirstTurnHint({ game }: { game: Game }) {
         </span>
         <span className="text-sm">{t("shell.firstTurn.hint")}</span>
       </div>
-      <Button size="sm" onClick={() => dismiss(game.id)} data-testid="first-turn-hint-dismiss">
+      <Button size="sm" onTap={() => dismiss(game.id)} data-testid="first-turn-hint-dismiss">
         {t("shell.firstTurn.dismiss")}
       </Button>
     </div>

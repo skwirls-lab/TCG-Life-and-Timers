@@ -19,6 +19,7 @@ import { Hand, TriangleAlert, Undo2, Zap } from "lucide-react";
 import { memo, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { formatClock, turnTimeUsed, type Game, type SeatId } from "@/engine";
 import { useSnackbar, type SnackAnchor } from "@/components/ui/Snackbar";
+import { TapButton } from "@/components/ui/TapButton";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
@@ -167,7 +168,7 @@ export const SeatTimerBar = memo(function SeatTimerBar({
           title={t("timer.resolveFirst")}
           label={t("timer.returnToMe")}
           short={t("timer.returnShort")}
-          onClick={() => dispatch({ type: "TIMER_RETURN_TO_ACTIVE" })}
+          onTap={() => dispatch({ type: "TIMER_RETURN_TO_ACTIVE" })}
           icon={<Undo2 aria-hidden size={20} />}
         />
       )}
@@ -178,7 +179,7 @@ export const SeatTimerBar = memo(function SeatTimerBar({
           compact={compact}
           label={t("timer.passBack")}
           short={t("timer.passBackShort")}
-          onClick={() => dispatch({ type: "TIMER_PASS_BACK", seatId })}
+          onTap={() => dispatch({ type: "TIMER_PASS_BACK", seatId })}
           icon={<Undo2 aria-hidden size={20} />}
         />
       )}
@@ -189,7 +190,7 @@ export const SeatTimerBar = memo(function SeatTimerBar({
           compact={compact || view.canReturn || (view.canDeclare && tight)}
           label={t("timer.respond")}
           short={view.canReturn ? undefined : t("timer.respondShort")}
-          onClick={() => dispatch({ type: "TIMER_RESPOND", seatId })}
+          onTap={() => dispatch({ type: "TIMER_RESPOND", seatId })}
           icon={<Zap aria-hidden size={20} />}
         />
       )}
@@ -317,8 +318,7 @@ function ClockChip({
         : null;
   const top = stateCaption ?? (holding && paused ? t("timer.paused") : caption);
   return (
-    <button
-      type="button"
+    <TapButton
       data-testid={`seat-${index}-clock`}
       data-state={clock.state}
       data-holder={holding || undefined}
@@ -326,7 +326,7 @@ function ClockChip({
       data-responder={responder || undefined}
       data-flash={flash?.kind}
       title={t("timer.chipHint")}
-      onClick={onTap}
+      onTap={onTap}
       className={cn(
         "pointer-events-auto relative flex min-w-0 shrink-0 flex-col items-center justify-center rounded-2xl px-3 leading-none",
         holding ? "bg-black/70" : "bg-black/45",
@@ -369,7 +369,7 @@ function ClockChip({
         <span data-testid={`seat-${index}-clock-time`}>{clock.display}</span>
       </span>
       {showTurnTime && holding && <TurnTime seatId={seatId} />}
-    </button>
+    </TapButton>
   );
 }
 
@@ -474,7 +474,7 @@ function BarButton({
   tone,
   compact,
   short,
-  onClick,
+  onTap,
 }: {
   testId: string;
   label: string;
@@ -484,15 +484,14 @@ function BarButton({
   compact?: boolean;
   /** A-7: short visible caption under the icon on compact (icon-only) buttons. */
   short?: string;
-  onClick: () => void;
+  onTap: () => void;
 }) {
   return (
-    <button
-      type="button"
+    <TapButton
       data-testid={testId}
       aria-label={label}
       title={title ?? label}
-      onClick={onClick}
+      onTap={onTap}
       className={cn(
         "inline-flex h-12 min-w-12 shrink-0 select-none items-center justify-center rounded-full text-sm font-bold shadow active:scale-95",
         tone === "respond" ? "bg-respond text-black" : "bg-accent text-accent-fg",
@@ -506,7 +505,7 @@ function BarButton({
           {short}
         </span>
       )}
-    </button>
+    </TapButton>
   );
 }
 
@@ -573,12 +572,9 @@ function PassTurnButton({
   };
   const gesture = useHold({
     delay: PASS_HOLD_MS,
-    onHold: () => {
-      setHolding(false);
-      doPass(false);
-    },
+    onPress: setHolding,
+    onHold: () => doPass(false),
     onTap: () => {
-      setHolding(false);
       show({ message: t("timer.holdToPass"), durationMs: 2000, rotation, anchor: anchor() });
     },
   });
@@ -591,17 +587,16 @@ function PassTurnButton({
   const label = hold ? t("timer.holdPass") : t("timer.pass");
   if (!hold) {
     return (
-      <button
+      <TapButton
         ref={btnRef}
-        type="button"
         data-testid={`seat-${index}-pass`}
         aria-label={label}
         className={cls}
-        onClick={() => doPass(true)}
+        onTap={() => doPass(true)}
       >
         <Hand aria-hidden size={18} />
         <span className="whitespace-nowrap">{short ? t("timer.passShort") : t("timer.pass")}</span>
-      </button>
+      </TapButton>
     );
   }
   return (
@@ -613,22 +608,6 @@ function PassTurnButton({
       aria-label={label}
       className={cls}
       {...gesture}
-      onPointerDown={(e) => {
-        setHolding(true);
-        gesture.onPointerDown(e);
-      }}
-      onPointerUp={(e) => {
-        setHolding(false);
-        gesture.onPointerUp(e);
-      }}
-      onPointerCancel={(e) => {
-        setHolding(false);
-        gesture.onPointerCancel(e);
-      }}
-      onPointerLeave={(e) => {
-        setHolding(false);
-        gesture.onPointerLeave(e);
-      }}
       onClick={(e) => {
         if (e.detail === 0) doPass(true); // keyboard activation: tap semantics with undo
       }}

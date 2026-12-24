@@ -14,16 +14,19 @@ import {
   counterValue,
   nextHitLoses,
   primaryCounter,
+  safeDelta,
   tracksTurns,
   type Game,
   type Seat,
 } from "@/engine";
 import { thresholdFor } from "@/engine/thresholds";
 import type { MiniGrid as MiniGridPlacement } from "@/engine/layout";
+import { TapButton } from "@/components/ui/TapButton";
 import { useHold } from "@/lib/hooks/useHold";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/ui/cn";
 import type { Rotation } from "@/lib/ui/rotation";
+import { SWIPE_MIN_PX } from "@/lib/ui/swipe";
 import { useDispatch, useGameStore, useGameValue, useSeat } from "@/state/gameStore";
 // TIMER-UI (W3): per-seat timer bar (turn chip, clock chip, PASS TURN / Respond / Pass back).
 import { SeatTimerBar, passTurnWithUndo } from "@/features/timer/SeatTimerBar";
@@ -143,17 +146,31 @@ export const SeatTile = memo(function SeatTile({
   const step = view?.step ?? 1;
   const holdStep = view?.holdStep ?? 10;
   const repeat = HOLD_REPEAT_MS[holdRepeat];
+  /** INP-004: a held button stops where the next step would decide the game (LIFE-004). */
+  const holdChange = (delta: number): boolean => {
+    const game = useGameStore.getState().session?.game;
+    if (!game || !primaryId) return false;
+    const safe = safeDelta(game, { counterId: primaryId, seatId }, delta);
+    if (safe !== 0) change(safe);
+    return safe === delta;
+  };
+  // INP-005: with swipes on, a longer movement belongs to the swipe.
+  const cancelMove = swipeOn
+    ? (dx: number, dy: number) => Math.hypot(dx, dy) >= SWIPE_MIN_PX
+    : undefined;
   const plus = useHold({
     delay: holdDelay,
     repeat,
     onTap: () => change(step),
-    onHold: () => change(holdStep),
+    onHold: () => holdChange(holdStep),
+    cancelMove,
   });
   const minus = useHold({
     delay: holdDelay,
     repeat,
     onTap: () => change(-step),
-    onHold: () => change(-holdStep),
+    onHold: () => holdChange(-holdStep),
+    cancelMove,
   });
 
   const valueText = view ? formatValue(view.value) : "";
@@ -308,7 +325,6 @@ export const SeatTile = memo(function SeatTile({
         className="absolute inset-0 overflow-hidden rounded-tile [container-type:size]"
         data-seat-id={seatId}
         data-eliminated={view.eliminated || undefined}
-        style={swipe ? { touchAction: "none" } : undefined}
         {...swipe}
       >
         {/* Background art + scrim (LAY-007, SET-003 contrast) */}
@@ -369,11 +385,10 @@ export const SeatTile = memo(function SeatTile({
                 pad={wide ? 56 : 8}
                 height={m.topH}
                 name={
-                  <button
-                    type="button"
+                  <TapButton
                     data-testid={`seat-${index}-name`}
                     aria-label={t("board.seat.menu", { name: view.name })}
-                    onClick={openSeat}
+                    onTap={openSeat}
                     className="pointer-events-auto flex h-full min-w-12 max-w-full items-center justify-center"
                   >
                     <span
@@ -384,7 +399,7 @@ export const SeatTile = memo(function SeatTile({
                     >
                       {view.name}
                     </span>
-                  </button>
+                  </TapButton>
                 }
                 chip={
                   firstMarker && (
@@ -450,12 +465,11 @@ export const SeatTile = memo(function SeatTile({
                     </span>
                   )}
                   {calcOn && (
-                    <button
-                      type="button"
+                    <TapButton
                       data-testid={`seat-${index}-calc`}
                       aria-label={t("board.calc.open", { name: view.name })}
                       className="pointer-events-auto absolute inset-0 rounded-xl focus-visible:outline-2 focus-visible:outline-accent"
-                      onClick={() => openCalc({ seatId, rotation })}
+                      onTap={() => openCalc({ seatId, rotation })}
                     />
                   )}
                   {bubble !== 0 && (

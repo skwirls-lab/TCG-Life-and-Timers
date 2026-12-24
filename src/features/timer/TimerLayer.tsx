@@ -12,6 +12,7 @@
 import { Play } from "lucide-react";
 import { useEffect } from "react";
 import { useSnackbar } from "@/components/ui/Snackbar";
+import { TapButton } from "@/components/ui/TapButton";
 import { formatClock, warningFor } from "@/engine";
 import { useBoardUi } from "@/features/board/boardStore";
 import { t } from "@/lib/i18n";
@@ -155,16 +156,15 @@ function PausedDialog({ paused, onResume }: { paused: string; onResume: () => vo
         {t("timer.paused.title")}
       </h2>
       <p className="max-w-xs text-lg text-white/85">{reason}</p>
-      <button
-        type="button"
+      <TapButton
         data-testid="timer-resume"
         autoFocus
-        onClick={onResume}
+        onTap={onResume}
         className="inline-flex min-h-16 min-w-48 items-center justify-center gap-3 rounded-full bg-success px-8 text-2xl font-extrabold uppercase text-black shadow-xl active:scale-95"
       >
         <Play aria-hidden size={28} />
         {t("timer.resume")}
-      </button>
+      </TapButton>
     </div>
   );
 }

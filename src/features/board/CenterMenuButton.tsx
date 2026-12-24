@@ -10,6 +10,7 @@ import { Pause, Play, X } from "lucide-react";
 import { useCallback, useEffect } from "react";
 import { AppMark } from "@/components/brand/AppMark";
 import { Button } from "@/components/ui/Button";
+import { TapButton } from "@/components/ui/TapButton";
 import { formatClock, matchRemaining } from "@/engine";
 import { clockControlKind } from "@/features/timer/ClockToolbar";
 import { useTickNow } from "@/features/timer/useTickNow";
@@ -111,7 +112,7 @@ export function CenterMenuButton({ vertical }: Props) {
         variant="primary"
         size="sm"
         data-testid="cmd-mode-exit"
-        onClick={() => setCmdMode(false)}
+        onTap={() => setCmdMode(false)}
         icon={<X size={20} />}
         className={cn("shadow-lg", vertical && "[writing-mode:vertical-rl]")}
       >
@@ -129,16 +130,15 @@ export function CenterMenuButton({ vertical }: Props) {
         : t("board.menu.open");
   return (
     <div className="relative flex items-center justify-center">
-      <button
+      <TapButton
         ref={ref}
-        type="button"
         data-testid="center-menu"
         data-clock={kind}
         aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={panelUp}
         title={label}
-        onClick={toggleCenterMenu}
+        onTap={toggleCenterMenu}
         style={{ width: CENTER_BUTTON_PX, height: CENTER_BUTTON_PX }}
         className={cn(
           "relative flex select-none items-center justify-center rounded-full bg-bg p-1 shadow-[0_0_0_3px_var(--color-bg),0_6px_18px_rgba(0,0,0,0.55)] ring-1 ring-white/15 transition active:scale-95",
@@ -164,7 +164,7 @@ export function CenterMenuButton({ vertical }: Props) {
             )}
           </span>
         )}
-      </button>
+      </TapButton>
       {hasMatch && !panelUp && <MatchPill />}
     </div>
   );

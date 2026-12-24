@@ -8,6 +8,7 @@ import {
   type AnchorRect,
 } from "@/lib/ui/anchor";
 import type { Rotation } from "@/lib/ui/rotation";
+import { TapButton } from "./TapButton";
 
 /**
  * Seat anchor (D-043 / D-058): show the snackbar near a seat, facing its player. With `seatId` and
@@ -114,17 +115,16 @@ function SnackView({ item }: { item: SnackItem }) {
     >
       <span className="flex-1">{item.message}</span>
       {item.actionLabel && (
-        <button
-          type="button"
+        <TapButton
           data-testid="snackbar-action"
           className="min-h-12 rounded-lg px-3 font-semibold text-accent"
-          onClick={() => {
+          onTap={() => {
             item.onAction?.();
             dismiss(item.id);
           }}
         >
           {item.actionLabel}
-        </button>
+        </TapButton>
       )}
     </div>
   );

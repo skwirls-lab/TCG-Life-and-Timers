@@ -42,14 +42,11 @@ export function ResetButton({ className, children, onDone }: Props) {
 
   const hold = useHold({
     delay: RESET_HOLD_MS,
+    onPress: setHolding,
     onTap: () => {
-      setHolding(false);
       show({ message: t("board.reset.holdHint"), durationMs: 2000 });
     },
-    onHold: () => {
-      setHolding(false);
-      doReset();
-    },
+    onHold: () => doReset(),
   });
 
   const label = t("board.toolbar.reset");
@@ -65,22 +62,6 @@ export function ResetButton({ className, children, onDone }: Props) {
         {...(holdMode
           ? {
               ...hold,
-              onPointerDown: (e: React.PointerEvent) => {
-                setHolding(true);
-                hold.onPointerDown(e);
-              },
-              onPointerUp: (e: React.PointerEvent) => {
-                setHolding(false);
-                hold.onPointerUp(e);
-              },
-              onPointerCancel: (e: React.PointerEvent) => {
-                setHolding(false);
-                hold.onPointerCancel(e);
-              },
-              onPointerLeave: (e: React.PointerEvent) => {
-                setHolding(false);
-                hold.onPointerLeave(e);
-              },
               onClick: (e: React.MouseEvent) => {
                 if (e.detail === 0) setDialog(true); // keyboard: confirm via dialog
               },

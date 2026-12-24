@@ -81,10 +81,22 @@ function useDeviceServices(active: boolean) {
 
   useEffect(() => {
     if (!active) return;
-    const onFirst = () => {
+    // Sound needs a gesture the browser accepts, and which one that is differs (a lifted finger on
+    // iPhones and Android, a press with a mouse): try until it plays.
+    const GESTURES = ["pointerdown", "pointerup", "touchend", "click", "keydown"] as const;
+    const quiet = { capture: true, passive: true };
+    const unlock = () => {
       void browserAudio()
         .unlock()
-        .catch(() => false);
+        .then((ok) => ok && stopUnlock())
+        .catch(() => undefined);
+    };
+    const stopUnlock = () => {
+      for (const g of GESTURES) window.removeEventListener(g, unlock, quiet);
+    };
+    for (const g of GESTURES) window.addEventListener(g, unlock, quiet);
+    // Full screen is only granted once a finger lifts.
+    const onFirst = () => {
       const { hideSystemBars } = useSettingsStore.getState().settings;
       if (
         hideSystemBars &&
@@ -96,8 +108,11 @@ function useDeviceServices(active: boolean) {
         void enterFullscreen(document);
       }
     };
-    window.addEventListener("pointerdown", onFirst, { once: true, capture: true });
-    return () => window.removeEventListener("pointerdown", onFirst, { capture: true });
+    window.addEventListener("pointerup", onFirst, { once: true, capture: true });
+    return () => {
+      stopUnlock();
+      window.removeEventListener("pointerup", onFirst, { capture: true });
+    };
   }, [active]);
 }
 

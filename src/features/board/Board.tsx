@@ -28,6 +28,18 @@ const TRACK_PX = 56;
 /** Gutter between tiles, px (half on each side of a tile). */
 const GAP = 3;
 
+/**
+ * iOS Safari zooms a page with two fingers whatever the viewport tag says; `touch-action: none`
+ * stops that on the board, and this covers fingers that land beside it (INP-002).
+ */
+function useNoPageZoom() {
+  useEffect(() => {
+    const stop = (e: Event) => e.preventDefault();
+    document.addEventListener("gesturestart", stop, { passive: false });
+    return () => document.removeEventListener("gesturestart", stop);
+  }, []);
+}
+
 /** While the board is shown, html gets `board-open` (no pull-to-refresh / overscroll, see CSS). */
 function useBoardOpenClass() {
   useEffect(() => {
@@ -60,6 +72,7 @@ function useBoxSize(ref: React.RefObject<HTMLElement | null>) {
 
 export function Board() {
   useBoardOpenClass();
+  useNoPageZoom();
   const ref = useRef<HTMLDivElement>(null);
   const size = useBoxSize(ref);
   const seatIds = useGameValue((g) => g.seats.map((s) => s.id)) ?? [];
@@ -138,7 +151,7 @@ export function Board() {
   const seatRotations = computed?.layout.seats.map((s) => s.rotation);
 
   return (
-    <div ref={ref} className="relative size-full" data-testid="board">
+    <div ref={ref} className="relative size-full touch-none" data-testid="board">
       {computed && size && (
         <>
           {computed.layout.seats.map((s) => {
