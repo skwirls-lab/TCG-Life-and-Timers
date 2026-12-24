@@ -137,7 +137,7 @@ describe("tileLayout", () => {
           for (const bar of [null, PASS, PASS_ATTACK, TWO])
             for (const badges of [0, 1, 3])
               check(t.name, { ...t, ...base, clockChars, bar, badges });
-    });
+    }, 30_000); // every phone × seat × clock × bar: a second here, several with coverage on CI
 
   it("nothing overlaps with 3 and 4 digits, partners, a limit line or the big-number layout", () => {
     for (const t of tiles(false)) {
