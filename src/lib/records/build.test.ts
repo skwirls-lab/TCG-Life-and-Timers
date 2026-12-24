@@ -225,6 +225,75 @@ describe("buildRecord", () => {
     expect(resolveOutcome(q.g).outcome).toBe("draw");
   });
 
+  // @req GAME-014 @req HIST-031
+  it("a double knock-out or an agreed draw is a draw: nobody wins, the last two share 1st", () => {
+    const p = new Play(names("Ana", "Ben", "Cy"));
+    p.wait(MIN).life("s3", -40);
+    p.wait(MIN).life("s1", -40);
+    p.wait(SEC).life("s2", -40);
+    const r = buildRecord(p.g, { now: p.now });
+    expect(r).toMatchObject({ outcome: "draw", winners: [], endedAt: p.now });
+    expect(r.players.map((x) => [x.name, x.place, x.winner])).toEqual([
+      ["Ana", 1, false],
+      ["Ben", 1, false],
+      ["Cy", 3, false],
+    ]);
+    const q = new Play(names("Ana", "Ben", "Cy"));
+    q.wait(MIN).life("s3", -40);
+    q.wait(MIN).do({ type: "DRAW" });
+    const d = buildRecord(q.g, { now: q.now });
+    expect(d.outcome).toBe("draw");
+    expect(d.players.map((x) => x.place)).toEqual([1, 1, 3]);
+  });
+
+  // @req LAY-009
+  it("players who left during the game are in the record, as losses", () => {
+    const p = new Play([
+      { name: "Ana" },
+      { name: "Ben" },
+      { name: "Cy", profileId: "prof-cy", deckName: "Zombies", commanders: ["Wilhelt"] },
+      { name: "Di" },
+    ]);
+    p.wait(MIN).life("s3", -7);
+    p.wait(MIN).do({ type: "SEAT_REMOVE", seatId: "s3" });
+    p.wait(MIN).do({ type: "SEAT_ADD", seat: { name: "Late" } });
+    p.wait(MIN).life("s5", -40);
+    p.wait(MIN).life("s2", -40);
+    p.wait(MIN).life("s4", -40);
+    expect(p.g.result!.winners).toEqual(["s1"]);
+    const r = buildRecord(p.g, { now: p.now });
+    expect(r.playerCount).toBe(5);
+    expect(r.players.map((x) => [x.name, x.place])).toEqual([
+      ["Ana", 1],
+      ["Ben", 3],
+      ["Di", 2],
+      ["Late", 4],
+      ["Cy", 5],
+    ]);
+    expect(r.players[4]).toMatchObject({
+      seatId: "s3",
+      identity: "p:prof-cy",
+      deckName: "Zombies",
+      commanders: ["Wilhelt"],
+      primary: 33,
+      eliminatedOrder: 1,
+    });
+    expect(r.players[4]!.finals["mtg.tax#0"]).toBe(0);
+    expect(gameDataSchema.shape.seats.safeParse(r.seats).success).toBe(true);
+    // Left and joined again: listed once.
+    const q = new Play(names("Ana", "Ben", "Cy"));
+    q.wait(MIN).do({ type: "SEAT_REMOVE", seatId: "s3" });
+    q.wait(MIN).do({ type: "SEAT_ADD", seat: { name: "cy" } });
+    q.wait(MIN).life("s2", -40);
+    q.wait(MIN).life("s4", -40);
+    const again = buildRecord(q.g, { now: q.now });
+    expect(again.players.map((x) => [x.name, x.place])).toEqual([
+      ["Ana", 1],
+      ["Ben", 3],
+      ["cy", 2],
+    ]);
+  });
+
   it("classifies elimination causes", () => {
     const p = new Play(names("A", "B", "C", "D"));
     p.wait(SEC).do({ type: "CONCEDE", seatId: "s1" });

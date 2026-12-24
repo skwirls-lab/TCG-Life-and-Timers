@@ -50,6 +50,7 @@
   "history.ev.revive": "{name} revived",
   "history.ev.gameEnd": "Game over · {winners} won",
   "history.ev.gameEndDraw": "Game over · no winner",
+  "history.ev.gameEndTie": "Game over · draw",
   "history.ev.reset": "Game reset",
   "history.ev.seatAdd": "{name} joined",
   "history.ev.seatRemove": "{name} left the table",

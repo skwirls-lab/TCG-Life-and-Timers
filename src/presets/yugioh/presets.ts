@@ -48,7 +48,8 @@ function ygoPreset(
     | "rulesUrl"
     | "counters"
     | "defaults"
-  >,
+  > &
+    Partial<Pick<Preset, "version">>,
 ): Preset {
   return {
     version: 1,
@@ -66,6 +67,7 @@ const CALC_OPTIONS = { tapForCalculator: true } as const;
 
 export const yugioh = ygoPreset({
   id: "ygo.advanced",
+  version: 2,
   name: "Yu-Gi-Oh! TCG",
   game: GAME,
   format: "Advanced / Traditional",
@@ -75,8 +77,9 @@ export const yugioh = ygoPreset({
   rulesUrl: RULES_URL,
   counters: [lifePoints(8000), spellCounters()],
   defaults: {
-    // Official matches: 40 min (⚠ VERIFY), then the End of Match procedure (⚠ VERIFY extra turns).
-    timer: timer({ match: { totalMs: 40 * MIN, extraTurns: 2 } }),
+    // Official Tournament Policy 2.5 (September 2025): Swiss rounds are 50 min, and the match is
+    // over when time runs out (no extra turns; an unfinished match is a double loss).
+    timer: timer({ match: { totalMs: 50 * MIN, extraTurns: 0 } }),
     firstPlayerRule: "random",
     options: CALC_OPTIONS,
   },

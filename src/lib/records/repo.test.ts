@@ -238,6 +238,13 @@ describe("hydrateRecord", () => {
     expect(r.players[0]).toMatchObject({ identity: "p:p1", deckName: "Deck", place: 1 });
     expect(r.winners).toEqual(["s0"]);
     expect(r.outcome).toBe("win");
+    // A shared first place without a winner is a draw.
+    const seats = [
+      { name: "Ana", winner: false, place: 1 },
+      { name: "Ben", winner: false, place: 1 },
+      { name: "Cy", winner: false, place: 3 },
+    ];
+    expect(hydrateRecord({ id: "d", seats }).outcome).toBe("draw");
     const empty = hydrateRecord({ id: "y" });
     expect(empty.players).toEqual([]);
     expect(empty.outcome).toBe("none");

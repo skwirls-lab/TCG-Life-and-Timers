@@ -117,14 +117,21 @@ describe("B-1 undo across a pause", () => {
     expect(step(s, { type: "UNDO_TO", eventId: "nope", now: T0 })).toBe(s);
   });
 
-  it("an ended game paused for a menu: undoing END_GAME keeps the clocks paused", () => {
+  it("undoing the end of the game charges none of the time it was over", () => {
     let s = createSession(bank(10 * MIN));
     s = step(s, { type: "START_GAME", now: T0 });
     s = step(s, { type: "END_GAME", winners: [], now: T0 + MIN });
-    s = step(s, { type: "TIMER_PAUSE", reason: "menu", now: T0 + 2 * MIN });
+    // Nothing runs once the game is over, so there is nothing to pause.
+    expect(step(s, { type: "TIMER_PAUSE", reason: "menu", now: T0 + 2 * MIN })).toBe(s);
     s = step(s, { type: "UNDO", now: T0 + 7 * MIN });
-    expect(s.game.timer.status).toBe("paused");
-    expect(remaining(s.game, "s1", T0 + 7 * MIN)).toBe(8 * MIN);
+    expect(s.game.timer.status).toBe("running");
+    expect(remaining(s.game, "s1", T0 + 7 * MIN)).toBe(9 * MIN);
+    // Paused when it ended: still paused after the undo.
+    s = step(s, { type: "TIMER_PAUSE", reason: "user", now: T0 + 8 * MIN });
+    s = step(s, { type: "END_GAME", winners: ["s1"], now: T0 + 9 * MIN });
+    s = step(s, { type: "UNDO", now: T0 + 60 * MIN });
+    expect(s.game.timer).toMatchObject({ status: "paused", pausedReason: "user" });
+    expect(remaining(s.game, "s1", T0 + 60 * MIN)).toBe(8 * MIN);
   });
 });
 

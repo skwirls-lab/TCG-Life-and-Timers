@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { createGame, reduce, seededRng, type Game, type GameAction, type Rng } from "@/engine";
+import {
+  counterValue,
+  createGame,
+  createSession,
+  reduce,
+  reduceSession,
+  seededRng,
+  type Game,
+  type GameAction,
+  type Rng,
+} from "@/engine";
 import { getBuiltInPreset } from "@/presets";
 import {
   SPIN_MS,
@@ -14,6 +24,8 @@ import {
   seatName,
   shouldAnnounce,
   spinSequence,
+  undoActionFor,
+  undoMessage,
 } from "./flow";
 
 const commander = getBuiltInPreset("mtg.commander")!;
@@ -131,6 +143,41 @@ describe("game over and undo snackbar", () => {
     expect(detectUndoable(undefined, ko)).toBeNull();
     const renamed = act(g, { type: "SEAT_RENAME", seatId: g.seats[0]!.id, name: "Z" });
     expect(detectUndoable(g, renamed)).toBeNull();
+    // Leaving the table isn't an elimination the snackbar offers to undo.
+    const left = act(g, { type: "SEAT_REMOVE", seatId: g.seats[2]!.id, now });
+    expect(detectUndoable(g, left)).toBeNull();
+  });
+
+  // @req GAME-015
+  it("the snackbar undoes exactly what it names, whatever happened since", () => {
+    const rng = seededRng(1);
+    const life = (seatId: string, delta: number, at: number): GameAction => ({
+      type: "COUNTER_ADD",
+      counterId: "mtg.life",
+      seatId,
+      delta,
+      now: at,
+    });
+    const g = game();
+    const [a, b] = g.seats.map((s) => s.id) as [string, string];
+    const out = reduceSession(createSession(g), life(b, -40, now), { rng });
+    const change = detectUndoable(g, out.game)!;
+    expect(undoMessage(change, out.game)).toBe("B eliminated");
+    const later = reduceSession(out, life(a, -5, now + 3000), { rng });
+    const undo = { ...undoActionFor(change, out.game), now: now + 4000 } as GameAction;
+    const back = reduceSession(later, undo, { rng }).game;
+    expect(back.seats[1]!.eliminated).toBe(false);
+    expect([a, b].map((id) => counterValue(back, "mtg.life", id))).toEqual([35, 40]);
+
+    const reset = reduceSession(later, { type: "RESET_GAME", now: now + 5000 }, { rng });
+    const resetChange = detectUndoable(later.game, reset.game)!;
+    expect(undoMessage(resetChange, reset.game)).toBe("Game reset");
+    const played = reduceSession(reset, life(a, -1, now + 6000), { rng });
+    const undoReset = { ...undoActionFor(resetChange, reset.game), now: now + 7000 } as GameAction;
+    expect(reduceSession(played, undoReset, { rng }).game.id).toBe(g.id);
+
+    const conceded = act(g, { type: "CONCEDE", seatId: a, now });
+    expect(undoMessage(detectUndoable(g, conceded)!, conceded)).toBe("A conceded");
   });
 });
 

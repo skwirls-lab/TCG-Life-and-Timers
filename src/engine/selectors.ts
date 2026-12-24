@@ -5,11 +5,13 @@ import {
   enabledDefs,
   findDef,
   getValue,
+  matrixSourceCount,
   seatKeys,
-  sourceCount,
   startValue,
 } from "./counters";
-import { thresholdFor } from "./thresholds";
+import { MAX_SEATS, MIN_SEATS } from "./options";
+import { meets, thresholdFor } from "./thresholds";
+import { needsTurnTracking } from "./timer/types";
 import { nextSeat as nextSeatImpl } from "./turn";
 import type {
   CounterDefinition,
@@ -168,7 +170,10 @@ export interface DamageCell {
   self: boolean;
 }
 
-/** CMD-002 mini grid: one cell per (source seat × commander) in seat order. */
+/**
+ * CMD-002 mini grid: one cell per (source seat × commander) in seat order. A removed partner keeps
+ * its cell while this seat has damage from it (it still counts).
+ */
 export function commanderDamageGrid(
   game: Game,
   targetSeatId: SeatId,
@@ -178,7 +183,7 @@ export function commanderDamageGrid(
   if (!def || !seatById(game, targetSeatId)) return [];
   const out: DamageCell[] = [];
   for (const src of game.seats) {
-    const n = sourceCount(game, def, src);
+    const n = matrixSourceCount(game, def, targetSeatId, src);
     for (let i = 0; i < n; i++) {
       out.push({
         sourceSeatId: src.id,
@@ -316,4 +321,38 @@ export function tokenHolder(game: Game, counterId: CounterId): SeatId | null {
 /** Enum label for an enum counter value. */
 export function enumLabel(def: CounterDefinition, index: number): string | undefined {
   return def.enumValues?.[index];
+}
+
+/**
+ * The seat is at 0 in a game where 0 is still alive and only the next hit loses (One Piece Life,
+ * Digimon Security, Sorcery's Death's Door). The UI shows "engine.nextHitLoses".
+ */
+export function nextHitLoses(game: Game, seatId: SeatId): boolean {
+  const seat = seatById(game, seatId);
+  const primary = game.preset.counters.find((c) => c.isPrimary);
+  if (!seat || seat.eliminated || !primary) return false;
+  const rule = thresholdFor(game, primary, seatId);
+  if (rule?.outcome !== "lose" || rule.comparator !== "<=") return false;
+  const v = getValue(game, counterKey(primary.id, seatId));
+  return v <= 0 && !meets(rule, v) && meets(rule, v - primary.step);
+}
+
+/** The game ended without a winner because it was drawn (DRAW, or nobody left standing). */
+export function isDraw(game: Pick<Game, "status" | "result">): boolean {
+  return game.status === "ended" && game.result?.draw === true;
+}
+
+/** The board tracks turns (PASS is available): the option, any clock, or extra turns to count. */
+export function tracksTurns(game: Pick<Game, "options" | "timer">): boolean {
+  return game.options.turnTracking || needsTurnTracking(game.timer.config);
+}
+
+/** LAY-009: another player can join this game (room at the table and in the rules). */
+export function canAddSeat(game: Pick<Game, "seats" | "status" | "preset">): boolean {
+  return game.status !== "ended" && game.seats.length < Math.min(MAX_SEATS, game.preset.maxPlayers);
+}
+
+/** LAY-009: a player can leave this game (it counts as a concession). */
+export function canRemoveSeat(game: Pick<Game, "seats" | "status">): boolean {
+  return game.status !== "ended" && game.seats.length > MIN_SEATS;
 }

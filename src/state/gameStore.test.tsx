@@ -2,9 +2,9 @@
 import { act, render } from "@testing-library/react";
 import { Dexie } from "dexie";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { counterValue, seededRng } from "@/engine";
+import { counterValue, remaining, seededRng } from "@/engine";
 import { useActiveGameFlag } from "@/lib/app/activeGame";
-import { loadActive, TcgDb } from "@/lib/db";
+import { LAST_MOMENT_KEY, loadActive, TcgDb } from "@/lib/db";
 import { NAMES, testPreset } from "../../tests/unit/helpers/engine";
 import {
   configureGameStore,
@@ -24,6 +24,7 @@ let clock = 1_000_000;
 let saves = 0;
 
 beforeEach(() => {
+  localStorage.clear();
   db = new TcgDb(`store-${Math.random()}`);
   saves = 0;
   db.games.hook("creating", () => {
@@ -119,6 +120,64 @@ describe("gameStore", () => {
     await flushAutosave(); // nothing pending
     expect(saves).toBe(2);
     Object.defineProperty(document, "visibilityState", { value: "visible", configurable: true });
+  });
+
+  // @req REL-001 @req TMR-021 @req TMR-044
+  it("closing the page keeps the last tap and brings a running game back paused", async () => {
+    configureGameStore({ autosaveMs: 60_000 });
+    const { dispatch, newGame } = useGameStore.getState();
+    newGame({ ...config(), timer: { mode: "bank", bankMs: 600_000 } });
+    dispatch({ type: "START_GAME" });
+    await flushAutosave();
+    clock += 20_000;
+    dispatch({ type: "COUNTER_ADD", counterId: "life", seatId: "s2", delta: -3 });
+    // The page goes away: no time for IndexedDB, only for what is synchronous.
+    const live = db;
+    configureGameStore({ db: () => ({ transaction: () => new Promise(() => {}) }) as never });
+    window.dispatchEvent(new Event("pagehide"));
+    resetGameStore();
+    clock += 30 * 60_000;
+    configureGameStore({ now: () => clock, rng: seededRng(9), db: () => live, autosaveMs: 30 });
+    expect(await useGameStore.getState().enterPlay()).toBe(true);
+    const game = useGameStore.getState().session!.game;
+    expect(counterValue(game, "life", "s2")).toBe(17);
+    expect(game.timer).toMatchObject({ status: "paused", pausedReason: "background" });
+    expect(remaining(game, "s1", clock)).toBe(580_000);
+    // Stored right away; the record has done its job.
+    expect(counterValue((await loadActive(live)).session!.game, "life", "s2")).toBe(17);
+    expect(localStorage.getItem(LAST_MOMENT_KEY)).toBeNull();
+  });
+
+  // @req TMR-021
+  it("with auto-pause off the clock keeps running while the page is closed", async () => {
+    configureGameStore({ autosaveMs: 60_000 });
+    const { dispatch, newGame } = useGameStore.getState();
+    newGame({ ...config(), timer: { mode: "bank", bankMs: 600_000, autoPauseBackground: false } });
+    dispatch({ type: "START_GAME" });
+    window.dispatchEvent(new Event("pagehide"));
+    useGameStore.setState({ session: null });
+    clock += 60_000;
+    await useGameStore.getState().enterPlay();
+    const game = useGameStore.getState().session!.game;
+    expect(game.timer.status).toBe("running");
+    expect(remaining(game, "s1", clock)).toBe(540_000);
+  });
+
+  it("nothing is recorded without a game, for a saved game without clocks, or after clear()", async () => {
+    startAutosave();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(localStorage.getItem(LAST_MOMENT_KEY)).toBeNull();
+    useGameStore.getState().newGame(config());
+    await flushAutosave();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(localStorage.getItem(LAST_MOMENT_KEY)).toBeNull();
+    clock += 10;
+    useGameStore
+      .getState()
+      .dispatch({ type: "COUNTER_ADD", counterId: "life", seatId: "s1", delta: -1 });
+    window.dispatchEvent(new Event("pagehide"));
+    await useGameStore.getState().clear();
+    expect(localStorage.getItem(LAST_MOMENT_KEY)).toBeNull();
   });
 
   it("autosave failures are reported and retried on the next change", async () => {

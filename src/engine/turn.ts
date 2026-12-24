@@ -44,7 +44,7 @@ function relPos(order: readonly SeatId[], first: SeatId, id: SeatId): number {
 }
 
 /** Keys to reset on a pass (CUS-008): global counters always, player counters for `endedSeat`. */
-function turnResetEntries(game: Game, endedSeat: SeatId): [CounterKey, number][] {
+export function turnResetEntries(game: Game, endedSeat: SeatId): [CounterKey, number][] {
   const out: [CounterKey, number][] = [];
   const seat = game.seats.find((s) => s.id === endedSeat);
   for (const def of enabledDefs(game)) {
@@ -85,6 +85,10 @@ export function advanceTurn(game: Game, now: number, resetFlags: boolean): Game 
     turnsTaken: { ...g.turn.turnsTaken, [nxt]: (g.turn.turnsTaken[nxt] ?? 0) + 1 },
   };
   g = { ...g, turn };
+  // The game moved on: a seat that comes back later no longer takes its turn or tokens back.
+  if (g.eliminations.some((e) => e.back)) {
+    g = { ...g, eliminations: g.eliminations.map(({ back: _b, ...e }) => e) };
+  }
   [g] = appendEvent(
     g,
     {

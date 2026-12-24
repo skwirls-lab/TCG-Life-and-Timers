@@ -61,10 +61,10 @@ async function loadSession(search: URLSearchParams): Promise<boolean> {
     applyTestHooks(search);
     applyTimerTestParams(search); // TIMER-UI: test builds only, after a quick start
   }
-  if (useGameStore.getState().session) return true;
+  // B-2: only the board claims the game (other pages just read it).
   return useGameStore
     .getState()
-    .resume()
+    .enterPlay()
     .catch(() => false);
 }
 

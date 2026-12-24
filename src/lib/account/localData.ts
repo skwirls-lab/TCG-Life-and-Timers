@@ -6,6 +6,7 @@ import { clearImageCache, type CacheStorageLike } from "@/lib/art/imageCache";
 import {
   ACTIVE_GAME_KEY,
   APP_SETTINGS_KEY,
+  clearLastMoment,
   clearSettingsCopies,
   getDb,
   SYNCED_TABLES,
@@ -129,6 +130,7 @@ export async function wipeLocalData(
     return { gameKept: playing };
   });
   clearSettingsCopies();
+  if (!gameKept) clearLastMoment();
   // Card images are cached by the service worker too; failing to clear those is not fatal.
   await clearImageCache({ db, caches: opts.caches }).catch(() => undefined);
   return { gameKept };

@@ -139,7 +139,13 @@ test("trivial games are discarded and 'Don't save' keeps nothing (HIST-032, HIST
   const g1 = await gameId(page);
   await page.getByTestId("harness-reset").click(); // nothing happened → discarded, no prompt
   await expect.poll(() => gameId(page)).not.toBe(g1);
-  await dispatch(page, life(ana!, -1), life(ben!, -1), life(ana!, -1));
+  // Three changes (quick taps on one player's life are a single one, INP-006).
+  await dispatch(page, life(ana!, -1), life(ben!, -1), {
+    type: "COUNTER_ADD",
+    counterId: "mtg.poison",
+    seatId: ana!,
+    delta: 1,
+  });
   await page.getByTestId("harness-reset").click();
   await page.getByTestId("who-won-discard").click();
   await expectRecords(page, 0);

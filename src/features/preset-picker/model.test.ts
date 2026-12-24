@@ -37,6 +37,7 @@ describe("preset picker model", () => {
       "Yu-Gi-Oh! Rush Duel",
       "Final Fantasy Trading Card Game",
       "Disney Lorcana",
+      "Riftbound: League of Legends TCG",
       "One Piece Card Game",
       "Star Wars: Unlimited",
       "Digimon Card Game",

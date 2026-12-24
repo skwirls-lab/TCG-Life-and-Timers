@@ -3,7 +3,7 @@
  * states and returns batched per-seat counter messages ("Conner Life 21") plus immediate messages
  * (turn passes, timeouts, eliminations). A different game id (new game, reset) is a new baseline.
  */
-import { counterValue, primaryCounter, type Game } from "@/engine";
+import { counterValue, primaryCounter, tracksTurns, type Game } from "@/engine";
 import { t } from "@/lib/i18n";
 
 export interface Announcements {
@@ -45,7 +45,7 @@ export function diffAnnouncements(prev: Game | null | undefined, next: Game): An
     else if (was === "paused" && is === "running") immediate.push(t("board.announce.resumed"));
   }
   const active = next.turn.activeSeat;
-  const tracking = next.options.turnTracking || next.timer.mode !== "off";
+  const tracking = tracksTurns(next);
   if (tracking && active && active !== prev.turn.activeSeat && next.status !== "ended") {
     const name = next.seats.find((s) => s.id === active)?.name ?? "";
     immediate.push(t("board.announce.turn", { name, n: next.turn.turnNumber }));

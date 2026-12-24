@@ -62,6 +62,9 @@ export function semanticErrors(p: Preset): string[] {
     for (const v of p.quickStartValues ?? []) {
       if (!within(primary, v)) at(`quickStartValue ${v} outside primary [min,max]`);
     }
+    for (const v of Object.values(p.defaults.startByPlayers ?? {})) {
+      if (!within(primary, v)) at(`startByPlayers ${v} outside primary [min,max]`);
+    }
   } else if (p.quickStartValues?.length) {
     at("quickStartValues without a primary counter");
   }
@@ -186,6 +189,27 @@ export function validatePresets(presets: readonly unknown[]): {
   return { ok: errors.length === 0, errors, count: presets.length };
 }
 
+/**
+ * Rules for built-in presets only: saved custom presets may break them (they were valid when they
+ * were made, and the engine copes).
+ */
+export function builtInErrors(p: Preset): string[] {
+  const errs: string[] = [];
+  const { timer, options, startByPlayers } = p.defaults;
+  if ((timer.match?.extraTurns ?? 0) > 0 && options?.turnTracking !== true)
+    errs.push(`${p.id}: extra turns after the match timer need defaults.options.turnTracking`);
+  if (startByPlayers) {
+    const primary = p.counters.find((c) => c.isPrimary);
+    for (let n = p.minPlayers; n <= p.maxPlayers; n++)
+      if (startByPlayers[String(n)] === undefined) errs.push(`${p.id}: startByPlayers misses ${n}`);
+    if (startByPlayers[String(p.defaultPlayers)] !== primary?.start)
+      errs.push(`${p.id}: startByPlayers and the primary start disagree for the default players`);
+  }
+  return errs;
+}
+
 export function validateAllBuiltInPresets(): { ok: boolean; errors: string[]; count: number } {
-  return validatePresets(BUILT_IN_PRESETS);
+  const r = validatePresets(BUILT_IN_PRESETS);
+  const errors = [...r.errors, ...BUILT_IN_PRESETS.flatMap(builtInErrors)];
+  return { ok: errors.length === 0, errors, count: r.count };
 }

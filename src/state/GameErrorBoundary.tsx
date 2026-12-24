@@ -37,7 +37,9 @@ export class GameErrorBoundary extends Component<Props, State> {
     this.setState({ phase: "working" });
     let ok = false;
     try {
-      ok = await useGameStore.getState().resume();
+      // The stored (validated) copy, not the one in memory that failed to render.
+      const store = useGameStore.getState();
+      ok = (await store.resume()) && (await store.enterPlay());
     } catch (e) {
       console.error("[GameErrorBoundary] recover failed", e);
     }

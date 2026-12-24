@@ -19,7 +19,7 @@ exports[`built-in presets > digimon.standard enabled-by-default counters (snapsh
   "threshold": {
     "comparator": "<=",
     "outcome": "lose",
-    "value": 0,
+    "value": -1,
   },
   "timer": "off",
   "verify": [
@@ -259,7 +259,6 @@ exports[`built-in presets > mtg.brawl enabled-by-default counters (snapshot) 1`]
   },
   "timer": "off",
   "verify": [
-    "mtg.life",
     "mtg.speed",
     "mtg.ring",
   ],
@@ -460,7 +459,7 @@ exports[`built-in presets > onepiece.standard enabled-by-default counters (snaps
   "threshold": {
     "comparator": "<=",
     "outcome": "lose",
-    "value": 0,
+    "value": -1,
   },
   "timer": "off",
   "verify": [
@@ -543,6 +542,63 @@ exports[`built-in presets > pokemon.standard enabled-by-default counters (snapsh
 }
 `;
 
+exports[`built-in presets > riftbound.2v2 enabled-by-default counters (snapshot) 1`] = `
+{
+  "capabilities": [],
+  "enabled": [
+    "riftbound.points",
+  ],
+  "match": null,
+  "players": [
+    2,
+    2,
+    2,
+  ],
+  "primary": "riftbound.points",
+  "quickStart": null,
+  "start": 0,
+  "threshold": {
+    "comparator": ">=",
+    "outcome": "win",
+    "value": 11,
+  },
+  "timer": "off",
+  "verify": [
+    "riftbound.points",
+  ],
+}
+`;
+
+exports[`built-in presets > riftbound.standard enabled-by-default counters (snapshot) 1`] = `
+{
+  "capabilities": [],
+  "enabled": [
+    "riftbound.points",
+  ],
+  "match": {
+    "extraTurns": 3,
+    "totalMs": 3600000,
+  },
+  "players": [
+    2,
+    2,
+    4,
+  ],
+  "primary": "riftbound.points",
+  "quickStart": null,
+  "start": 0,
+  "threshold": {
+    "comparator": ">=",
+    "outcome": "win",
+    "value": 8,
+  },
+  "timer": "off",
+  "verify": [
+    "riftbound.points",
+  ],
+}
+`;
+
 exports[`built-in presets > sorcery.standard enabled-by-default counters (snapshot) 1`] = `
 {
   "capabilities": [],
@@ -615,8 +671,8 @@ exports[`built-in presets > ygo.advanced enabled-by-default counters (snapshot) 
     "ygo.lp",
   ],
   "match": {
-    "extraTurns": 2,
-    "totalMs": 2400000,
+    "extraTurns": 0,
+    "totalMs": 3000000,
   },
   "players": [
     2,

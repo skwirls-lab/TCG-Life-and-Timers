@@ -31,6 +31,8 @@ export function openCenterMenu(): void {
   // Menu first, then pause: the PAUSED overlay never sees a paused game without a menu.
   useBoardUi.setState({ menu: { kind: "center" }, menuPaused: running ? g.id : null });
   if (running) dispatch({ type: "TIMER_PAUSE", reason: "menu" });
+  // A round timer on its own keeps running (only a manual pause stops it): nothing to resume.
+  if (game()?.timer.status !== "paused") useBoardUi.setState({ menuPaused: null });
 }
 
 /** Resume the clocks if the menu paused them (and nothing else changed them since). */

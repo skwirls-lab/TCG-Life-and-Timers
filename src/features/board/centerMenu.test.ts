@@ -53,6 +53,23 @@ describe("center menu pause rules", () => {
     expect(menuPausedClocks()).toBe(false);
   });
 
+  // @req TMR-032
+  it("a round timer on its own keeps running while the menu is open; Pause still stops it", () => {
+    useGameStore.setState({
+      session: sessionOf(
+        newGame({ timer: { mode: "off", match: { totalMs: 3_000_000, extraTurns: 0 } } }),
+      ),
+    });
+    dispatch({ type: "START_GAME" });
+    openCenterMenu();
+    expect(status()).toBe("running");
+    expect(menuPausedClocks()).toBe(false);
+    dispatch({ type: "TIMER_PAUSE", reason: "user" }); // the panel's Pause button
+    keepClocksPaused();
+    expect(status()).toBe("paused");
+    expect(reason()).toBe("user");
+  });
+
   it("clocks that were already paused stay paused", () => {
     dispatch({ type: "START_GAME" });
     dispatch({ type: "TIMER_PAUSE", reason: "user" });

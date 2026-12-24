@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { GameActionSchema } from "./actionSchemas";
 import { newGame, testPreset, T0 } from "../../tests/unit/helpers/engine";
 import { commander } from "@/presets/mtg/presets";
 import {
   ArtRefSchema,
   CounterDefinitionSchema,
   EliminationCauseSchema,
-  GameActionSchema,
   GameEventSchema,
   GameOptionsSchema,
   GameSchema,
