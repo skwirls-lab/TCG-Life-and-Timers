@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createGame, reduce, seededRng, type Game } from "@/engine";
-import { applyEdit, buildRecord, correctedGame, type GameRecord } from "@/lib/records";
+import { applyEdit, buildRecord, correctedGame, outcomeOf, type GameRecord } from "@/lib/records";
 import { playerRows, deckRows } from "@/lib/stats";
 import { getBuiltInPreset } from "@/presets";
 import { buildEdit, editResult, editSeats, pickPerson, typeName } from "./editModel";
@@ -105,6 +105,15 @@ describe("Edit game (HIST-035)", () => {
     expect(after.outcome).toBe("draw");
     expect(after.winners).toEqual([]);
     expect(row(after, "p:dana")).toMatchObject({ wins: 0, losses: 0, draws: 1, winPct: null });
+  });
+
+  it("a draw says so in the seats, also with one player left standing (that is all that syncs)", () => {
+    const { record } = played();
+    const draw = apply(record, buildEdit(record, editSeats(record), "draw"));
+    expect(draw.seats.map((s) => s.place)).toEqual([1, 3, 1]); // Dana and the last one out
+    expect(outcomeOf(draw.seats)).toBe("draw");
+    const none = apply(draw, buildEdit(draw, editSeats(draw), "none"));
+    expect(outcomeOf(none.seats)).toBe("none");
   });
 
   it("keeps two winners unless another result is picked", () => {

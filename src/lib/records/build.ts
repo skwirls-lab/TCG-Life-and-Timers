@@ -195,23 +195,24 @@ export function resolveOutcome(
 }
 
 /**
- * Places: winners 1; eliminated seats from the bottom (first out = last); draws share 1 — with
- * nobody left standing, the last two out drew.
+ * Places: winners 1; eliminated seats from the bottom (first out = last). A draw is shared by
+ * whoever is still in, and by at least two: with nobody left the last two out, with one left that
+ * one and the last out. (Two first places without a winner is how a synced record says "draw".)
  */
 export function assignPlaces(players: RecordPlayer[], outcome: RecordOutcome): RecordPlayer[] {
   const n = players.length;
   const winners = players.filter((p) => p.winner).length;
-  const nobodyLeft = n > 0 && players.every((p) => p.eliminatedOrder !== undefined);
-  const lastOut = Math.max(0, ...players.map((p) => p.eliminatedOrder ?? 0));
-  const drew = (p: RecordPlayer) =>
-    outcome === "draw" && nobodyLeft && (p.eliminatedOrder ?? 0) >= lastOut - 1;
+  const longest = [...players].sort(
+    (a, b) => (b.eliminatedOrder ?? Infinity) - (a.eliminatedOrder ?? Infinity) || 0,
+  );
+  const alive = players.filter((p) => p.eliminatedOrder === undefined).length;
+  const drew = new Set(outcome === "draw" ? longest.slice(0, Math.max(2, alive)) : []);
   return players.map((p) => {
     const { place: _old, ...rest } = p;
     let place: number | undefined;
-    if (p.winner || drew(p)) place = 1;
+    if (p.winner || drew.has(p)) place = 1;
     else if (p.eliminatedOrder !== undefined) place = Math.max(1, n - p.eliminatedOrder + 1);
     else if (winners > 0) place = winners + 1;
-    else if (outcome === "draw") place = 1;
     return place !== undefined ? { ...rest, place } : rest;
   });
 }
