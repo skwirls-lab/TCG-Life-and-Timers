@@ -335,6 +335,9 @@ async function shotPresets(browser: Browser): Promise<void> {
   await expect(page.getByTestId("launcher")).toBeVisible();
   await expect(page.getByText("Friday Commander").first()).toBeVisible();
   await page.waitForTimeout(400);
+  // The test build says "Everything is free right now" on its Pro card; the live app doesn't.
+  await page.getByTestId("launcher-pro-dismiss").click();
+  await expect(page.getByTestId("launcher-pro-card")).toHaveCount(0);
   await save(page, "presets");
   await page.context().close();
 }

@@ -3,6 +3,28 @@
 All notable changes to TCGTempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [1.6.0] - 2026-12-24
+
+### At the table
+
+- Every tap counts, even when several people touch the screen at once.
+- Bigger numbers and clocks, and a wide PASS bar. Nothing overlaps, from 2 to 8 players.
+- Passed by mistake? Undo sits right on your tile for 3 seconds.
+- Checking damage or counters no longer stops the clock.
+- Commander damage: add 1, 5 or any number, with every opponent on one screen.
+- Holding − stops before it knocks a player out.
+
+### In the game menu
+
+- Turn on a clock mid-game: Casual 25 min, Fast 15 min, a 50-minute round, or your own.
+- Undo and redo, with what they'll change.
+- Add or remove a player without starting over.
+- End the game or call a draw.
+
+### When the game ends
+
+- Fix the winner, names or commanders, share the result, save the setup as a preset, rematch, or undo.
+
 ## [1.5.0] - 2026-12-24
 
 ### Simpler
