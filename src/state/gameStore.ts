@@ -231,7 +231,16 @@ export const useGameStore = create<GameStoreState>((set, get) => ({
   enterPlay: async () => {
     const { session, staleTab } = get();
     if (session && claimed && !staleTab) return true;
-    return get().takeOverHere();
+    try {
+      return await get().takeOverHere();
+    } catch (e) {
+      // The database can't be read (private browsing, full disk): play on with the copy we have.
+      const mine = get().session;
+      if (!mine) throw e;
+      claim(mine.game.id);
+      set({ loadState: "loaded", staleTab: false });
+      return true;
+    }
   },
   clear: async () => {
     cancelPendingSave();
@@ -304,8 +313,14 @@ async function claimWithChanges(): Promise<void> {
   const r = await loadLatest(env.db(), env.now());
   const { session: mine, staleTab } = useGameStore.getState();
   if (!mine || staleTab || claimed) return;
+  if (r.session && r.session.game.id !== mine.game.id) {
+    // Another tab started a new game: the change was for one that is over.
+    unclaimed = [];
+    await refreshCopy();
+    return;
+  }
   let session = mine;
-  if (r.session?.game.id === mine.game.id && r.changedAt > loadedAt) {
+  if (r.session && r.changedAt > loadedAt) {
     session = unclaimed.reduce((s, a) => reduceSession(s, a, { rng: env.rng }), r.session);
   }
   claim(session.game.id);

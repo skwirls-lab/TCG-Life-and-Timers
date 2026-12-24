@@ -10,7 +10,14 @@
 import { Minus, Plus, Skull, Trophy } from "lucide-react";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { RotatedContainer } from "@/components/ui/RotatedContainer";
-import { counterValue, nextHitLoses, primaryCounter, type Game, type Seat } from "@/engine";
+import {
+  counterValue,
+  nextHitLoses,
+  primaryCounter,
+  tracksTurns,
+  type Game,
+  type Seat,
+} from "@/engine";
 import { thresholdFor } from "@/engine/thresholds";
 import type { MiniGrid as MiniGridPlacement } from "@/engine/layout";
 import { useHold } from "@/lib/hooks/useHold";
@@ -77,8 +84,7 @@ function selectView(seat: Seat, game: Game) {
     holdStep: primary.holdStep ?? primary.step * 10,
     value: counterValue(game, primary.id, seat.id),
     winner: game.result?.winners.includes(seat.id) ?? false,
-    active:
-      game.options.turnTracking && game.status !== "ended" && game.turn.activeSeat === seat.id,
+    active: tracksTurns(game) && game.status !== "ended" && game.turn.activeSeat === seat.id,
   };
 }
 
