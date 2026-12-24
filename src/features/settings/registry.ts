@@ -613,17 +613,10 @@ const BASE_ROWS: SettingDef[] = [
     "D",
     {
       kind: "select",
-      options: (ctx) => [
+      options: () => [
         { value: "dark", label: t("shell.theme.dark") },
         { value: "light", label: t("shell.theme.light") },
         { value: "highContrast", label: t("shell.theme.highContrast") },
-        {
-          value: "pro",
-          label: t("shell.theme.pro"),
-          disabled: true,
-          locked: !ctx.can("themesPro"),
-          lockFeature: "themesPro",
-        },
       ],
     },
     { default: "dark" },

@@ -3,11 +3,30 @@
 All notable changes to TCGTempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [1.3.1] - 2026-12-24
+
+### Pro
+
+- TCGTempo Pro is open: $1.99 a month or $19.99 a year. Everything you need to play stays free, including every clock.
+- Free includes one preset, one custom game type, four player profiles with one deck each, and your five most recent games. Pro removes those limits, adds full stats and 7 to 8 players, and syncs your game history.
+
+### Offline
+
+- The whole app now works without a signal right after your first visit, and keeps working after an update. Before, a screen you hadn't opened online yet wouldn't load.
+- An app you leave open looks for a new version when you come back to it.
+
+### Fixed
+
+- Uploading a photo works in private browsing on iPhone.
+- The "who goes first" screen marks the winner with "First" instead of "Player 1".
+- The install guide covers Chrome, Edge and Firefox on iPhone too.
+- We no longer ask about analytics before you've played your first game.
+
 ## [1.3.0] - 2026-11-20
 
 ### Pro
 
-- Getting Pro ready: purchases now go through TCGTempo's own secure Stripe checkout. Everything stays free for now.
+- Getting Pro ready: purchases now go through TCGTempo's own secure Stripe checkout.
 - After paying, the Pro page tells you when Pro is active. If it takes longer than usual, tap Restore purchases.
 - Signed in? Restore purchases, in Account and on the Pro page, checks your purchase again.
 - Deleting your account also cancels your subscription right away and removes your billing details from Stripe.

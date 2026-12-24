@@ -12,7 +12,6 @@ import { signInWithGoogle, useAuth } from "@/lib/auth/store";
 import { rememberCheckoutPlan } from "@/lib/entitlements/purchaseTracking";
 import { useEntitlements } from "@/lib/entitlements/store";
 import {
-  PLACEHOLDER_PRICES,
   plansToShow,
   readPlans,
   salesStatus,
@@ -109,7 +108,7 @@ function Plans({ testId }: { testId: string }) {
           );
         })}
       </div>
-      {plans.some((p) => p.display === PLACEHOLDER_PRICES[p.id]) && (
+      {plans.some((p) => !p.priceId) && (
         <p className="text-xs text-fg-muted">{t("pay.plans.placeholder")}</p>
       )}
       {busy.kind !== "idle" && (

@@ -79,6 +79,22 @@ export interface SaveUploadInput {
   contentType?: string;
 }
 
+/**
+ * Write an art row. Safari's private windows can't keep Blobs in IndexedDB (the write fails with
+ * "Error preparing Blob/File data"), but they do keep the plain bytes; TcgDb turns those back into
+ * a Blob on every read.
+ */
+export async function putArt(row: ArtRow, db: TcgDb = getDb()): Promise<void> {
+  const clean: ArtRow = { id: row.id, blob: row.blob, meta: row.meta };
+  try {
+    await db.art.put(clean);
+  } catch (e) {
+    const bytes = await row.blob.arrayBuffer().catch(() => null);
+    if (!bytes) throw e;
+    await db.art.put({ id: row.id, bytes, type: row.blob.type, meta: row.meta } as never);
+  }
+}
+
 /** Store a processed upload (ART-022: local blob works for guests). */
 export async function saveUpload(
   input: SaveUploadInput,
@@ -99,7 +115,7 @@ export async function saveUpload(
       updatedAt: now,
     },
   };
-  await db.art.put(row);
+  await putArt(row, db);
   return row;
 }
 
@@ -113,7 +129,7 @@ export async function renameArt(
   const row = await getArt(id, db);
   if (!row) return undefined;
   const next: ArtRow = { ...row, meta: { ...row.meta, name: cleanArtName(name), updatedAt: now } };
-  await db.art.put(next);
+  await putArt(next, db);
   return next;
 }
 
@@ -166,7 +182,7 @@ export async function cacheRemoteArt(url: string, opts: CacheRemoteOptions = {})
   if (!isCacheableUrl(url)) return false;
   const existing = await getRemoteCopy(url, db);
   if (existing) {
-    await db.art.put({ ...existing, meta: { ...existing.meta, usedAt: now } });
+    await putArt({ ...existing, meta: { ...existing.meta, usedAt: now } }, db);
     return true;
   }
   const doFetch = opts.fetch ?? ((u: string) => globalThis.fetch(u, { mode: "cors" }));
@@ -179,18 +195,21 @@ export async function cacheRemoteArt(url: string, opts: CacheRemoteOptions = {})
     return false;
   }
   if (blob.size === 0 || (blob.type && !blob.type.startsWith("image/"))) return false;
-  await db.art.put({
-    id: remoteCopyId(url),
-    blob,
-    meta: {
-      source: "scryfall",
-      url,
-      bytes: blob.size,
-      contentType: blob.type || "image/jpeg",
-      createdAt: now,
-      usedAt: now,
+  await putArt(
+    {
+      id: remoteCopyId(url),
+      blob,
+      meta: {
+        source: "scryfall",
+        url,
+        bytes: blob.size,
+        contentType: blob.type || "image/jpeg",
+        createdAt: now,
+        usedAt: now,
+      },
     },
-  });
+    db,
+  );
   await pruneRemoteCopies(opts.maxCopies ?? MAX_REMOTE_COPIES, db);
   return true;
 }

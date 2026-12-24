@@ -4,6 +4,7 @@
  * the Pokémon / Yu-Gi-Oh! match timer with per-seat clocks off, the Digimon memory track, FFTCG
  * pips, the compact response banner, snackbar placement, camera-mode names, SWU base HP, copy.
  */
+import { version } from "../../package.json";
 import { expect, test, type Page } from "@playwright/test";
 import { menuTap, openMenu } from "./support/menu";
 import { T0 } from "./support/timer";
@@ -338,7 +339,7 @@ test.describe("A-10 SWU base HP", () => {
 test.describe("A-11 copy", () => {
   test("What's new and About show the installed version", async ({ page }) => {
     await page.goto("/whats-new");
-    await expect(page.getByTestId("whats-new-installed")).toContainText("1.3.0");
+    await expect(page.getByTestId("whats-new-installed")).toContainText(version);
     await expect(page.getByTestId("release-1.0.0")).toBeVisible();
   });
 

@@ -65,6 +65,8 @@ const scryfallCaching: RuntimeCaching[] = [
 
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
+  // Pages are static files: `/builder/edit?id=…` is the same HTML as `/builder/edit`.
+  precacheOptions: { ignoreURLParametersMatching: [/.*/], cleanupOutdatedCaches: true },
   // PWA-004: never auto-activate mid-game. The page asks the waiting worker to skip waiting.
   skipWaiting: false,
   clientsClaim: true,

@@ -15,7 +15,6 @@ export const PRO_FEATURES = [
   "historyFiltersAll",
   "historyExport",
   "historySync",
-  "themesPro",
   "cloudArtExtended",
 ] as const;
 

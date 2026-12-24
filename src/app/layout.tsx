@@ -24,9 +24,20 @@ export const viewport: Viewport = {
   colorScheme: "dark",
 };
 
+/**
+ * Applies the saved theme before the first paint: settings load from IndexedDB a moment later, and
+ * a light-theme player would see a dark flash on every screen. "tcg.theme" is THEME_KEY in
+ * src/state/settingsStore.ts; the attribute values match themeAttr() in features/app-effects.
+ */
+const THEME_SCRIPT = `try{var t=localStorage.getItem("tcg.theme");if(t==="light"||t==="highContrast")document.documentElement.dataset.theme=t==="light"?"light":"contrast"}catch(e){}`;
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="dark">
+    // The script below may change data-theme before React hydrates.
+    <html lang="en" data-theme="dark" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body className="min-h-dvh antialiased">
         <Providers>{children}</Providers>
       </body>

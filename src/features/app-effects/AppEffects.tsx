@@ -33,6 +33,7 @@ export function AppEffects() {
   const theme = useSettingsStore((s) => s.settings.theme);
   const reduceMotion = useSettingsStore((s) => s.settings.reduceMotion);
   const language = useSettingsStore((s) => s.settings.language);
+  const hydrated = useSettingsStore((s) => s.hydrated);
   const systemReduced = useSystemReducedMotion();
 
   useEffect(() => {
@@ -62,9 +63,10 @@ export function AppEffects() {
     return () => window.clearTimeout(timer);
   }, []);
 
+  // Until the stored settings are in, the page keeps the theme the layout's inline script chose.
   useEffect(() => {
-    document.documentElement.dataset.theme = themeAttr(theme);
-  }, [theme]);
+    if (hydrated) document.documentElement.dataset.theme = themeAttr(theme);
+  }, [theme, hydrated]);
 
   useEffect(() => {
     const root = document.documentElement;

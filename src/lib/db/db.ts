@@ -84,6 +84,12 @@ export class TcgDb extends Dexie {
   constructor(name: string = DB_NAME, versions: readonly DbVersion[] = DB_VERSIONS) {
     super(name);
     applyVersions(this, versions);
+    // Rows written without Blob support (putArt in src/lib/art/repo.ts) read back as normal rows.
+    this.art.hook("reading", (row: StoredArt & { bytes?: ArrayBuffer; type?: string }) =>
+      row && !row.blob && row.bytes
+        ? { id: row.id, blob: new Blob([row.bytes], { type: row.type ?? "" }), meta: row.meta }
+        : row,
+    );
   }
 }
 

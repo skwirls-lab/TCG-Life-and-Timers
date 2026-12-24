@@ -61,3 +61,36 @@ test("Scenario 6: a full game offline, recorded in history", async ({ page, cont
   await expect(page.getByTestId("game-card-winner").first()).toContainText("Ana");
   await context.setOffline(false);
 });
+
+// Only the home screen was ever opened online: every screen must still work without signal.
+// @req ARCH-001 @req PWA-002
+test("offline right after the first visit: every screen opens and a game starts", async ({
+  page,
+  context,
+}) => {
+  await page.goto("/");
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller, undefined, {
+    timeout: 20_000,
+  });
+  await context.setOffline(true);
+
+  for (const [path, testId] of [
+    ["/tools", "tools-page"],
+    ["/history", "history-page"],
+    ["/profiles", "profiles-page"],
+    ["/settings", "settings"],
+    ["/builder", "builder-list"],
+  ] as const) {
+    await page.goto(path);
+    await expect(page.getByTestId(testId), path).toBeVisible();
+  }
+
+  await page.goto("/");
+  await page.getByTestId("launcher-new").click();
+  await page.getByTestId("setup-start-game").click();
+  await expect(page).toHaveURL(/\/play$/);
+  await expect(page.getByTestId("board")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("board")).toBeVisible();
+});

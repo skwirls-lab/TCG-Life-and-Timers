@@ -17,6 +17,8 @@ async function expectPaywall(page: Page, feature: string) {
 async function closePaywall(page: Page) {
   await page.getByTestId("paywall-close").click();
   await expect(page.getByTestId("paywall")).toHaveCount(0);
+  // Closing steps the browser history back; a goto() before that lands would be aborted.
+  await page.waitForFunction(() => !(window.history.state as { overlay?: string } | null)?.overlay);
 }
 
 async function tiered(page: Page, path: string) {
@@ -119,15 +121,13 @@ test.describe("paywall enabled (pw=1, free user)", () => {
   });
 
   // @req PAY-004
-  test("Pro themes open the paywall", async ({ page }) => {
+  test("only themes that exist are offered, all of them free", async ({ page }) => {
     await tiered(page, "/settings");
     const theme = page.getByTestId("setting-theme-control");
-    await theme.selectOption("pro");
-    await expectPaywall(page, "themesPro");
-    await closePaywall(page);
-    await expect(theme).toHaveValue("dark");
+    await expect(theme.locator("option")).toHaveCount(3);
     await theme.selectOption("light");
     await expect(theme).toHaveValue("light");
+    await expect(page.getByTestId("paywall")).toHaveCount(0);
   });
 
   // @req ART-007
@@ -148,9 +148,9 @@ test.describe("paywall enabled (pw=1, free user)", () => {
   // @req PAY-004 @req A11Y-002
   test("the paywall sheet compares Free vs Pro and is accessible", async ({ page }) => {
     await tiered(page, "/settings");
-    await page.getByTestId("setting-theme-control").selectOption("pro");
-    await expectPaywall(page, "themesPro");
-    await expect(page.getByTestId("paywall-row-themes")).toHaveAttribute("data-highlight", "1");
+    await page.getByTestId("setting-players-control-8").click();
+    await expectPaywall(page, "players7to8");
+    await expect(page.getByTestId("paywall-row-players78")).toHaveAttribute("data-highlight", "1");
     await expect(page.getByTestId("paywall-table").locator("tbody tr")).not.toHaveCount(0);
     // no cloud / Stripe config in this build: buttons disabled with the reason
     await expect(page.getByTestId("paywall-not-configured")).toBeVisible();

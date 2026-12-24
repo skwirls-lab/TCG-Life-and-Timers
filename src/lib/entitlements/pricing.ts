@@ -1,7 +1,6 @@
 /**
- * Pricing config (T7.4, PAY-002, Q4). Stripe price ids come from the deployment's env; the
- * display prices are PLACEHOLDERS: the owner sets the final prices in Stripe and here (or via
- * the NEXT_PUBLIC_PRICE_DISPLAY_* env vars) before launch.
+ * Pricing config (T7.4, PAY-002, Q4). Stripe price ids and display prices come from the
+ * deployment's env (.env.production). PLACEHOLDER_PRICES only show in builds without them.
  */
 
 export type PlanId = "monthly" | "yearly" | "lifetime";
@@ -11,7 +10,7 @@ export interface Plan {
   id: PlanId;
   /** Stripe price id (`price_…`), or null when not configured. */
   priceId: string | null;
-  /** Display price, e.g. "$1.99" (placeholder until the owner sets final prices). */
+  /** Display price, e.g. "$1.99" (NEXT_PUBLIC_PRICE_DISPLAY_*). */
   display: string;
   mode: CheckoutMode;
 }

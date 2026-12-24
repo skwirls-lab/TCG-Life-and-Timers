@@ -25,6 +25,28 @@ async function interceptTelemetry(page: Page): Promise<string[]> {
 
 const QUICK = "/play?quick=mtg.commander&players=4&seed=7";
 
+/** The question is asked on the home screen, once a game has been finished on this device. */
+async function finishAGame(page: Page): Promise<void> {
+  await page.goto("/play?quick=mtg.commander&players=2&seed=7");
+  await expect(page.getByTestId("board")).toBeVisible();
+  await page.evaluate(() => {
+    const seat = window.__tcg!.getState().session!.game.seats[0]!.id;
+    window.__tcg!.dispatch({ type: "CONCEDE", seatId: seat });
+  });
+  await expect(page.getByTestId("game-over")).toBeVisible();
+  await page.waitForFunction(
+    () =>
+      new Promise<boolean>((resolve) => {
+        const open = indexedDB.open("tcg-life");
+        open.onsuccess = () => {
+          const count = open.result.transaction("records").objectStore("records").count();
+          count.onsuccess = () => resolve(count.result > 0);
+        };
+      }),
+  );
+  await page.goto("/");
+}
+
 test("not configured: no banner and no telemetry requests at all", async ({ page }) => {
   const hits = await interceptTelemetry(page);
   await page.goto("/");
@@ -41,13 +63,20 @@ test("configured: nothing is requested before consent, then telemetry starts", a
   const hits = await interceptTelemetry(page);
   await page.goto("/?telemetry=1");
   const banner = page.getByTestId("consent-banner");
-  await expect(banner).toBeVisible();
-  // Play a game and browse before answering: still nothing sent, and no banner over the board.
-  await page.goto(QUICK);
-  await expect(page.getByTestId("board")).toBeVisible();
+  // A first visit isn't interrupted, and neither is a game or any other screen.
+  await expect(page.getByTestId("launcher")).toBeVisible();
+  await page.waitForLoadState("networkidle");
   await expect(banner).toHaveCount(0);
-  await page.getByTestId("seat-0-plus").click();
+  await finishAGame(page);
+  await expect(banner).toBeVisible();
+  // The card has real padding (it once lost it to the safe-area class).
+  const card = (await banner.boundingBox())!;
+  const heading = (await banner.getByRole("heading").boundingBox())!;
+  expect(heading.x - card.x).toBeGreaterThanOrEqual(12);
   await page.goto("/settings");
+  await expect(page.getByTestId("settings")).toBeVisible();
+  await expect(banner).toHaveCount(0);
+  await page.goto("/");
   await expect(banner).toBeVisible();
   expect(hits).toEqual([]);
 
@@ -56,7 +85,7 @@ test("configured: nothing is requested before consent, then telemetry starts", a
   await expect.poll(() => hits.length, { timeout: 15_000 }).toBeGreaterThan(0);
   // The choice persists: the banner stays away after a reload.
   await page.reload();
-  await expect(page.getByTestId("settings")).toBeVisible();
+  await expect(page.getByTestId("launcher")).toBeVisible();
   await expect(banner).toHaveCount(0);
 });
 
@@ -65,6 +94,7 @@ test("declining keeps everything off; consent can be changed later on /privacy",
 }) => {
   const hits = await interceptTelemetry(page);
   await page.goto("/?telemetry=1");
+  await finishAGame(page);
   await page.getByTestId("consent-deny").click();
   await expect(page.getByTestId("consent-banner")).toHaveCount(0);
   await page.reload();
@@ -83,6 +113,7 @@ test("declining keeps everything off; consent can be changed later on /privacy",
 
 test("the banner links to the privacy policy", async ({ page }) => {
   await page.goto("/?telemetry=1");
+  await finishAGame(page);
   await page.getByTestId("consent-learn-more").click();
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page.getByTestId("consent-status")).toHaveAttribute("data-state", "unset");

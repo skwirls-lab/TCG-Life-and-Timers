@@ -25,6 +25,7 @@ beforeEach(() => {
   useSettingsStore.setState({ settings: defaultAppSettings(), hydrated: false });
 });
 afterEach(async () => {
+  localStorage.clear();
   configureSettingsStore();
   db.close();
   await Dexie.delete(db.name);
@@ -131,6 +132,22 @@ describe("preset defaults (SET-012)", () => {
 });
 
 describe("settings load race (D-054)", () => {
+  it("a change whose database write never landed is restored on the next start", async () => {
+    const real = db.settings.put.bind(db.settings);
+    // The page is closed while the write is still running.
+    db.settings.put = (() => new Promise(() => {})) as unknown as typeof db.settings.put;
+    void useSettingsStore.getState().update({ theme: "light", tapZones: "buttons" });
+    db.settings.put = real;
+    useSettingsStore.setState({ settings: defaultAppSettings(), hydrated: false });
+    const loaded = await useSettingsStore.getState().load();
+    expect(loaded.theme).toBe("light");
+    await expect
+      .poll(async () => (await db.settings.get(APP_SETTINGS_KEY))?.value)
+      .toMatchObject({ theme: "light" });
+    await expect.poll(() => localStorage.getItem("tcg.settings.pending")).toBeNull();
+    expect(localStorage.getItem("tcg.theme")).toBe("light");
+  });
+
   // @req SET-001
   it("a change made while load() is reading is not overwritten by the stored value", async () => {
     const { useSettingsStore } = await import("./settingsStore");

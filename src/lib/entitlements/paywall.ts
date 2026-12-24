@@ -95,14 +95,6 @@ export const COMPARISON_ROWS: readonly ComparisonRow[] = [
     features: ["profilesUnlimited"],
   },
   {
-    id: "themes",
-    area: "customize",
-    label: "pay.row.themes",
-    free: text("pay.cell.defaultThemes"),
-    pro: yes,
-    features: ["themesPro"],
-  },
-  {
     id: "currentGame",
     area: "history",
     label: "pay.row.currentGame",
