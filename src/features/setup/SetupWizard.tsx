@@ -204,13 +204,57 @@ function Wizard({ draft }: { draft: WizardDraft | null }) {
     SHOW_VERIFY_HINTS && hasUnverifiedValues(preset) ? presetVerifyItems(preset) : [];
   const footerButton = "min-w-0 flex-1 basis-0 whitespace-nowrap px-3";
 
-  return (
-    <PageShell title={source?.setup.name ?? t("shell.setup.title")} testId="setup">
-      <StepTabs step={stepIndex} onStep={goTo} />
-      <h2
-        className={step === "players" ? "mb-3 mt-3 text-2xl" : "sr-only"}
-        data-testid={`setup-step-${step}`}
+  const footer = (
+    <>
+      {source ? (
+        <Button
+          size="lg"
+          variant="secondary"
+          className={footerButton}
+          disabled={!changed}
+          onClick={() => void update(source)}
+          data-testid="setup-save-changes"
+        >
+          {t(changed ? "shell.setup.saveChanges" : "shell.setup.saved")}
+        </Button>
+      ) : last ? (
+        <Button
+          size="lg"
+          variant="secondary"
+          className={`${footerButton} text-base`}
+          onClick={() => setSaveOpen(true)}
+          data-testid="setup-save-preset"
+        >
+          {t("setups.save.action")}
+        </Button>
+      ) : (
+        <Button
+          size="lg"
+          variant="secondary"
+          className={footerButton}
+          onClick={() => goTo(stepIndex + 1)}
+          data-testid="setup-next"
+        >
+          {t("shell.setup.next")}
+        </Button>
+      )}
+      <Button
+        size="lg"
+        variant="primary"
+        className={footerButton}
+        disabled={starting}
+        onClick={() => void start()}
+        data-testid="setup-start-game"
       >
+        {t("shell.setup.start")}
+      </Button>
+    </>
+  );
+
+  return (
+    <PageShell title={source?.setup.name ?? t("shell.setup.title")} testId="setup" footer={footer}>
+      <StepTabs step={stepIndex} onStep={goTo} />
+      <h2 className="sr-only" data-testid={`setup-step-${step}`}>
         {t(STEP_TITLES[step])}
       </h2>
 
@@ -238,11 +282,13 @@ function Wizard({ draft }: { draft: WizardDraft | null }) {
       )}
 
       {step === "players" && (
-        <PlayersStep state={state} preset={preset} can78={can78} onChange={setState} />
+        <div className="pt-3">
+          <PlayersStep state={state} preset={preset} can78={can78} onChange={setState} />
+        </div>
       )}
 
       {step === "seats" && (
-        <div className="pt-2">
+        <div className="pt-1.5">
           <SeatsStep
             state={state}
             preset={preset}
@@ -285,51 +331,6 @@ function Wizard({ draft }: { draft: WizardDraft | null }) {
         </div>
       )}
 
-      <div className="sticky bottom-0 mt-4 flex gap-3 bg-bg/95 py-2.5 backdrop-blur">
-        {source ? (
-          <Button
-            size="lg"
-            variant="secondary"
-            className={footerButton}
-            disabled={!changed}
-            onClick={() => void update(source)}
-            data-testid="setup-save-changes"
-          >
-            {t(changed ? "shell.setup.saveChanges" : "shell.setup.saved")}
-          </Button>
-        ) : last ? (
-          <Button
-            size="lg"
-            variant="secondary"
-            className={`${footerButton} text-base`}
-            onClick={() => setSaveOpen(true)}
-            data-testid="setup-save-preset"
-          >
-            {t("setups.save.action")}
-          </Button>
-        ) : (
-          <Button
-            size="lg"
-            variant="secondary"
-            className={footerButton}
-            onClick={() => goTo(stepIndex + 1)}
-            data-testid="setup-next"
-          >
-            {t("shell.setup.next")}
-          </Button>
-        )}
-        <Button
-          size="lg"
-          variant="primary"
-          className={footerButton}
-          disabled={starting}
-          onClick={() => void start()}
-          data-testid="setup-start-game"
-        >
-          {t("shell.setup.start")}
-        </Button>
-      </div>
-
       <SaveSetupSheet
         open={saveOpen}
         onClose={() => setSaveOpen(false)}
@@ -363,6 +364,7 @@ function PlayersStep({
       <div className="flex flex-col gap-2">
         <h3 className="text-lg">{t("shell.settings.players.title")}</h3>
         <ChipRow
+          fill
           label={t("shell.settings.players.title")}
           testId="setup-players"
           value={state.players}

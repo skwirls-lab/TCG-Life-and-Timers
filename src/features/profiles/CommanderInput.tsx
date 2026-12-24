@@ -6,7 +6,7 @@
  * Scryfall fails, the field stays a free-text input with a short note (the typed name is kept).
  */
 import { WifiOff } from "lucide-react";
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useOnline } from "@/features/art/useOnline";
 import { SEARCH_DEBOUNCE_MS, shouldSuggest } from "@/lib/art/picker";
 import { getScryfall, isOfflineError } from "@/lib/art/scryfall";
@@ -37,10 +37,10 @@ export interface CommanderInputProps {
   onBlur?: () => void;
   onKeyDown?: (e: KeyboardEvent<HTMLInputElement>) => void;
   /**
-   * For a field that shares its (wrapping) flex row with others: the field is an item of that
-   * row, and notes and suggestions get a full line of their own below it.
+   * For a field that shares its (wrapping) flex row with others: dresses the input as an item of
+   * that row; notes and suggestions get a full line of their own below it.
    */
-  inline?: boolean;
+  field?: (input: ReactNode) => ReactNode;
 }
 
 type Status = "loading" | "done" | "error" | "offline";
@@ -59,7 +59,7 @@ export function CommanderInput({
   maxLength = 80,
   onBlur,
   onKeyDown,
-  inline = false,
+  field,
 }: CommanderInputProps) {
   const listId = useId();
   const online = useOnline();
@@ -112,33 +112,36 @@ export function CommanderInput({
   else if (wanted && current.status === "done" && current.cards.length === 0)
     note = { text: t("profiles.commander.none"), role: "status" };
 
-  const below = inline && "order-last basis-full";
+  const below = field && "order-last basis-full";
+  const input = (
+    <input
+      aria-label={label}
+      placeholder={placeholder}
+      data-testid={testId}
+      className={className}
+      value={value}
+      maxLength={maxLength}
+      autoComplete="off"
+      enterKeyHint="done"
+      aria-controls={cards.length ? listId : undefined}
+      onChange={(e) => {
+        setTyped(true);
+        onChange(e.target.value);
+      }}
+      onBlur={onBlur}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && cards[0]) {
+          e.preventDefault();
+          pick(cards[0]);
+        } else if (e.key === "Escape") setTyped(false);
+        onKeyDown?.(e);
+      }}
+    />
+  );
 
   return (
-    <div className={inline ? "contents" : "flex flex-col gap-1"} data-testid={`${testId}-field`}>
-      <input
-        aria-label={label}
-        placeholder={placeholder}
-        data-testid={testId}
-        className={className}
-        value={value}
-        maxLength={maxLength}
-        autoComplete="off"
-        enterKeyHint="done"
-        aria-controls={cards.length ? listId : undefined}
-        onChange={(e) => {
-          setTyped(true);
-          onChange(e.target.value);
-        }}
-        onBlur={onBlur}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && cards[0]) {
-            e.preventDefault();
-            pick(cards[0]);
-          } else if (e.key === "Escape") setTyped(false);
-          onKeyDown?.(e);
-        }}
-      />
+    <div className={field ? "contents" : "flex flex-col gap-1"} data-testid={`${testId}-field`}>
+      {field ? field(input) : input}
       {note && (
         <p
           role={note.role}

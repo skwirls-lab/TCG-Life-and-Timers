@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { stepBack } from "@/lib/nav/backLevels";
 import { LeaveGuardDialog, guardLeave, hasUnsavedChanges } from "@/lib/nav/leaveGuard";
 import { leavePage, useUpNavigation } from "@/lib/nav/useUpNavigation";
+import { cn } from "@/lib/ui/cn";
 import { IconButton } from "./Button";
 
 interface Props {
@@ -18,6 +19,8 @@ interface Props {
   /** overrides the arrow; pages with steps use `useBackLevels` instead, which it follows */
   onBack?: () => void;
   actions?: ReactNode;
+  /** the page's main buttons: always at the bottom of the screen, wherever the page is scrolled */
+  footer?: ReactNode;
   testId?: string;
 }
 
@@ -26,7 +29,7 @@ interface Props {
  * back inside the page first (`useBackLevels`), then leaves it; the arrow and the brand mark ask
  * before unsaved changes are lost (`useLeaveGuard`).
  */
-export function PageShell({ title, children, backHref, onBack, actions, testId }: Props) {
+export function PageShell({ title, children, backHref, onBack, actions, footer, testId }: Props) {
   const router = useRouter();
   const up = useUpNavigation(backHref);
   const back = () =>
@@ -61,7 +64,14 @@ export function PageShell({ title, children, backHref, onBack, actions, testId }
         </h1>
         <div className="flex justify-end">{actions}</div>
       </header>
-      <main className="mx-auto w-full max-w-2xl flex-1 px-4 pb-10">{children}</main>
+      <main className={cn("mx-auto w-full max-w-2xl flex-1 px-4", footer ? "pb-4" : "pb-10")}>
+        {children}
+      </main>
+      {footer && (
+        <div className="sticky bottom-0 z-10 bg-bg/95 backdrop-blur">
+          <div className="mx-auto flex w-full max-w-2xl gap-3 px-4 py-2.5">{footer}</div>
+        </div>
+      )}
       <LeaveGuardDialog />
     </div>
   );

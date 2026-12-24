@@ -4,7 +4,7 @@
  * fits on a phone. The row being worked on opens a second line with everything else: the linked
  * profile, a partner, the commanders this player usually brings.
  */
-import { Ellipsis, Link2, Plus, UserRound, X } from "lucide-react";
+import { Ellipsis, Plus, UserRound, X } from "lucide-react";
 import { useState, type ReactNode, type Ref } from "react";
 import type { Preset } from "@/engine";
 import { CommanderInput } from "@/features/profiles/CommanderInput";
@@ -28,7 +28,10 @@ import type { Regulars } from "./useRegulars";
 
 /** Fields share the line; the one being typed in takes most of it. */
 const cell =
-  "min-h-12 min-w-0 rounded-xl bg-surface-2 px-2.5 transition-[flex-grow] duration-150 outline-accent";
+  "flex min-h-12 min-w-0 cursor-text flex-col justify-center rounded-xl bg-surface-2 px-2.5 outline-accent transition-[flex-grow] duration-150 focus-within:outline-2";
+const text =
+  "w-full bg-transparent text-base text-fg outline-none placeholder:font-normal placeholder:text-fg-muted";
+const note = "truncate text-xs leading-none";
 const tool =
   "inline-flex min-h-11 max-w-full items-center gap-1.5 rounded-xl px-3 text-sm font-medium transition active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-accent";
 const plainTool = cn(tool, "bg-surface-2 text-fg hover:bg-surface-3");
@@ -69,7 +72,9 @@ export function SeatRow({
   const commanders = usesCommanders(preset);
   const partners = commanders && preset.capabilities.includes("partners");
   const [partnerOpen, setPartnerOpen] = useState(false);
-  const partner = partners && (partnerOpen || !!seat.commanders[1]?.trim());
+  /** Two commanders: a line of its own while working on it, a note under the first otherwise. */
+  const with2nd = partners && !!seat.commanders[1]?.trim();
+  const partnerField = partners && active && (partnerOpen || with2nd);
   const link = seatLink(seat, preset);
   const owner = link.profileId ? (seat.profileName ?? seat.name) : null;
 
@@ -81,16 +86,63 @@ export function SeatRow({
       return updateSeat(s, i, { commanders: list });
     });
 
+  const recent = useSuggestions({
+    index: i,
+    seat,
+    profileId: link.profileId,
+    preset,
+    data,
+    onChange,
+  });
+
+  const commanderField = (slot: 0 | 1) => (
+    <CommanderInput
+      key={slot}
+      partner={slot === 1}
+      value={seat.commanders[slot] ?? ""}
+      maxLength={60}
+      label={t(slot ? "shell.setup.seat.partner" : "shell.setup.seat.commander", { n })}
+      placeholder={t(
+        slot ? "shell.setup.seat.partnerPlaceholder" : "shell.setup.seat.commanderPlaceholder",
+      )}
+      testId={`setup-seat-${i}-commander-${slot}`}
+      onChange={(v) => setCommander(slot, v)}
+      onPick={(pick) => setCommander(slot, pick.name)}
+      className={text}
+      field={(input) => (
+        <label className={cn(cell, slot ? "basis-full" : "flex-[1.25] focus-within:flex-[2.6]")}>
+          {input}
+          {slot === 0 && with2nd && !active && (
+            <span className={cn(note, "text-fg-muted")} data-testid={`setup-seat-${i}-with`}>
+              {t("shell.setup.seat.with", { name: seat.commanders[1]!.trim() })}
+            </span>
+          )}
+        </label>
+      )}
+    />
+  );
+  const addPartner = partners && !partnerField && (
+    <button
+      type="button"
+      data-testid={`setup-seat-${i}-partner`}
+      onClick={() => setPartnerOpen(true)}
+      className={cn(plainTool, "shrink-0")}
+    >
+      <Plus aria-hidden size={16} />
+      {t("shell.setup.seat.addPartner")}
+    </button>
+  );
+
   return (
     <li
-      className={cn("rounded-2xl bg-surface p-1.5", active && "ring-2 ring-accent/60")}
+      className={cn("rounded-2xl bg-surface p-1", active && "ring-2 ring-accent/60")}
       data-testid={`setup-seat-${i}`}
       data-active={active || undefined}
       data-profile={link.profileId}
     >
       {/* Only fields open the row: a button that moved while it was being tapped would miss. */}
       <div
-        className="flex flex-wrap items-stretch gap-1.5"
+        className="flex flex-wrap items-stretch gap-1"
         onFocus={(e) => e.target instanceof HTMLInputElement && onActive()}
       >
         <button
@@ -107,12 +159,7 @@ export function SeatRow({
             {n}
           </span>
         </button>
-        <label
-          className={cn(
-            cell,
-            "flex flex-1 cursor-text flex-col justify-center focus-within:flex-[2.2] focus-within:outline-2",
-          )}
-        >
+        <label className={cn(cell, "flex-1 focus-within:flex-[2.2]")}>
           <input
             ref={nameRef}
             type="text"
@@ -130,67 +177,25 @@ export function SeatRow({
               e.preventDefault();
               onNext();
             }}
-            className="w-full bg-transparent text-base font-medium text-fg outline-none placeholder:font-normal placeholder:text-fg-muted"
+            className={cn(text, "font-medium")}
           />
           {owner && (
-            <span
-              className="flex items-center gap-1 text-xs leading-none text-accent"
-              data-testid={`setup-seat-${i}-linked`}
-            >
-              <UserRound aria-hidden size={11} className="shrink-0" />
-              <span className="truncate">{link.deckName ?? t("shell.setup.seat.linked")}</span>
+            <span className={cn(note, "text-accent")} data-testid={`setup-seat-${i}-linked`}>
+              {link.deckName ?? t("shell.setup.seat.linked")}
             </span>
           )}
         </label>
-        {commanders && (
-          <>
-            {/* PROF-010: Scryfall commander suggestions; free text offline. */}
-            <CommanderInput
-              inline
-              value={seat.commanders[0] ?? ""}
-              maxLength={60}
-              label={t("shell.setup.seat.commander", { n })}
-              placeholder={t("shell.setup.seat.commanderPlaceholder")}
-              testId={`setup-seat-${i}-commander-0`}
-              onChange={(v) => setCommander(0, v)}
-              onPick={(pick) => setCommander(0, pick.name)}
-              className={cn(
-                cell,
-                "flex-[1.25] text-base text-fg placeholder:text-fg-muted focus:flex-[2.6] focus:outline-2",
-              )}
-            />
-            {partner && (
-              <CommanderInput
-                partner
-                inline
-                value={seat.commanders[1] ?? ""}
-                maxLength={60}
-                label={t("shell.setup.seat.partner", { n })}
-                placeholder={t("shell.setup.seat.partnerPlaceholder")}
-                testId={`setup-seat-${i}-commander-1`}
-                onChange={(v) => setCommander(1, v)}
-                onPick={(pick) => setCommander(1, pick.name)}
-                className={cn(
-                  cell,
-                  "basis-full text-base text-fg placeholder:text-fg-muted focus:outline-2",
-                )}
-              />
-            )}
-          </>
-        )}
+        {commanders && commanderField(0)}
+        {partnerField && commanderField(1)}
         {active && (
-          <div className="order-last flex basis-full flex-col gap-1.5">
-            {commanders && (
-              <Suggestions
-                index={i}
-                seat={seat}
-                profileId={link.profileId}
-                preset={preset}
-                data={data}
-                onChange={onChange}
-              />
+          <div className="order-last flex w-full min-w-0 flex-col gap-1">
+            {recent && (
+              <div className="flex gap-1">
+                {addPartner}
+                {recent}
+              </div>
             )}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex gap-1">
               {owner ? (
                 <>
                   <button
@@ -198,9 +203,8 @@ export function SeatRow({
                     aria-label={t("shell.setup.seat.unlink", { name: owner })}
                     data-testid={`setup-seat-${i}-unlink`}
                     onClick={() => onChange((s) => unlinkSeat(s, i))}
-                    className={cn(tool, "bg-accent/15 text-fg")}
+                    className={cn(tool, "min-w-0 bg-accent/15 text-fg")}
                   >
-                    <Link2 aria-hidden size={16} className="shrink-0 text-accent" />
                     <span className="truncate">
                       {t("shell.setup.seat.profileOf", { name: owner })}
                     </span>
@@ -210,9 +214,9 @@ export function SeatRow({
                     type="button"
                     data-testid={`setup-seat-${i}-deck`}
                     onClick={() => onProfile(link.profileId)}
-                    className={plainTool}
+                    className={cn(plainTool, "shrink-0")}
                   >
-                    {t(link.deckId ? "shell.setup.seat.changeDeck" : "shell.setup.seat.chooseDeck")}
+                    {t("shell.setup.seat.deck")}
                   </button>
                 </>
               ) : (
@@ -221,31 +225,21 @@ export function SeatRow({
                   aria-label={t("shell.setup.seat.load", { n })}
                   data-testid={`setup-seat-${i}-load`}
                   onClick={() => onProfile()}
-                  className={plainTool}
+                  className={cn(plainTool, "shrink-0")}
                 >
                   <UserRound aria-hidden size={16} />
                   {t("shell.setup.seat.profile")}
                 </button>
               )}
-              {partners && !partner && (
-                <button
-                  type="button"
-                  data-testid={`setup-seat-${i}-partner`}
-                  onClick={() => setPartnerOpen(true)}
-                  className={plainTool}
-                >
-                  <Plus aria-hidden size={16} />
-                  {t("shell.setup.seat.addPartner")}
-                </button>
-              )}
+              {!recent && addPartner}
               <button
                 type="button"
+                aria-label={t("shell.setup.seat.more", { n })}
                 data-testid={`setup-seat-${i}-more`}
                 onClick={onMore}
-                className={plainTool}
+                className={cn(plainTool, "ml-auto shrink-0")}
               >
-                <Ellipsis aria-hidden size={16} />
-                {t("shell.setup.seat.moreShort")}
+                <Ellipsis aria-hidden size={18} />
               </button>
             </div>
           </div>
@@ -255,22 +249,20 @@ export function SeatRow({
   );
 }
 
-/** Commanders this player has brought before, and "Save as deck" for one that keeps coming back. */
-function Suggestions({
+/**
+ * Commanders this player has brought before, newest first, and "Save as deck" for one that keeps
+ * coming back. Null when there is nothing to offer.
+ */
+function useSuggestions({
   index: i,
   seat,
   profileId,
   preset,
   data,
   onChange,
-}: {
-  index: number;
-  seat: SetupSeat;
+}: Pick<SeatRowProps, "index" | "seat" | "preset" | "data" | "onChange"> & {
   profileId: string | undefined;
-  preset: Preset;
-  data: Regulars;
-  onChange: SeatRowProps["onChange"];
-}) {
+}): ReactNode {
   const maxDecks = useEntitlements((s) => limit(s, "decksPerProfile"));
   const who = { name: seat.name, ...(profileId ? { profileId } : {}) };
   const played = seat.name.trim() ? commandersPlayed(who, preset, data.records) : [];
@@ -312,7 +304,7 @@ function Suggestions({
   return (
     <ul
       aria-label={t("shell.setup.seat.recent")}
-      className="flex gap-1.5 overflow-x-auto [scrollbar-width:none]"
+      className="flex min-w-0 flex-1 gap-1 overflow-x-auto rounded-xl [scrollbar-width:none]"
       data-testid={`setup-seat-${i}-recent`}
     >
       {canSave && (
@@ -321,7 +313,7 @@ function Suggestions({
             type="button"
             data-testid={`setup-seat-${i}-save-deck`}
             onClick={() => void save()}
-            className={cn(tool, "whitespace-nowrap bg-accent text-accent-fg")}
+            className={cn(tool, "whitespace-nowrap bg-accent/15 text-accent")}
           >
             {t("shell.setup.seat.saveDeck")}
           </button>
@@ -333,7 +325,7 @@ function Suggestions({
             type="button"
             data-testid={`setup-seat-${i}-recent-${k}`}
             onClick={() => void choose(p.commanders)}
-            className={cn(tool, "max-w-52 bg-transparent text-fg ring-1 ring-inset ring-border")}
+            className={cn(tool, "max-w-52 text-fg ring-1 ring-inset ring-border")}
           >
             <span className="truncate">{p.commanders.join(" + ")}</span>
           </button>

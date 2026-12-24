@@ -11,7 +11,7 @@ import type { SetupSeat } from "./setupModel";
 
 /** Every seat stays a comfortable target, however many share the picture. */
 const MIN_TILE = 44;
-const WIDTH = 96;
+const WIDTH = 90;
 
 const EDGE: Record<number, string> = {
   0: "inset-x-1/4 bottom-1 h-0.5",

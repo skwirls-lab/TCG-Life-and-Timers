@@ -7,7 +7,7 @@ import { SETUP_STEPS } from "./setupModel";
 
 export function StepTabs({ step, onStep }: { step: number; onStep: (step: number) => void }) {
   return (
-    <nav aria-label={t("shell.setup.progress")} className="mt-2">
+    <nav aria-label={t("shell.setup.progress")} className="mt-1.5">
       <ol className="flex gap-1.5">
         {SETUP_STEPS.map((s, i) => (
           <li key={s} className="flex-1">

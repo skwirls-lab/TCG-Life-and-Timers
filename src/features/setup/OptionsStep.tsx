@@ -72,16 +72,14 @@ export function OptionsStep({ state, preset, onChange }: Props) {
         }
       />
       {offersStartPicker(preset) && (
-        <div className="flex flex-col gap-2">
-          <h3 className="text-lg">{t("shell.settings.start.title", { counter: primary.name })}</h3>
-          <StartValuePicker
-            label={t("shell.settings.start.title", { counter: primary.name })}
-            values={preset.quickStartValues ?? [primary.start]}
-            value={effectiveStart(state, preset)}
-            onChange={(v) => onChange((s) => ({ ...s, startValue: v }))}
-            testId="setup-start"
-          />
-        </div>
+        <StartValuePicker
+          title={t("shell.settings.start.title", { counter: primary.name })}
+          label={t("shell.settings.start.title", { counter: primary.name })}
+          values={preset.quickStartValues ?? [primary.start]}
+          value={effectiveStart(state, preset)}
+          onChange={(v) => onChange((s) => ({ ...s, startValue: v }))}
+          testId="setup-start"
+        />
       )}
       <PerSeatValues state={state} preset={preset} onChange={onChange} seatName={seatName} />
       <div className="flex flex-col">

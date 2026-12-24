@@ -11,7 +11,6 @@
   "shell.setup.start": "Start game",
   "shell.setup.seat.name": "Seat {n} name",
   "shell.setup.seat.placeholder": "Player {n}",
-  "shell.setup.seat.color": "Seat {n} color",
   "shell.setup.seat.load": "Load a profile into seat {n}",
   "shell.setup.seat.up": "Move seat {n} up",
   "shell.setup.seat.down": "Move seat {n} down",
@@ -44,15 +43,12 @@
   "shell.setup.tonight.full": "All seats are taken.",
   "shell.setup.seat.colorN": "Color {n}",
   "shell.setup.seat.more": "Seat {n}: color, profile, move or remove",
-  "shell.setup.seat.moreShort": "More",
   "shell.setup.seat.sheet": "Seat {n}",
   "shell.setup.seat.sheetNamed": "Seat {n}: {name}",
   "shell.setup.seat.profile": "Profile",
   "shell.setup.seat.linked": "Profile",
   "shell.setup.seat.profileOf": "{name}'s profile",
   "shell.setup.seat.unlink": "Stop using {name}'s profile",
-  "shell.setup.seat.chooseDeck": "Choose deck",
-  "shell.setup.seat.changeDeck": "Change deck",
   "shell.setup.seat.addPartner": "Partner",
   "shell.setup.seat.recent": "Commanders played before",
   "shell.setup.seat.saveDeck": "Save as deck",
@@ -70,5 +66,8 @@
   "shell.setup.saveChanges": "Save changes",
   "shell.setup.saved": "Saved",
   "shell.setup.builderHint": "House rules, or a game that isn't here?",
-  "shell.setup.builderLink": "My game types"
+  "shell.setup.builderLink": "My game types",
+  "shell.setup.seat.color": "Seat {n} color",
+  "shell.setup.seat.deck": "Deck",
+  "shell.setup.seat.with": "+ {name}"
 }

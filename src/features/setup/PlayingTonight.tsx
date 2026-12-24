@@ -9,6 +9,7 @@ import { useId, type ReactNode } from "react";
 import type { Preset } from "@/engine";
 import { ArtBackground } from "@/features/art/ArtBackground";
 import { seatInitials } from "@/features/setups/initials";
+import { isImageArt } from "@/lib/art/resolve";
 import { t } from "@/lib/i18n";
 import "@/lib/i18n/scoped/setup";
 import { cn } from "@/lib/ui/cn";
@@ -56,7 +57,7 @@ export function PlayingTonight({ state, preset, data, maxPlayers, onChange, onFu
 
   return (
     <section aria-labelledby={headingId} data-testid="setup-tonight">
-      <div className="flex min-h-8 items-center justify-between gap-2">
+      <div className="flex min-h-7 items-center justify-between gap-2">
         <h3 id={headingId} className="text-base font-semibold">
           {t("shell.setup.tonight.title")}
         </h3>
@@ -71,7 +72,7 @@ export function PlayingTonight({ state, preset, data, maxPlayers, onChange, onFu
           </button>
         )}
       </div>
-      <ul className="-mx-4 flex gap-1 overflow-x-auto px-3 pb-1 pt-1.5 [scrollbar-width:none]">
+      <ul className="-mx-4 flex gap-0.5 overflow-x-auto px-3 pt-1.5 [scrollbar-width:none]">
         {data.regulars.map((r, i) => {
           const at = seatOf(state, r);
           return (
@@ -83,7 +84,13 @@ export function PlayingTonight({ state, preset, data, maxPlayers, onChange, onFu
                 onClick={() => tap(r)}
               >
                 {r.art ? (
-                  <ArtBackground art={r.art} fallbackColor={r.color} className="size-full" />
+                  <ArtBackground art={r.art} fallbackColor={r.color} className="size-full">
+                    {!isImageArt(r.art) && (
+                      <span className="flex size-full items-center justify-center text-base font-bold text-white [text-shadow:0_1px_3px_rgb(0_0_0/.9)]">
+                        {seatInitials(r.name, i)}
+                      </span>
+                    )}
+                  </ArtBackground>
                 ) : (
                   <span
                     className="flex size-full items-center justify-center text-base font-bold text-black"
@@ -142,7 +149,7 @@ function Face({
       aria-label={adds ? t("shell.setup.tonight.addGuest") : undefined}
       data-testid={testId}
       onClick={onClick}
-      className="flex w-16 select-none flex-col items-center gap-1 rounded-xl py-0.5 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-accent"
+      className="flex w-[3.75rem] select-none flex-col items-center gap-1 rounded-xl pb-0.5 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-accent"
     >
       <span aria-hidden className="relative size-12">
         <span
