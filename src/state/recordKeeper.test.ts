@@ -11,6 +11,7 @@ import {
   historyVisible,
   markHandled,
   recordKeeperIdle,
+  resaveEnded,
   startRecordKeeper,
   stopRecordKeeper,
 } from "./recordKeeper";
@@ -115,6 +116,31 @@ describe("record keeper", () => {
   });
 
   // @req HIST-032
+  // @req GAME-014
+  it("follows names and commanders filled in on the end-of-game screen", async () => {
+    startRecordKeeper(useGameStore);
+    newGame(["Ana", "Player 2"]);
+    act(lifeLoss(0));
+    await recordKeeperIdle();
+    act(
+      { type: "SEAT_RENAME", seatId: seat(1), name: "Dana" },
+      { type: "SEAT_SET_COMMANDERS", seatId: seat(1), commanders: ["Krenko, Mob Boss"] },
+    );
+    const game = useGameStore.getState().session!.game;
+    resaveEnded(game);
+    await recordKeeperIdle();
+    const list = await listRecords({ db });
+    expect(list).toHaveLength(1);
+    const dana = list[0]!.players.find((p) => p.seatId === seat(1))!;
+    expect(dana).toMatchObject({ name: "Dana", commanders: ["Krenko, Mob Boss"] });
+    expect(list[0]!.winners).toEqual([seat(1)]);
+    // A running game is none of its business.
+    newGame();
+    resaveEnded(useGameStore.getState().session!.game);
+    await recordKeeperIdle();
+    expect(await listRecords({ db })).toHaveLength(1);
+  });
+
   it("saves an unfinished game replaced without the Who-won flow; discards trivial ones", async () => {
     startRecordKeeper(useGameStore);
     newGame();

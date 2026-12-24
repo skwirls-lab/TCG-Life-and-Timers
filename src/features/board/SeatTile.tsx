@@ -233,6 +233,8 @@ export const SeatTile = memo(function SeatTile({
     ],
   );
   const { wide } = l;
+  // No room for "▶ 1st" between name and clock: the name itself lights up.
+  const markName = firstMarker && l.clockAt === "top" && frameW < 300;
 
   // INP-005: a vertical swipe (in this player's frame) between the name pill and the bottom row.
   const swipe = useSwipe({
@@ -389,11 +391,24 @@ export const SeatTile = memo(function SeatTile({
 
         {cmdMode && showMiniGrid ? (
           <div className="absolute inset-0 flex flex-col gap-1 p-2">
-            <div className="flex items-center justify-between gap-2 px-1 text-white">
-              <span className="truncate text-sm font-semibold">{view.name}</span>
-              <span data-testid={`seat-${index}-value`} className="text-lg font-bold tabular">
-                {valueText}
-              </span>
+            {/* Name and life; the Done button in the middle of the table may cut into the row. */}
+            <div className="relative h-7 shrink-0 text-white">
+              <TopRow
+                notch={notchRow(notch, frameW)}
+                height={28}
+                name={
+                  <span className="min-w-0 truncate pl-1.5 text-sm font-semibold">{view.name}</span>
+                }
+                mark={null}
+                clock={
+                  <span
+                    data-testid={`seat-${index}-value`}
+                    className="shrink-0 pr-1.5 text-xl font-bold tabular"
+                  >
+                    {valueText}
+                  </span>
+                }
+              />
             </div>
             <div className="min-h-0 flex-1">
               <QuickCmdGrid index={index} seatId={seatId} grid={grids[0]!} looks={looks} />
@@ -426,17 +441,24 @@ export const SeatTile = memo(function SeatTile({
                   >
                     <span
                       className={cn(
-                        "max-w-full truncate rounded-full bg-black/60 font-semibold",
+                        "max-w-full truncate rounded-full font-semibold",
+                        markName ? "bg-accent text-accent-fg" : "bg-black/60",
                         l.namePx < 14 ? "px-2.5 py-1" : "px-3.5 py-1",
                       )}
                       style={{ fontSize: l.namePx }}
                     >
                       {view.name}
                     </span>
+                    {markName && (
+                      <span data-testid={`seat-${index}-first`} role="status" className="sr-only">
+                        {t("board.seat.goesFirstLabel", { name: view.name })}
+                      </span>
+                    )}
                   </TapButton>
                 }
                 mark={
-                  firstMarker && (
+                  firstMarker &&
+                  !markName && (
                     <FirstMark
                       index={index}
                       name={view.name}
