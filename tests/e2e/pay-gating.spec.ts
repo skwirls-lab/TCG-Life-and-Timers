@@ -4,7 +4,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { menuTap } from "./support/menu";
 import { expectNoSeriousA11yViolations } from "./support/axe";
-import { overlaysSettled } from "./support/ready";
 import { gotoHarness, openSeatMenu } from "./support/seatHarness";
 
 async function expectPaywall(page: Page, feature: string) {
@@ -18,7 +17,8 @@ async function expectPaywall(page: Page, feature: string) {
 async function closePaywall(page: Page) {
   await page.getByTestId("paywall-close").click();
   await expect(page.getByTestId("paywall")).toHaveCount(0);
-  await overlaysSettled(page);
+  // Closing steps the browser history back; a goto() before that lands would be aborted.
+  await page.waitForFunction(() => !(window.history.state as { overlay?: string } | null)?.overlay);
 }
 
 async function tiered(page: Page, path: string) {
