@@ -1,5 +1,5 @@
 // @req GAME-001 @req GAME-016 @req A11Y-002 @req CUS-001
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { expectNoSeriousA11yViolations } from "./support/axe";
 
 test("launcher is accessible and offers a new game", async ({ page }) => {
@@ -25,11 +25,36 @@ for (const [link, path] of [
   });
 }
 
+/** The theme in the stored app settings (null = nothing stored yet). */
+const storedTheme = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<string | null>((resolve) => {
+        const req = indexedDB.open("tcg-life");
+        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains("settings")) {
+            db.close();
+            return resolve(null);
+          }
+          const get = db.transaction("settings").objectStore("settings").get("app");
+          get.onsuccess = () => {
+            const row = get.result as { value?: { theme?: string } } | undefined;
+            resolve(row?.value?.theme ?? null);
+            db.close();
+          };
+        };
+      }),
+  );
+
 test("theme setting is applied to the document", async ({ page }) => {
   await page.goto("/settings");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await page.getByTestId("setting-theme-control").selectOption("light");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  // Saved (on a first visit the database is still opening) before the page goes away.
+  await expect.poll(() => storedTheme(page)).toBe("light");
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 });
