@@ -5,6 +5,7 @@
  * layout engine); each cell is tinted with the source seat's art/colour when colorizeMiniGrids.
  */
 import { Swords } from "lucide-react";
+import { digitScale } from "./digitScale";
 import { Fragment, memo, useMemo, type CSSProperties } from "react";
 import { ArtBackground } from "@/features/art/ArtBackground";
 import { artToCss } from "@/features/backgrounds/gradients";
@@ -117,7 +118,7 @@ export function TileMiniGrid({
   const colorize = useSetting("colorizeMiniGrids");
   const cell = `${cellPx}px`;
   // Two digits have to fit a cell; never below 11 px.
-  const fontPx = Math.max(11, Math.round(cellPx * 0.6));
+  const fontPx = Math.max(11, Math.round(cellPx * 0.6 * digitScale()));
   return (
     <TapButton
       data-testid={`seat-${index}-cmdgrid`}
@@ -157,7 +158,7 @@ export function TileMiniGrid({
             <CellArt look={look} colorize={colorize} />
             <CellShade value={Math.max(0, ...(d?.values ?? []))} limit={limit} />
             {split ? (
-              <span className="relative flex items-center gap-[0.15em] px-[0.2em] [text-shadow:0_1px_2px_#000]">
+              <span className="relative flex items-center gap-[0.12em] px-[0.08em] [text-shadow:0_1px_2px_#000]">
                 {values.map((v, k) => (
                   <Fragment key={k}>
                     {k > 0 && <span aria-hidden className="h-[0.9em] w-px bg-white/70" />}

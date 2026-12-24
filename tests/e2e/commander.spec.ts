@@ -182,7 +182,8 @@ test("commanders somebody played before are one tap away in the seat panel", asy
   await expect(page.getByTestId("game-over")).toBeVisible();
   await page.evaluate(() => window.__tcgRecordsIdle?.());
 
-  await page.goto(table);
+  // Another seed: game ids are random numbers too.
+  await page.goto(table.replace("seed=7", "seed=8"));
   await expect
     .poll(() => page.evaluate(() => window.__tcg?.getState().session?.game.id))
     .not.toBe(first);

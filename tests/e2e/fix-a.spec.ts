@@ -322,6 +322,10 @@ test.describe("A-9 camera mode names", () => {
   test("names are not truncated when the tile has room", async ({ page }) => {
     await page.goto(play("quick=mtg.commander&players=4&s.cameraMode=bottom"));
     await expect(page.getByTestId("seat-0-value")).toHaveText("40");
+    // About as wide as the fonts phones use; the CI machine's own default is far wider.
+    await page.evaluate(() =>
+      document.documentElement.style.setProperty("--font-sans", '"Liberation Sans", Arial'),
+    );
     for (let i = 0; i < 4; i++) {
       const span = page.getByTestId(`seat-${i}-name`).locator("span").first();
       const fits = await span.evaluate((el) => el.scrollWidth <= el.clientWidth);

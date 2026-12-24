@@ -109,59 +109,76 @@ function measure(page: Page): Promise<string[]> {
   });
 }
 
-for (const size of SIZES) {
-  test(`clock boards for 2–8 players at ${size.width}×${size.height}: nothing overlaps`, async ({
-    page,
-  }, info) => {
-    test.skip(
-      !["pixel7", "webkit-iphone"].includes(info.project.name),
-      "sets its own viewport: once per engine",
-    );
-    test.setTimeout(120_000);
-    await page.setViewportSize(size);
-    for (let n = 2; n <= 8; n++) {
-      await page.goto(
-        `/play?quick=mtg.commander&players=${n}&seed=7&names=${NAMES.split(",").slice(0, n).join()}` +
-          "&s.hideSystemBars=0&t.mode=bank&t.bankMs=1500000&t.blockersWindow=1",
+/**
+ * The board uses the phone's own font. "system" is whatever this machine has; "wide" is a font with
+ * digits about a tenth wider than an iPhone's, as some Android phones let people choose.
+ */
+const FONTS = { system: null, wide: '"DejaVu Sans"' } as const;
+
+for (const [font, family] of Object.entries(FONTS))
+  for (const size of SIZES) {
+    test(`clock boards for 2–8 players at ${size.width}×${size.height}, ${font} font: nothing overlaps`, async ({
+      page,
+    }, info) => {
+      if (family)
+        await page.addInitScript((value) => {
+          document.addEventListener("readystatechange", () =>
+            document.documentElement.style.setProperty("--font-sans", value),
+          );
+        }, family);
+      test.skip(
+        !["pixel7", "webkit-iphone"].includes(info.project.name),
+        "sets its own viewport: once per engine",
       );
-      await expect(page.getByTestId("seat-0-value")).toHaveText("40");
-      const all: string[] = [];
-      const step = async (label: string, ...actions: object[]) => {
-        await page.evaluate((list) => {
-          for (const a of list) window.__tcg!.dispatch(a as never);
-        }, actions);
-        await page.waitForTimeout(60);
-        all.push(...(await measure(page)).map((p) => `[${label}] ${p}`));
-      };
-      const s = await page.evaluate(() => {
-        const g = window.__tcg!.getState().session!.game;
-        const a = g.seats.findIndex((x) => x.id === g.turn.activeSeat);
-        return g.seats.map((_, k) => g.seats[(a + k) % g.seats.length]!.id);
-      });
-      const damage = (to: string, from: string, delta: number) => ({
-        type: "CMD_DAMAGE_ADD",
-        targetSeatId: to,
-        sourceSeatId: from,
-        sourceIndex: 0,
-        delta,
-      });
-      await step("waiting");
-      await step(
-        "running",
-        { type: "START_GAME" },
-        damage(s[0]!, s[1]!, 12),
-        damage(s[1]!, s[0]!, 17),
-        { type: "COUNTER_ADD", counterId: "mtg.poison", seatId: s[1], delta: 3 },
-        { type: "TOKEN_GIVE", counterId: "mtg.monarch", seatId: s[1] },
-        { type: "TOKEN_GIVE", counterId: "mtg.initiative", seatId: s[0] },
-      );
-      await page.getByTestId(/^seat-\d-attack$/).waitFor();
-      all.push(...(await measure(page)).map((p) => `[attack] ${p}`));
-      await step("respond", { type: "TIMER_RESPOND", seatId: s[1] });
-      await step("respond ×2", { type: "TIMER_RESPOND", seatId: s[0] });
-      await step("blockers", { type: "TIMER_RETURN_TO_ACTIVE" }, { type: "TIMER_BLOCKERS_START" });
-      if (n > 2) await step("out", { type: "CONCEDE", seatId: s[1] });
-      expect(all, `${n} players`).toEqual([]);
-    }
-  });
-}
+      test.setTimeout(120_000);
+      await page.setViewportSize(size);
+      for (let n = 2; n <= 8; n++) {
+        await page.goto(
+          `/play?quick=mtg.commander&players=${n}&seed=7&names=${NAMES.split(",").slice(0, n).join()}` +
+            "&s.hideSystemBars=0&t.mode=bank&t.bankMs=1500000&t.blockersWindow=1",
+        );
+        await expect(page.getByTestId("seat-0-value")).toHaveText("40");
+        const all: string[] = [];
+        const step = async (label: string, ...actions: object[]) => {
+          await page.evaluate((list) => {
+            for (const a of list) window.__tcg!.dispatch(a as never);
+          }, actions);
+          await page.waitForTimeout(60);
+          all.push(...(await measure(page)).map((p) => `[${label}] ${p}`));
+        };
+        const s = await page.evaluate(() => {
+          const g = window.__tcg!.getState().session!.game;
+          const a = g.seats.findIndex((x) => x.id === g.turn.activeSeat);
+          return g.seats.map((_, k) => g.seats[(a + k) % g.seats.length]!.id);
+        });
+        const damage = (to: string, from: string, delta: number) => ({
+          type: "CMD_DAMAGE_ADD",
+          targetSeatId: to,
+          sourceSeatId: from,
+          sourceIndex: 0,
+          delta,
+        });
+        await step("waiting");
+        await step(
+          "running",
+          { type: "START_GAME" },
+          damage(s[0]!, s[1]!, 12),
+          damage(s[1]!, s[0]!, 17),
+          { type: "COUNTER_ADD", counterId: "mtg.poison", seatId: s[1], delta: 3 },
+          { type: "TOKEN_GIVE", counterId: "mtg.monarch", seatId: s[1] },
+          { type: "TOKEN_GIVE", counterId: "mtg.initiative", seatId: s[0] },
+        );
+        await page.getByTestId(/^seat-\d-attack$/).waitFor();
+        all.push(...(await measure(page)).map((p) => `[attack] ${p}`));
+        await step("respond", { type: "TIMER_RESPOND", seatId: s[1] });
+        await step("respond ×2", { type: "TIMER_RESPOND", seatId: s[0] });
+        await step(
+          "blockers",
+          { type: "TIMER_RETURN_TO_ACTIVE" },
+          { type: "TIMER_BLOCKERS_START" },
+        );
+        if (n > 2) await step("out", { type: "CONCEDE", seatId: s[1] });
+        expect(all, `${n} players`).toEqual([]);
+      }
+    });
+  }

@@ -11,6 +11,7 @@
  * Buttons are pointer-based, so they work while others touch the screen (INP-001).
  */
 import { Hand, Undo2, Zap } from "lucide-react";
+import { digitScale } from "@/features/board/digitScale";
 import { useRef, useState } from "react";
 import { useSnackbar, type SnackAnchor } from "@/components/ui/Snackbar";
 import { TapButton } from "@/components/ui/TapButton";
@@ -209,8 +210,10 @@ export function ActionButton({
   onTap: () => void;
 }) {
   const px = Math.round(Math.max(14, Math.min(20, box.h * 0.32)));
-  const inline = box.w >= 28 + px * 1.2 + label.length * px * 0.58;
-  const text = inline || box.w >= label.length * 7.2 + 8 ? label : short;
+  // Wide phone fonts need more room per letter (digitScale.ts; letters grow a little more).
+  const letter = 1 / digitScale() ** 1.5;
+  const inline = box.w >= 28 + px * 1.2 + label.length * px * 0.58 * letter;
+  const text = inline || box.w >= label.length * 7.2 * letter + 8 ? label : short;
   return (
     <TapButton
       data-testid={testId}
@@ -275,7 +278,7 @@ function PassTurnButton({
   const maxPx = Math.min(26, Math.max(17, box.h * 0.4));
   // "PASS TURN" where it fits at a good size, else a big "PASS".
   const long = t("timer.pass");
-  const fit = (s: string, icon: number) => (box.w - 20 - icon) / (s.length * 0.72);
+  const fit = (s: string, icon: number) => ((box.w - 20 - icon) / (s.length * 0.72)) * digitScale();
   const full = fit(long, 30) >= 16;
   const icon = full || fit(t("timer.passShort"), 28) >= 16;
   const text = full ? long : t("timer.passShort");

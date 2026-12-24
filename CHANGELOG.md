@@ -3,6 +3,12 @@
 All notable changes to TCGTempo are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow semantic versioning.
 
+## [1.6.1] - 2026-12-24
+
+### Fixed
+
+- The board stays tidy on phones set to a wide font: numbers and clocks shrink just enough to fit.
+
 ## [1.6.0] - 2026-12-24
 
 ### At the table

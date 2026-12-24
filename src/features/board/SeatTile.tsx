@@ -44,6 +44,7 @@ import { Pips, QuickCmdGrid } from "./lazySheets";
 import { DamageChip, TileMiniGrid } from "./MiniGrid";
 import type { SeatLook } from "./useSeatLooks";
 import { notchRow, type NotchRow } from "./notch";
+import { digitScale } from "./digitScale";
 import { INK, TILE_PAD, tileLayout } from "./tileLayout";
 import { useSwipe } from "./useSwipe";
 import { firstMarkerKey, formatCause } from "@/features/game-flow/flow";
@@ -234,6 +235,7 @@ export const SeatTile = memo(function SeatTile({
     ],
   );
   const { wide } = l;
+  const digits = digitScale();
   // No room for "▶ 1st" between name and clock: the name itself lights up.
   const markName = firstMarker && l.clockAt === "top" && frameW < 300;
 
@@ -474,7 +476,7 @@ export const SeatTile = memo(function SeatTile({
                       index={index}
                       seatId={seatId}
                       view={timer}
-                      px={l.clockPx}
+                      px={l.clockPx * digits}
                       restPx={l.restPx}
                       icon={l.clockIcon}
                       room={l.clockRoom}
@@ -510,7 +512,7 @@ export const SeatTile = memo(function SeatTile({
                     ref={numberRef}
                     data-testid={`seat-${index}-value`}
                     className="block whitespace-nowrap font-bold tabular tracking-tight [text-shadow:0_2px_10px_rgb(0_0_0/0.45)]"
-                    style={{ fontSize: l.fontPx, lineHeight: INK }}
+                    style={{ fontSize: l.fontPx * digits, lineHeight: INK }}
                   >
                     {valueText}
                   </span>
@@ -561,7 +563,7 @@ export const SeatTile = memo(function SeatTile({
                     index={index}
                     seatId={seatId}
                     view={timer}
-                    px={l.clockPx}
+                    px={l.clockPx * digits}
                     restPx={l.restPx}
                     icon={l.clockIcon}
                     room={l.clockRoom}
