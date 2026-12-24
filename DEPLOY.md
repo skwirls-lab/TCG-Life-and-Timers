@@ -442,9 +442,7 @@ Payments run on the app's **own** Cloud Functions (`functions/src/logic/billing.
     | `feedback_received` | Someone sent feedback | Read it in Firestore → `feedback/<id>` |
 
 11. Legal: before charging money, have someone review `/terms`, `/privacy`, the trademark disclaimer, and WotC's Fan Content Policy (PRD §17.1, Q7). Pro features are deliberately game-agnostic, and Scryfall art is never paywalled.
-   - **Placeholder banners to remove after review** (they are shown to users on purpose until then):
-     - `/privacy` and `/terms`: "Draft — requires owner/legal review" (`legal.draft` in `src/i18n/en/legal.json`, rendered by `src/features/legal/LegalDocument.tsx`; texts in `src/features/legal/content/en.json`).
-     - `/about`: "Draft legal text, pending review" (`art.about.draft` in `src/i18n/en/art.json`, rendered by `src/features/art/AboutScreen.tsx`).
+   - The texts are in `src/features/legal/content/en.json` (bump `updated` when you change them).
    - Rule values marked `verify` (docs/RULES-TO-VERIFY.md) show a "needs checking" hint only in dev/test builds; set `NEXT_PUBLIC_SHOW_VERIFY=1` to see them in a production build while you check.
 
 **How Pro is decided** (`functions/src/logic/entitlements.ts`): an `active` or `trialing` subscription to the TCGTempo product is Pro. `past_due` (a renewal payment failed) stays Pro until 3 days after the paid period; `unpaid`, `paused`, `incomplete` and `canceled` are not Pro. A one-time payment grants lifetime Pro only for a price in `LIFETIME_PRICE_IDS`, and a full refund or any dispute revokes it. An owner-granted comp (`users/{uid}/private/entitlements` with `source: "manual"`, set in the console) is never revoked by Stripe and never expires.
