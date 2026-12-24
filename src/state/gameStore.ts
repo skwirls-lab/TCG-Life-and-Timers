@@ -20,7 +20,6 @@
  * - Seat-scoped hooks (`useSeat`, `useGameValue`) compare selector output shallowly so a change on
  *   seat A doesn't re-render seat B (PERF-002).
  */
-import { useMemo } from "react";
 import { create } from "zustand";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -31,12 +30,9 @@ import {
   cryptoRng,
   reduce,
   reduceSession,
-  redoStep,
-  undoStep,
   type Game,
   type GameAction,
   type GameSession,
-  type HistoryStep,
   type NewGameConfig,
   type Rng,
   type Seat,
@@ -470,17 +466,5 @@ export function useUndoState(): { canUndo: boolean; canRedo: boolean } {
       canUndo: s.session ? canUndo(s.session) : false,
       canRedo: s.session ? canRedo(s.session) : false,
     })),
-  );
-}
-
-/** What undo / redo would change, for a label next to the buttons (see `stepLabel`). */
-export function useUndoSteps(): { undo: HistoryStep | null; redo: HistoryStep | null } {
-  const session = useGameStore((s) => s.session);
-  return useMemo(
-    () => ({
-      undo: session ? undoStep(session) : null,
-      redo: session ? redoStep(session) : null,
-    }),
-    [session],
   );
 }

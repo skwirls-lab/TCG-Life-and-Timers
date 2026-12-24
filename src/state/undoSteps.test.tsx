@@ -1,9 +1,34 @@
-// @vitest-environment node
 // @req GAME-015
-import { describe, expect, it } from "vitest";
-import { undoStep, type HistoryStep } from "@/engine";
+import { act, render } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { seededRng, undoStep, type HistoryStep } from "@/engine";
+import { newGame, sessionOf } from "../../tests/unit/helpers/engine";
 import { Table } from "../../tests/unit/helpers/timer";
-import { stepLabel } from "./stepLabel";
+import { configureGameStore, resetGameStore, useGameStore } from "./gameStore";
+import { stepLabel, useUndoSteps } from "./undoSteps";
+
+afterEach(() => resetGameStore());
+
+describe("useUndoSteps", () => {
+  it("follows the undo buffer", () => {
+    configureGameStore({ now: () => 5, rng: seededRng(1) });
+    function Probe() {
+      const { undo, redo } = useUndoSteps();
+      const label = (s: HistoryStep | null) => (s ? stepLabel(s) : "-");
+      return <span data-testid="p">{`${label(undo)} | ${label(redo)}`}</span>;
+    }
+    const { getByTestId } = render(<Probe />);
+    expect(getByTestId("p").textContent).toBe("- | -");
+    act(() => {
+      useGameStore.setState({ session: sessionOf(newGame()) });
+      const { dispatch } = useGameStore.getState();
+      dispatch({ type: "COUNTER_ADD", counterId: "life", seatId: "s1", delta: -3 });
+      dispatch({ type: "COUNTER_ADD", counterId: "life", seatId: "s2", delta: 2 });
+      dispatch({ type: "UNDO" });
+    });
+    expect(getByTestId("p").textContent).toBe("Bethany −3 life | JP +2 life");
+  });
+});
 
 describe("stepLabel", () => {
   it("names the player and the change", () => {

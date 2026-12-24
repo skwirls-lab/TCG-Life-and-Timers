@@ -17,7 +17,6 @@ import {
   useGameValue,
   useSeat,
   useUndoState,
-  useUndoSteps,
 } from "./gameStore";
 
 let db: TcgDb;
@@ -290,24 +289,13 @@ describe("seat-scoped hooks", () => {
     expect(renders.header).toBe(2);
   });
 
-  it("hooks return undefined without a game; useUndoSteps describes the next undo / redo", () => {
+  it("hooks return undefined without a game", () => {
     function Probe() {
-      const v = useGameValue((g) => g.preset.name);
+      const v = useGameValue((g) => g.id);
       const s = useSeat("s1", (seat) => seat.name);
-      const { undo, redo } = useUndoSteps();
-      return (
-        <span data-testid="p">{`${String(v)}|${String(s)}|${undo?.delta}|${redo?.delta}`}</span>
-      );
+      return <span data-testid="p">{`${String(v)}|${String(s)}`}</span>;
     }
     const { getByTestId } = render(<Probe />);
-    expect(getByTestId("p").textContent).toBe("undefined|undefined|undefined|undefined");
-    act(() => {
-      useGameStore.getState().newGame(config());
-      const { dispatch } = useGameStore.getState();
-      dispatch({ type: "COUNTER_ADD", counterId: "life", seatId: "s1", delta: -3 });
-      dispatch({ type: "COUNTER_ADD", counterId: "life", seatId: "s2", delta: 2 });
-      dispatch({ type: "UNDO" });
-    });
-    expect(getByTestId("p").textContent).toBe("Test|Bethany|-3|2");
+    expect(getByTestId("p").textContent).toBe("undefined|undefined");
   });
 });

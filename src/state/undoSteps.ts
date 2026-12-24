@@ -1,6 +1,24 @@
-/** Short label for an undo / redo step (GAME-015): "Josh −3 life", "JP out", "Conner passed". */
-import type { HistoryStep } from "@/engine";
+"use client";
+/**
+ * Labels for the Undo / Redo buttons (GAME-015): "Josh −3 life", "JP out", "Conner passed the turn".
+ * Kept out of gameStore.ts: only menus that load on demand need it (PERF-003).
+ */
+import { useMemo } from "react";
+import { redoStep, undoStep, type HistoryStep } from "@/engine";
 import { t } from "@/lib/i18n";
+import { useGameStore } from "./gameStore";
+
+/** What undo / redo would change (null = nothing to undo / redo); word it with `stepLabel`. */
+export function useUndoSteps(): { undo: HistoryStep | null; redo: HistoryStep | null } {
+  const session = useGameStore((s) => s.session);
+  return useMemo(
+    () => ({
+      undo: session ? undoStep(session) : null,
+      redo: session ? redoStep(session) : null,
+    }),
+    [session],
+  );
+}
 
 /** "Commander damage" → "commander damage"; names with more capitals ("Life Points", "XP") stay. */
 const inSentence = (name: string) =>
